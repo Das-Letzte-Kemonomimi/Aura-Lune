@@ -1,6 +1,6 @@
 import React from 'react';
 
-export interface ChartTableProps {
+interface ChartTableProps {
   caption: string;
   headers: [string, string];
   rows: readonly (readonly [string, string])[];

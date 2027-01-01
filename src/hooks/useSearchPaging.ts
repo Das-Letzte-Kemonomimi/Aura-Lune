@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { querySearchProvider } from '../api/search';
 import type { CatalogItemKind, SearchResults } from '../types/integrations';
 import { appendSearchPage } from '../views/search/searchPagingModel';
+import { useStableCallback } from './useStableCallback';
 
 /** Pages asked for in one go while a service only repeats what is already listed. */
 const MAX_REQUESTS_PER_LOAD = 3;
@@ -10,6 +11,8 @@ const MAX_REQUESTS_PER_LOAD = 3;
 export function useSearchPaging(
   results: SearchResults | null,
   setResults: (next: SearchResults) => void,
+  /** The kind they were asked with: the filter chips may already say another. */
+  resultsKindRef: RefObject<CatalogItemKind | null>,
   isSearching: boolean,
   pageSize: number,
 ) {
@@ -18,21 +21,15 @@ export function useSearchPaging(
   /** Moves on with every new or cleared search, so that a page of an earlier one is dropped. */
   const searchSeqRef = useRef(0);
   const loadingRef = useRef(false);
-  /** The kind the shown results were asked with: the chips may already say another. */
-  const resultsKindRef = useRef<CatalogItemKind | null>(null);
 
-  const resetPaging = useCallback(() => {
+  const resetPaging = useStableCallback(() => {
     searchSeqRef.current += 1;
     loadingRef.current = false;
     setIsLoadingMore(false);
     setLoadMoreFailed(false);
-  }, []);
+  });
 
-  const setResultsKind = useCallback((kind: CatalogItemKind | null) => {
-    resultsKindRef.current = kind;
-  }, []);
-
-  const loadMoreResults = useCallback(async () => {
+  const loadMoreResults = useStableCallback(async () => {
     if (!results?.next_cursor || loadingRef.current || isSearching) return;
     const seq = searchSeqRef.current;
     const kind = resultsKindRef.current;
@@ -59,7 +56,7 @@ export function useSearchPaging(
         setIsLoadingMore(false);
       }
     }
-  }, [results, setResults, isSearching, pageSize]);
+  });
 
-  return { isLoadingMore, loadMoreFailed, loadMoreResults, resetPaging, setResultsKind };
+  return { isLoadingMore, loadMoreFailed, loadMoreResults, resetPaging };
 }

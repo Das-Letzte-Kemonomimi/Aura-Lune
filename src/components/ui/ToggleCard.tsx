@@ -3,7 +3,7 @@ import { ToggleSwitch } from '../common/ToggleSwitch';
 import { Card, SectionHeader } from './Card';
 import type { Tone } from './tones';
 
-export interface ToggleCardProps {
+interface ToggleCardProps {
   title: string;
   description?: React.ReactNode;
   icon: React.ReactNode;

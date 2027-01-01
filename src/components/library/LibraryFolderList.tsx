@@ -5,7 +5,7 @@ import { fmt } from '../../utils/fmt';
 import { Badge, Button, IconButton } from '../ui';
 import { Folder, Trash2 } from '../ui/icons';
 
-export interface LibraryFolderListProps {
+interface LibraryFolderListProps {
   loc: Translations;
   folders: LibraryFolder[];
   disabled: boolean;

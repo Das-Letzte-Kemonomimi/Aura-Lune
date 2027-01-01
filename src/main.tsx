@@ -7,6 +7,7 @@ import { LazyApp } from './LazyApp';
 import { LazyDownloadsWindow } from './views/downloads/LazyDownloadsWindow';
 import { receiveMaintenanceResult } from './state/maintenanceResult';
 import { applyStoredTypography } from './utils/typography';
+import { parseUiScale, UI_SCALE_KEY } from './utils/uiScale';
 import { installGlobalErrorHandlers, reportFrontendError } from './utils/frontendErrorLogger';
 import { exportDiagnosticLogs, getDiagnosticReport } from './types/diagnostics';
 
@@ -16,15 +17,10 @@ import { exportDiagnosticLogs, getDiagnosticReport } from './types/diagnostics';
  */
 function applyStoredUiScale(): void {
   try {
-    const saved = localStorage.getItem('auralune_ui_scale');
-    if (saved) {
-      const parsed = parseFloat(saved);
-      if (!isNaN(parsed) && parsed >= 0.85 && parsed <= 1.45) {
-        document.documentElement.style.zoom = String(parsed);
-      }
-    }
+    const scale = parseUiScale(localStorage.getItem(UI_SCALE_KEY));
+    if (scale !== undefined) document.documentElement.style.zoom = String(scale);
   } catch {
-    // localStorage unavailable — useThemeManager will apply the default on mount.
+    // localStorage unavailable — useUiScale applies the default on mount.
   }
 }
 
@@ -136,15 +132,16 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 }
 
-const isDownloadsWindow =
-  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'downloads';
+const isDownloadsWindow = new URLSearchParams(window.location.search).get('view') === 'downloads';
 
 async function start(): Promise<void> {
   // A reset or restore that needed a restart may have new preferences for everything below.
   if (!isDownloadsWindow) await receiveMaintenanceResult();
   applyStoredUiScale();
   applyStoredTypography();
-  createRoot(document.getElementById('root')!).render(
+  const root = document.getElementById('root');
+  if (!root) throw new Error('index.html has no #root element');
+  createRoot(root).render(
     <StrictMode>
       <ErrorBoundary>
         <Suspense fallback={null}>{isDownloadsWindow ? <LazyDownloadsWindow /> : <LazyApp />}</Suspense>

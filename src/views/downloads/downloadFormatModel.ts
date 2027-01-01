@@ -31,7 +31,7 @@ export function formatQualityNote(loc: Translations, format: string): string | n
 }
 
 /** Qualities of the formats that offer a choice; the others have only one. */
-export const BITRATES: Record<string, readonly { id: string; label: string; desc: string }[]> = {
+export const BITRATES: Partial<Record<string, readonly { id: string; label: string; desc: string }[]>> = {
   mp3: [
     { id: '320k', label: '320 kbps (CBR)', desc: 'Studio' },
     { id: '256k', label: '256 kbps (CBR)', desc: 'High' },
@@ -55,7 +55,7 @@ export const BITRATES: Record<string, readonly { id: string; label: string; desc
   ],
 };
 
-const DEFAULT_BITRATES: Record<string, string> = { mp3: '320k', opus: '160k', m4a: '256k', ogg: '192k' };
+const DEFAULT_BITRATES: Partial<Record<string, string>> = { mp3: '320k', opus: '160k', m4a: '256k', ogg: '192k' };
 
 /** The quality a newly chosen format starts with. */
 export const defaultBitrateFor = (format: string): string => DEFAULT_BITRATES[format] ?? '0';

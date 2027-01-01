@@ -1,6 +1,6 @@
 /** The "listening over time" bars of the Overview: which period each bar covers and how much was played in it. */
 import type { Recap } from '../../types/recap';
-import { localDateString } from './statsFormat';
+import { localDateString, nextMonth, toDate, toDay } from './statsFormat';
 
 export type TrendStep = 'day' | 'week' | 'month';
 
@@ -16,14 +16,10 @@ export interface Trend {
   buckets: TrendBucket[];
 }
 
-const DAY_MS = 86_400_000;
 /** Beyond this many days daily bars are too thin to point at. */
 const MAX_DAILY = 62;
 /** Beyond this many days (about a year) weekly bars are. */
 const MAX_WEEKLY = 371;
-
-const toDay = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
-const toDate = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10);
 
 /** First day of the bar a day belongs to; weeks start on Monday. */
 function bucketStart(day: number, step: TrendStep): number {
@@ -34,10 +30,8 @@ function bucketStart(day: number, step: TrendStep): number {
 }
 
 function nextBucket(start: number, step: TrendStep): number {
-  if (step === 'day') return start + 1;
-  if (step === 'week') return start + 7;
-  const [year, month] = toDate(start).split('-').map(Number);
-  return Date.UTC(year, month, 1) / DAY_MS;
+  if (step === 'month') return nextMonth(start);
+  return start + (step === 'week' ? 7 : 1);
 }
 
 /**

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { TAPE_TYPES, type TapeType } from '../../components/player/tapeThemes';
 import { useAmbienceMode, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
 import { useAppPreferences } from '../../hooks/useAppPreferences';
@@ -53,24 +52,17 @@ export interface UsePreferencesDomainOptions {
 }
 
 export function usePreferencesDomain({ showMessage, isDiscordStatusShown }: UsePreferencesDomainOptions) {
-  const { language, setLanguage, changeLanguage } = useLanguage();
-  const loc = getTranslations(language);
+  const languageChoice = useLanguage();
+  const loc = getTranslations(languageChoice.language);
   const updateManager = useShallowMemo(useUpdateManager());
-  const [appVersion, setAppVersion] = useState<string>(
-    typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.3',
-  );
 
   return joinManagers([
     {
-      language,
-      /** Shows a language that is already loaded, without saving it (start-up). */
-      setLanguage,
-      changeLanguage,
+      ...languageChoice,
       loc,
       showMessage,
       updateManager,
-      appVersion,
-      setAppVersion,
+      appVersion: __APP_VERSION__,
     },
     useAppPreferences({ showMessage, loc }),
     useVolumeUnit({ loc, showMessage }),

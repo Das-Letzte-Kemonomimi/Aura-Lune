@@ -3,7 +3,7 @@ import { Sparkles } from '../../../components/ui/icons';
 import type { DspStudioViewProps } from '../DspStudioView';
 import { Button, SliderRow, ToggleCard } from '../../../components/ui';
 
-export type DspReverbPanelProps = Pick<
+type DspReverbPanelProps = Pick<
   DspStudioViewProps,
   | 'reverbEnabled'
   | 'loc'

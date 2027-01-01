@@ -15,7 +15,7 @@ export interface SectionFrameProps {
 export function SectionFrame({ icon, title, aside, className, children }: SectionFrameProps) {
   return (
     <Card variant="panel" padding="none" className={cn('px-5.5 py-5', className)}>
-      <SectionHeader as="h3" className="mb-3.5" icon={icon} title={title} actions={aside} />
+      <SectionHeader className="mb-3.5" icon={icon} title={title} actions={aside} />
       {children}
     </Card>
   );

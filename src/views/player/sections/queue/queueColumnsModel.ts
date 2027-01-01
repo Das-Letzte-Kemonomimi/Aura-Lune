@@ -1,5 +1,6 @@
 import {
   LIBRARY_COLUMN_IDS,
+  isRecord,
   parseLibraryTableConfig,
   type LibraryColumnId,
   type LibraryColumnWidths,
@@ -19,8 +20,6 @@ export const QUEUE_COLUMN_IDS: readonly LibraryColumnId[] = LIBRARY_COLUMN_IDS.f
   (id) => id !== 'plays' && id !== 'rating',
 );
 
-const QUEUE_COLUMN_SET: ReadonlySet<LibraryColumnId> = new Set(QUEUE_COLUMN_IDS);
-
 /** Columns the queue shows out of the box (Path stays off, as it always was). */
 export const DEFAULT_QUEUE_TABLE: LibraryTableConfig = {
   visible: ['index', 'title', 'artist', 'album', 'quality', 'duration', 'actions'],
@@ -30,62 +29,38 @@ export const DEFAULT_QUEUE_TABLE: LibraryTableConfig = {
 };
 
 /** Settings saved by older versions: one flag per column. A missing flag takes its old default. */
-interface LegacyQueueColumns {
-  showIndex: boolean;
-  showCover: boolean;
-  showArtist: boolean;
-  showAlbum: boolean;
-  showFormatBadge: boolean;
-  showDuration: boolean;
-  showPath: boolean;
-  compactMode: boolean;
-}
-
-const LEGACY_DEFAULTS: LegacyQueueColumns = {
-  showIndex: true,
-  showCover: true,
-  showArtist: true,
-  showAlbum: true,
-  showFormatBadge: true,
-  showDuration: true,
-  showPath: false,
-  compactMode: false,
-};
-
-const LEGACY_COLUMN_FLAGS: readonly (readonly [keyof LegacyQueueColumns, LibraryColumnId])[] = [
-  ['showIndex', 'index'],
-  ['showArtist', 'artist'],
-  ['showAlbum', 'album'],
-  ['showFormatBadge', 'quality'],
-  ['showDuration', 'duration'],
-  ['showPath', 'path'],
+const LEGACY_COLUMN_FLAGS: readonly { flag: string; column: LibraryColumnId; byDefault: boolean }[] = [
+  { flag: 'showIndex', column: 'index', byDefault: true },
+  { flag: 'showArtist', column: 'artist', byDefault: true },
+  { flag: 'showAlbum', column: 'album', byDefault: true },
+  { flag: 'showFormatBadge', column: 'quality', byDefault: true },
+  { flag: 'showDuration', column: 'duration', byDefault: true },
+  { flag: 'showPath', column: 'path', byDefault: false },
 ];
-
-const isLegacyShape = (obj: Record<string, unknown>): boolean =>
-  (Object.keys(LEGACY_DEFAULTS) as (keyof LegacyQueueColumns)[]).some((key) => typeof obj[key] === 'boolean');
+const LEGACY_FLAGS = [...LEGACY_COLUMN_FLAGS.map(({ flag }) => flag), 'showCover', 'compactMode'];
 
 /** Maps the per-column flags of the old queue settings onto the shared table config. */
-export function migrateLegacyQueueColumns(legacy: Partial<LegacyQueueColumns>): LibraryTableConfig {
-  const flags = { ...LEGACY_DEFAULTS, ...legacy };
+export function migrateLegacyQueueColumns(legacy: Record<string, unknown>): LibraryTableConfig {
+  const isOn = (flag: string, byDefault: boolean) => Boolean(legacy[flag] ?? byDefault);
   const enabled = new Set<LibraryColumnId>(['title', 'actions']);
-  for (const [flag, id] of LEGACY_COLUMN_FLAGS) {
-    if (flags[flag]) enabled.add(id);
+  for (const { flag, column, byDefault } of LEGACY_COLUMN_FLAGS) {
+    if (isOn(flag, byDefault)) enabled.add(column);
   }
   return {
     visible: QUEUE_COLUMN_IDS.filter((id) => enabled.has(id)),
     widths: {},
-    compact: flags.compactMode,
-    showCovers: flags.showCover,
+    compact: isOn('compactMode', false),
+    showCovers: isOn('showCover', true),
   };
 }
 
 /** Drops columns the queue cannot show; the shared parser has already added the required ones. */
 function restrictToQueueColumns(cfg: LibraryTableConfig): LibraryTableConfig {
   const widths: LibraryColumnWidths = {};
-  for (const [id, width] of Object.entries(cfg.widths) as [LibraryColumnId, number][]) {
-    if (QUEUE_COLUMN_SET.has(id)) widths[id] = width;
+  for (const id of QUEUE_COLUMN_IDS) {
+    if (cfg.widths[id] !== undefined) widths[id] = cfg.widths[id];
   }
-  return { ...cfg, visible: cfg.visible.filter((id) => QUEUE_COLUMN_SET.has(id)), widths };
+  return { ...cfg, visible: cfg.visible.filter((id) => QUEUE_COLUMN_IDS.includes(id)), widths };
 }
 
 /**
@@ -93,14 +68,11 @@ function restrictToQueueColumns(cfg: LibraryTableConfig): LibraryTableConfig {
  * invalid). Accepts the current format and the legacy flags, so the old key migrates on first load.
  */
 export function parseQueueTableConfig(raw: string): LibraryTableConfig | undefined {
-  const data: unknown = JSON.parse(raw);
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) return undefined;
-  const obj = data as Record<string, unknown>;
-
+  const obj: unknown = JSON.parse(raw);
+  if (!isRecord(obj)) return undefined;
   if (Array.isArray(obj.visible)) {
     const parsed = parseLibraryTableConfig(raw);
     return parsed && restrictToQueueColumns(parsed);
   }
-  if (isLegacyShape(obj)) return migrateLegacyQueueColumns(obj as Partial<LegacyQueueColumns>);
-  return undefined;
+  return LEGACY_FLAGS.some((flag) => typeof obj[flag] === 'boolean') ? migrateLegacyQueueColumns(obj) : undefined;
 }

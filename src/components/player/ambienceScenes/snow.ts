@@ -1,3 +1,4 @@
+import { stamp, withStops } from '../canvasArt';
 import { createField } from './field';
 import { DEPTH_LAYERS, MID, windAt, wrap } from './motion';
 import { bakeSprite, createSprites } from './sprites';
@@ -22,10 +23,11 @@ const MARGIN = 18;
 
 function paintFlake(ctx: CanvasRenderingContext2D, radius: number) {
   // The faint blue rim shows a flake on a bright background.
-  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-  gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  gradient.addColorStop(0.5, 'rgba(248, 252, 255, 0.95)');
-  gradient.addColorStop(1, 'rgba(150, 188, 236, 0.45)');
+  const gradient = withStops(ctx.createRadialGradient(0, 0, 0, 0, 0, radius), [
+    [0, 'rgba(255, 255, 255, 1)'],
+    [0.5, 'rgba(248, 252, 255, 0.95)'],
+    [1, 'rgba(150, 188, 236, 0.45)'],
+  ]);
   ctx.fillStyle = gradient;
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -63,7 +65,7 @@ export function snowScene(stage: AmbienceStage): AmbienceScene {
   const halfOf = (depth: number) => FLAKE_RADIUS * DEPTH_LAYERS[depth].size + DEPTH_LAYERS[depth].blur * 3 + 0.5;
   const sprites = createSprites(stage, (resolution) => ({
     flakes: DEPTH_LAYERS.map(({ size, blur }, depth) =>
-      bakeSprite(halfOf(depth) * 2, halfOf(depth) * 2, resolution, (sprite) => paintFlake(sprite, FLAKE_RADIUS * size), { blur }),
+      bakeSprite(halfOf(depth) * 2, halfOf(depth) * 2, resolution, (sprite) => paintFlake(sprite, FLAKE_RADIUS * size), blur),
     ),
     crystal: bakeSprite(CRYSTAL_RADIUS * 2.4, CRYSTAL_RADIUS * 2.4, resolution, (sprite) => paintCrystal(sprite, CRYSTAL_RADIUS)),
   }));
@@ -96,21 +98,18 @@ export function snowScene(stage: AmbienceStage): AmbienceScene {
 
       ctx.globalAlpha = layer.alpha;
       if (f.isCrystal) {
-        if (!crystal) return;
         const scale = f.scale * stage.resolution;
         const cos = Math.cos(f.angle) * scale;
         const sin = Math.sin(f.angle) * scale;
         const half = CRYSTAL_RADIUS * 1.2;
         ctx.setTransform(cos, sin, -sin, cos, f.x * stage.resolution, f.y * stage.resolution);
-        ctx.drawImage(crystal, -half, -half, half * 2, half * 2);
+        stamp(ctx, crystal, 0, 0, half);
         ctx.setTransform(stage.resolution, 0, 0, stage.resolution, 0, 0);
         return;
       }
       const sprite = flakes[depth];
-      if (!sprite) return;
       const half = halfOf(depth) * f.scale;
-      ctx.drawImage(sprite, f.x - half, f.y - half, half * 2, half * 2);
+      stamp(ctx, sprite, f.x, f.y, half);
     });
-    ctx.globalAlpha = 1;
   };
 }

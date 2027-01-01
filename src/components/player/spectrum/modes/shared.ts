@@ -1,46 +1,79 @@
-/** Helpers shared by the scene-like visualizer modes: averages, beat state and pre-drawn glows. */
-import type { SpectrumDrawState } from '../drawState';
+/** Building blocks shared by the visualizer modes. Nothing here allocates once a mode is built. */
+import { BandHistory } from '../../../../utils/spectrumHistory';
+import { OnsetDetector } from '../../../../utils/onsetDetector';
+import { BAND_COUNT } from '../../../../utils/spectrumBands';
+import { createLayer } from '../../canvasArt';
+import type { SpectrumFrame, VisualizerStage } from '../visualizer';
 
-export type { Drawer } from '../drawState';
-export { columnsFor, stepColumns } from './columns';
-export { NEON, buildColorLut } from '../palette';
-export { mulberry32 } from '../../../../utils/seededRandom';
-export { resampleBands as resample } from '../../../../utils/spectrumResample';
+/** Seed of the sparks and stars: the same music draws the same picture. */
+export const RNG_SEED = 0x5eed_a11e;
 
-export const TAU = Math.PI * 2;
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-export function mean(values: ArrayLike<number>, from: number, to: number): number {
-  const end = Math.min(to, values.length);
-  if (end <= from) return 0;
+/** Average of `values[from..to)`. */
+export function mean(values: ArrayLike<number>, from = 0, to = values.length): number {
   let sum = 0;
-  for (let i = from; i < end; i++) sum += values[i];
-  return sum / (end - from);
+  for (let i = from; i < to; i++) sum += values[i];
+  return sum / (to - from);
 }
 
-export interface Beat { pulse: number; hit: number; since: number }
+/** Average of the lowest eighth of the bands. */
+export const bassOf = (bands: ArrayLike<number>) => mean(bands, 0, bands.length / 8);
 
-/** Beat state for a mode: `hit` is the onset strength of this frame, `pulse` fades over `decay` seconds. */
-export function beat({ rt, bands, count, dt, isPlaying }: SpectrumDrawState, decay: number): Beat {
-  const b = rt.cached<Beat>('beat', () => ({ pulse: 0, hit: 0, since: 9 }));
-  b.hit = isPlaying ? rt.onset.update(bands, count, dt) : 0;
-  b.since = b.hit > 0 ? 0 : b.since + (isPlaying ? dt : 0);
-  b.pulse = b.hit > 0 ? Math.max(b.pulse, 0.5 + b.hit / 2) : Math.max(0, b.pulse - dt / decay);
-  return b;
+/** Scenery that never moves: painted once in CSS px at device resolution. Returns a function that draws it. */
+export function createBackdrop(
+  { ctx, width, height, dpr }: VisualizerStage,
+  paint: (ctx: CanvasRenderingContext2D) => void,
+): () => void {
+  const layer = createLayer(width * dpr, height * dpr);
+  layer.scale(dpr, dpr);
+  paint(layer);
+  return () => ctx.drawImage(layer.canvas, 0, 0, width, height);
 }
 
-/** A soft round glow, drawn once and then stamped wherever light is needed (no per-frame shadowBlur). */
-export function glow({ rt }: SpectrumDrawState, key: string, rgb: string): HTMLCanvasElement | null {
-  return rt.layer(`glow:${key}`, 64, 64, (g) => {
-    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, `rgba(${rgb}, 0.9)`);
-    grad.addColorStop(0.35, `rgba(${rgb}, 0.32)`);
-    grad.addColorStop(1, `rgba(${rgb}, 0)`);
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 64, 64);
-  });
+/** Beats in the music. */
+export class Beat {
+  /** Strength 0..1 of a beat that starts with this frame; 0 = none. */
+  hit = 0;
+  /** Jumps up on a beat and fades out. */
+  pulse = 0;
+  private readonly onset = new OnsetDetector();
+  private readonly decaySec: number;
+
+  constructor(decaySec: number) {
+    this.decaySec = decaySec;
+  }
+
+  follow({ bands, dt, isPlaying }: SpectrumFrame): void {
+    this.hit = isPlaying ? this.onset.update(bands, bands.length, dt) : 0;
+    this.pulse = this.hit > 0 ? Math.max(this.pulse, 0.5 + this.hit / 2) : Math.max(0, this.pulse - dt / this.decaySec);
+  }
 }
 
-export const stamp = (ctx: CanvasRenderingContext2D, img: HTMLCanvasElement | null, x: number, y: number, r: number) => {
-  if (img && r > 0) ctx.drawImage(img, x - r, y - r, r * 2, r * 2);
-};
+/** Trail rows (2.4 s at 20 Hz). */
+const TRAIL_ROWS = 48;
+const TRAIL_STEP_SEC = 1 / 20;
+/** After a long stall (hidden window) the trail takes one row instead of catching up. */
+const TRAIL_MAX_BACKLOG_SEC = 0.25;
+
+/** The spectra of the last seconds of playing time, one row every 50 ms. */
+export class SpectrumTrail {
+  private readonly history = new BandHistory(TRAIL_ROWS, BAND_COUNT);
+  private readonly buffer = new Float32Array(BAND_COUNT);
+  private waited = 0;
+
+  feed({ bands, dt, isPlaying }: SpectrumFrame): void {
+    if (!isPlaying) return;
+    this.waited += dt;
+    if (this.waited > TRAIL_MAX_BACKLOG_SEC) this.waited = TRAIL_STEP_SEC;
+    while (this.waited >= TRAIL_STEP_SEC) {
+      this.history.push(bands, bands.length);
+      this.waited -= TRAIL_STEP_SEC;
+    }
+  }
+
+  /** The row `age` steps back (0 = newest), valid until the next call; `null` when there is none yet. */
+  row(age: number): Float32Array | null {
+    return this.history.row(age, this.buffer) > 0 ? this.buffer : null;
+  }
+}

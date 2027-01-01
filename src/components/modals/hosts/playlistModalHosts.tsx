@@ -20,13 +20,13 @@ export function PlaylistSelectModalHost() {
   const { closeAddToPlaylist } = useModalActions();
   const { playlists, albums } = useLibraryState();
   const { handleAddTrackToPlaylist, handleCreatePlaylistWithTracks } = useLibraryActions();
+  if (!trackToAddToPlaylist) return null;
 
   return (
     <PlaylistSelectModal
-      isOpen
       onClose={closeAddToPlaylist}
-      trackIds={trackToAddToPlaylist ? [trackToAddToPlaylist.id] : []}
-      title={trackToAddToPlaylist?.title}
+      trackIds={[trackToAddToPlaylist.id]}
+      title={trackToAddToPlaylist.title}
       playlists={playlists}
       albums={albums}
       onSelectPlaylist={(playlistId, [trackId]) => void handleAddTrackToPlaylist(playlistId, trackId)}
@@ -45,7 +45,6 @@ export function SaveQueueModalHost() {
 
   return (
     <SaveQueueModal
-      isOpen
       currentLang={language}
       queueLength={queue.items.length}
       onClose={() => setIsSaveQueueModalOpen(false)}
@@ -62,7 +61,6 @@ export function AddRadioStationModalHost() {
 
   return (
     <AddRadioStationModal
-      isOpen
       currentLang={language}
       onClose={() => setIsAddStationModalOpen(false)}
       onSave={handleSaveCustomStation}

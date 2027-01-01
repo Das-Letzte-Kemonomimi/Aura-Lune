@@ -1,6 +1,9 @@
+import type { Translations } from '../../../i18n';
+import type { NowPlayingVisualMode } from '../../../types/navigation';
 import type { TrackRecord } from '../../../types/player';
 import type { DspCombinationInfo } from '../../dsp/DspStudioView';
 import { formatSampleRate, trackBitrateKbps } from '../../library/sections/trackModel';
+import type { PlayerViewProps } from '../PlayerView';
 
 /** What the display footer gives up to stay on one line: key and BPM, then the names of the
  * unselected waveform styles, then the lamps that are off, then the single line itself. */
@@ -33,4 +36,48 @@ export function dspChangeText(dsp: DspCombinationInfo): string {
     parts.push(`${dsp.totalPitchSemitones > 0 ? '+' : ''}${dsp.totalPitchSemitones.toFixed(1)} st`);
   }
   return parts.join(' ');
+}
+
+/** The decks of the display, in the order of the switch and of the V key on the full player. */
+export const VISUAL_MODES: readonly NowPlayingVisualMode[] = ['cover', 'turntable', 'tape', 'vumeter'];
+
+export function visualModeItems(loc: Translations): { value: NowPlayingVisualMode; label: string }[] {
+  const names: Record<NowPlayingVisualMode, string> = {
+    cover: loc.player.displayCover,
+    turntable: loc.player.displayVinyl,
+    tape: loc.player.displayTape,
+    vumeter: 'VU',
+  };
+  return VISUAL_MODES.map((value) => ({ value, label: names[value] }));
+}
+
+type Vibe = Parameters<PlayerViewProps['handleApplyDspVibe']>[0];
+
+/** The one-click sound presets. */
+export function vibeItems(loc: Translations): { id: Vibe; label: string; desc: string }[] {
+  const t = loc.quickVibes;
+  return [
+    { id: 'nightcore', label: t.nightcore, desc: t.nightcoreDesc },
+    { id: 'slowed', label: t.slowed, desc: t.slowedDesc },
+    { id: 'vocal', label: t.vocal, desc: t.vocalDesc },
+    { id: 'bass', label: t.bass, desc: t.bassDesc },
+    { id: 'flat', label: t.flat, desc: t.flatDesc },
+  ];
+}
+
+/** The playing song as the lyrics views look it up. */
+export function lyricsTrack(
+  player: Pick<
+    PlayerViewProps,
+    'status' | 'currentAlbum' | 'currentPlayingTrack' | 'effectiveDisplayTitle' | 'effectiveDisplayArtist' | 'filePath'
+  >,
+) {
+  const { status, currentAlbum, currentPlayingTrack, effectiveDisplayTitle, effectiveDisplayArtist, filePath } = player;
+  return {
+    trackTitle: effectiveDisplayTitle,
+    trackArtist: effectiveDisplayArtist,
+    trackAlbum: currentAlbum?.title || status.current_track?.album || null,
+    trackPath: currentPlayingTrack?.path || status.current_track?.uri || filePath || null,
+    durationSec: status.duration_ms ? status.duration_ms / 1000 : null,
+  };
 }

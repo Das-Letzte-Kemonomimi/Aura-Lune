@@ -9,7 +9,7 @@ import { growRowHeight } from '../../utils/typography';
 import { decadeLabel } from '../../views/library/sections/libraryFilterModel';
 import { Card, TextField } from '../ui';
 
-export interface FacetAlbum {
+interface FacetAlbum {
   id: number;
   title: string;
   year?: number | null;
@@ -18,7 +18,7 @@ export interface FacetAlbum {
 type FacetKey = keyof FacetSelection;
 type FacetValue = string | number;
 
-export interface FacetsFilterPaneProps {
+interface FacetsFilterPaneProps {
   albums: readonly FacetAlbum[];
   /** The tracks are counted again whenever it changes. */
   libraryVersion?: number;

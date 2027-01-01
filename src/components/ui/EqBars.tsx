@@ -11,9 +11,9 @@ const BARS = [
 ] as const;
 
 /** Animated mini equalizer sized to sit next to a line of text. Still under reduced motion. */
-export function EqBars({ className }: { className?: string }) {
+export function EqBars() {
   return (
-    <span aria-hidden="true" className={cn('inline-flex h-3 items-end gap-0.5', className)}>
+    <span aria-hidden="true" className="inline-flex h-3 items-end gap-0.5">
       {BARS.map((bar) => (
         <span key={bar} className={cn('w-0.5 origin-bottom rounded-xs motion-safe:animate-eq-bar', bar)} />
       ))}

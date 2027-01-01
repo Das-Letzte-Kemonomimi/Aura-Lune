@@ -24,7 +24,6 @@ describe('AddRadioStationModal', () => {
     const onClose = vi.fn();
     render(
       <AddRadioStationModal
-        isOpen
         currentLang="en"
         onClose={onClose}
         onSave={onSave}
@@ -70,7 +69,6 @@ describe('AddRadioStationModal', () => {
     const onClose = vi.fn();
     render(
       <AddRadioStationModal
-        isOpen
         currentLang="en"
         onClose={onClose}
         onSave={vi.fn()}

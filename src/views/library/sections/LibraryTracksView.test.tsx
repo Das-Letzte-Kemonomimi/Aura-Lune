@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { LibraryTracksView, type LibraryTracksViewProps } from './LibraryTracksView';
 import { getTranslations } from '../../../i18n';
 import type { LibraryTrackPage, TrackRecord } from '../../../types/library';
+import { useLibraryTableConfig } from '../../../hooks/useLibraryTableConfig';
 import { fmt } from '../../../utils/fmt';
 
 const loc = getTranslations('en');
@@ -37,13 +38,16 @@ const pageOf = (rows: TrackRecord[], total: number): LibraryTrackPage => ({
   letter_offsets: [],
 });
 
+/** The view with the saved table settings, which `LibraryView` passes in. */
+const TracksView = (props: Omit<LibraryTracksViewProps, 'table'>) => <LibraryTracksView {...props} table={useLibraryTableConfig()} />;
+
 function renderView(props: Partial<LibraryTracksViewProps> = {}) {
   const handleSort = vi.fn();
   const handlePlayLibraryTrack = vi.fn();
   const base = {
     loc,
-    t: loc,
-    albums: [],
+    albumById: new Map(),
+    onHiddenByFitChange: vi.fn(),
     trackPage: pageOf(tracks, 3),
     trackPageNumber: 1,
     trackPageSize: 100,
@@ -57,17 +61,15 @@ function renderView(props: Partial<LibraryTracksViewProps> = {}) {
     activeTrackId: null,
     currentPlayingTrack: null,
     status: { state: 'Stopped' },
-    formatTime: (ms: number) => `${ms / 1000}s`,
     handleSort,
     handlePlayLibraryTrack,
   } as unknown as LibraryTracksViewProps;
-  const fallback = new Proxy(base, { get: (target, key) => (key in target ? target[key as keyof typeof target] : vi.fn()) });
   const { container } = render(
     <main>
-      <LibraryTracksView {...fallback} {...props} />
+      <TracksView {...base} {...props} />
     </main>,
   );
-  return { handleSort, handlePlayLibraryTrack, main: container.querySelector('main') as HTMLElement };
+  return { handleSort, handlePlayLibraryTrack, main: container.querySelector('main')! };
 }
 
 /** jsdom has no layout: gives the page a height, and moves the list up as the page scrolls. */
@@ -162,7 +164,7 @@ describe('LibraryTracksView', () => {
 
     it('is disabled when the playing track is not in the filtered list', () => {
       renderView({ activeTrackId: 999 });
-      expect((screen.getByRole('button', { name: loc.library.goToPlaying }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: loc.library.goToPlaying }).disabled).toBe(true);
     });
   });
 
@@ -250,9 +252,11 @@ describe('LibraryTracksView', () => {
 
   it('offers to clear the filters when nothing matches them', () => {
     const clearTrackFilters = vi.fn();
-    renderView({ trackPage: { ...pageOf([], 0), library_total: 3 }, clearTrackFilters });
+    const setSmartPlaylistFilter = vi.fn();
+    renderView({ trackPage: { ...pageOf([], 0), library_total: 3 }, clearTrackFilters, setSmartPlaylistFilter });
     fireEvent.click(screen.getByRole('button', { name: loc.facetsFilter.clearFilters }));
     expect(clearTrackFilters).toHaveBeenCalled();
+    expect(setSmartPlaylistFilter).toHaveBeenCalledWith('all');
   });
 
   it('plays a track when its row is clicked', () => {

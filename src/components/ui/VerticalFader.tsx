@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { useStableCallback } from '../../hooks/useStableCallback';
 import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
 
@@ -66,24 +67,18 @@ export function VerticalFader({
     if (next !== from) onChange(next);
   };
 
-  // The wheel listener is attached once; it reads the latest values through this ref.
-  const wheelRef = useRef<(direction: number) => void>(() => {});
-  useEffect(() => {
-    wheelRef.current = (direction) => nudge(shown, direction);
+  const onWheel = useStableCallback((e: WheelEvent) => {
+    if (e.ctrlKey || e.deltaY === 0) return;
+    e.preventDefault();
+    nudge(shown, e.deltaY < 0 ? 1 : -1);
   });
-
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
     // Native listener: React's onWheel is passive, so it could not stop the page from scrolling.
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.deltaY === 0) return;
-      e.preventDefault();
-      wheelRef.current(e.deltaY < 0 ? 1 : -1);
-    };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, []);
+  }, [onWheel]);
 
   const dragTo = (clientY: number) => {
     const rect = trackRef.current?.getBoundingClientRect();
@@ -100,7 +95,7 @@ export function VerticalFader({
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.focus();
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     draggedRef.current = shown;
     setDragValue(shown);
     dragTo(e.clientY);

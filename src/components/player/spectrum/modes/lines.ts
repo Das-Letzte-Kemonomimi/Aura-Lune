@@ -3,151 +3,131 @@
  * Ridgeline (recent spectra stacked into a mountain range, newest in front).
  */
 import { resampleBands } from '../../../../utils/spectrumResample';
-import type { Drawer } from '../drawState';
+import { withColors } from '../../canvasArt';
 import { NEON, buildColorLut } from '../palette';
+import type { CreateDrawer } from '../visualizer';
+import { SpectrumTrail, clamp } from './shared';
 
-/** Traces a smooth curve through `n` values spread over `x0..x1`, `y = base - v * amp` (midpoint quadratics). */
+/** Starts a path with a smooth curve through `values` spread over `x0..x1`, `y = base - v * amp` (midpoint quadratics). */
 function traceCurve(
   ctx: CanvasRenderingContext2D,
-  values: ArrayLike<number>,
-  n: number,
+  values: Float32Array,
   x0: number,
   x1: number,
   base: number,
   amp: number,
 ): void {
-  const step = n > 1 ? (x1 - x0) / (n - 1) : 0;
+  const last = values.length - 1;
+  const step = (x1 - x0) / last;
+  ctx.beginPath();
   ctx.moveTo(x0, base - values[0] * amp);
-  for (let i = 1; i < n; i++) {
+  for (let i = 1; i <= last; i++) {
     const px = x0 + (i - 1) * step;
     const py = base - values[i - 1] * amp;
-    const cy = base - values[i] * amp;
-    ctx.quadraticCurveTo(px, py, px + step / 2, (py + cy) / 2);
+    ctx.quadraticCurveTo(px, py, px + step / 2, (py + base - values[i] * amp) / 2);
   }
-  ctx.lineTo(x1, base - values[n - 1] * amp);
+  ctx.lineTo(x1, base - values[last] * amp);
 }
 
-const GLOW_HALO = 'rgba(255, 77, 148, 0.18)';
 const GLOW_CORE = '#ff86b7';
-const GLOW_ECHO = 'rgba(168, 85, 247, 0.35)';
-const FLOOR_LINE = 'rgba(255, 255, 255, 0.08)';
-/** History age (rows at 20 Hz) of the echo line: ~150 ms behind. */
+/** Age (trail rows at 20 Hz) of the echo line: ~150 ms behind. */
 const ECHO_AGE = 3;
 const REFLECTION_SCALE = 0.32;
-const REFLECTION_ALPHA = 0.22;
 
-export const drawGlowLine: Drawer = ({ ctx, width, height, bands, count, gradients, rt }) => {
-  const n = width < 400 ? 64 : 96;
+export const createGlowLine: CreateDrawer = ({ ctx, width, height }) => {
   const floor = height * 0.74;
   const amp = Math.max(1, floor - 3);
-  const pts = rt.scratch('glow:pts', n);
-  resampleBands(bands, count, n, pts);
+  const points = new Float32Array(width < 400 ? 64 : 96);
+  const trail = new SpectrumTrail();
+  const fill = withColors(ctx.createLinearGradient(0, 0, 0, floor), ['rgba(255, 77, 148, 0.28)', 'rgba(255, 77, 148, 0)']);
 
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  ctx.fillStyle = FLOOR_LINE;
-  ctx.fillRect(0, Math.round(floor), width, 1);
-
-  // Fill under the curve, fading towards the floor
-  ctx.beginPath();
-  traceCurve(ctx, pts, n, 0, width, floor, amp);
-  ctx.lineTo(width, floor);
-  ctx.lineTo(0, floor);
-  ctx.closePath();
-  ctx.fillStyle = gradients.get(`glow:fill:${height}`, () => {
-    const g = ctx.createLinearGradient(0, 0, 0, floor);
-    g.addColorStop(0, 'rgba(255, 77, 148, 0.28)');
-    g.addColorStop(1, 'rgba(255, 77, 148, 0)');
-    return g;
-  });
-  ctx.fill();
-
-  // Echo: the spectrum from ~150 ms ago as a thin purple trace
-  const echoSrc = rt.scratch('glow:echoSrc', rt.history.bands);
-  const echoCount = rt.history.row(ECHO_AGE, echoSrc);
-  if (echoCount > 0) {
-    const echo = rt.scratch('glow:echo', n);
-    resampleBands(echoSrc, echoCount, n, echo);
-    ctx.beginPath();
-    traceCurve(ctx, echo, n, 0, width, floor, amp);
-    ctx.strokeStyle = GLOW_ECHO;
-    ctx.lineWidth = 1;
+  const trace = (bands: ArrayLike<number>) => {
+    resampleBands(bands, bands.length, points.length, points);
+    traceCurve(ctx, points, 0, width, floor, amp);
+  };
+  const stroke = (color: string, lineWidth: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
     ctx.stroke();
-  }
+  };
 
-  // Glow as a wide translucent stroke (no shadowBlur), then the core and a white highlight
-  ctx.beginPath();
-  traceCurve(ctx, pts, n, 0, width, floor, amp);
-  ctx.strokeStyle = GLOW_HALO;
-  ctx.lineWidth = 7;
-  ctx.stroke();
-  ctx.strokeStyle = GLOW_CORE;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 0.8;
-  ctx.stroke();
+  return (frame) => {
+    trail.feed(frame);
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(0, Math.round(floor), width, 1);
 
-  // Reflection: the same curve mirrored and squashed below the floor
-  ctx.save();
-  ctx.translate(0, floor);
-  ctx.scale(1, -REFLECTION_SCALE);
-  ctx.translate(0, -floor);
-  ctx.globalAlpha = REFLECTION_ALPHA;
-  ctx.beginPath();
-  traceCurve(ctx, pts, n, 0, width, floor, amp);
-  ctx.strokeStyle = GLOW_CORE;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.restore();
+    // Fill under the curve, fading towards the floor
+    trace(frame.bands);
+    ctx.lineTo(width, floor);
+    ctx.lineTo(0, floor);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
 
-  ctx.restore();
+    const echo = trail.row(ECHO_AGE);
+    if (echo) {
+      trace(echo);
+      stroke('rgba(168, 85, 247, 0.35)', 1);
+    }
+
+    // Glow as a wide translucent stroke (no shadowBlur), then the core and a white highlight
+    trace(frame.bands);
+    stroke('rgba(255, 77, 148, 0.18)', 7);
+    stroke(GLOW_CORE, 2);
+    stroke('#ffffff', 0.8);
+
+    // Reflection: the same curve mirrored and squashed below the floor
+    ctx.translate(0, floor);
+    ctx.scale(1, -REFLECTION_SCALE);
+    ctx.translate(0, -floor);
+    ctx.globalAlpha = 0.22;
+    trace(frame.bands);
+    stroke(GLOW_CORE, 2);
+    ctx.restore();
+    return false;
+  };
 };
 
-const RIDGE_STOPS = ['#e0fbff', NEON.cyan, NEON.purple] as const;
-
-export const drawRidgeline: Drawer = ({ ctx, width, height, bands, count, rt }) => {
-  const lines = Math.max(8, Math.min(16, Math.floor(height / 6)));
+export const createRidgeline: CreateDrawer = ({ ctx, width, height }) => {
+  const lines = clamp(Math.floor(height / 6), 8, 16);
   const step = (height * 0.55) / lines;
   const amp = height * 0.38;
-  const points = Math.max(32, Math.min(128, Math.floor(width / 8)));
-  // Line 0 is the live spectrum, older lines come from the history (newest first).
-  const drawn = Math.min(lines, 1 + rt.history.length);
-  const colors = rt.cached(`ridge:colors:${lines}`, () => buildColorLut(RIDGE_STOPS, lines));
-  const src = rt.scratch('ridge:src', rt.history.bands);
-  const pts = rt.scratch('ridge:pts', points);
+  const points = new Float32Array(clamp(Math.floor(width / 8), 32, 128));
+  const colors = buildColorLut(['#e0fbff', NEON.cyan, NEON.purple], lines);
+  const trail = new SpectrumTrail();
 
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.fillStyle = '#000000';
-  // Back to front: each line first erases what lies behind it (true occlusion, the panel shows through).
-  for (let i = drawn - 1; i >= 0; i--) {
-    const n = i === 0 ? count : rt.history.row(i - 1, src);
-    if (n <= 0) continue;
-    resampleBands(i === 0 ? bands : src, n, points, pts);
-    const base = height - 3 - i * step;
-    const inset = i * width * 0.012;
+  return (frame) => {
+    trail.feed(frame);
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#000000';
+    // Back to front: each line first erases what lies behind it (true occlusion, the panel shows through).
+    // Line 0 is the live spectrum, older lines come from the trail.
+    for (let i = lines - 1; i >= 0; i--) {
+      const bands = i === 0 ? frame.bands : trail.row(i - 1);
+      if (!bands) continue;
+      resampleBands(bands, bands.length, points.length, points);
+      const base = height - 3 - i * step;
+      const inset = i * width * 0.012;
 
-    ctx.beginPath();
-    traceCurve(ctx, pts, points, inset, width - inset, base, amp);
-    ctx.lineTo(width - inset, base);
-    ctx.lineTo(inset, base);
-    ctx.closePath();
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
+      traceCurve(ctx, points, inset, width - inset, base, amp);
+      ctx.lineTo(width - inset, base);
+      ctx.lineTo(inset, base);
+      ctx.closePath();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
 
-    ctx.beginPath();
-    traceCurve(ctx, pts, points, inset, width - inset, base, amp);
-    ctx.globalAlpha = 1 - (0.75 * i) / Math.max(1, lines - 1);
-    ctx.strokeStyle = colors[i];
-    ctx.lineWidth = i === 0 ? 1.6 : 1.1;
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.restore();
+      traceCurve(ctx, points, inset, width - inset, base, amp);
+      ctx.globalAlpha = 1 - (0.75 * i) / (lines - 1);
+      ctx.strokeStyle = colors[i];
+      ctx.lineWidth = i === 0 ? 1.6 : 1.1;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return false;
+  };
 };

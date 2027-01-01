@@ -3,21 +3,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getTranslations } from '../../i18n';
 import { invokeMock } from '../../test/ipcMock';
 import { fmt } from '../../utils/fmt';
-import { FileRenamerModal, type RenamePreviewItemDto } from './FileRenamerModal';
+import type { RenamePreviewItem } from '../../types/library';
+import { FileRenamerModal } from './FileRenamerModal';
 
 const loc = getTranslations('en').fileRenamer;
 
-const tracks = [1, 2, 3].map((id) => ({
-  id,
-  title: `Song ${id}`,
-  artist: 'Artist',
-  path: `/music/${id}.flac`,
-}));
+const tracks = [1, 2, 3].map((id) => ({ id }));
 
-const previews: RenamePreviewItemDto[] = tracks.map((track) => ({
+const previews: RenamePreviewItem[] = tracks.map((track) => ({
   track_id: track.id,
-  old_path: track.path,
-  new_path: `/music/Artist - ${track.title}.flac`,
+  old_path: `/music/${track.id}.flac`,
+  new_path: `/music/Artist - Song ${track.id}.flac`,
   will_overwrite: false,
   is_valid: true,
   error: null,
@@ -64,7 +60,7 @@ describe('FileRenamerModal', () => {
 
   it('waits for the names of a changed pattern before it renames', async () => {
     invokeMock.mockResolvedValue(previews);
-    render(<FileRenamerModal tracks={tracks} onClose={vi.fn()} currentLang="en" />);
+    render(<FileRenamerModal tracks={tracks} onClose={vi.fn()} onRenamedSuccess={vi.fn()} currentLang="en" />);
     const renameButton = await screen.findByRole<HTMLButtonElement>('button', { name: fmt(loc.renameBtn, 3) });
     expect(renameButton.disabled).toBe(false);
 
@@ -76,7 +72,7 @@ describe('FileRenamerModal', () => {
 
   it('does not rename by the old names when the new ones could not be worked out', async () => {
     invokeMock.mockResolvedValue(previews);
-    render(<FileRenamerModal tracks={tracks} onClose={vi.fn()} currentLang="en" />);
+    render(<FileRenamerModal tracks={tracks} onClose={vi.fn()} onRenamedSuccess={vi.fn()} currentLang="en" />);
     await screen.findByRole('button', { name: fmt(loc.renameBtn, 3) });
 
     invokeMock.mockRejectedValue(new Error('bad pattern'));
@@ -84,5 +80,35 @@ describe('FileRenamerModal', () => {
 
     await screen.findByRole('alert');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: fmt(loc.renameBtn, 0) }).disabled).toBe(true);
+  });
+
+  it('counts files that only move to another folder, and leaves out names that cannot be used', async () => {
+    invokeMock.mockResolvedValue([
+      { ...previews[0], new_path: '/music/Artist/1.flac' },
+      { ...previews[1], new_path: '', is_valid: false, error: 'Invalid character' },
+      { ...previews[2], new_path: previews[2].old_path },
+    ]);
+    render(<FileRenamerModal tracks={tracks} onClose={vi.fn()} onRenamedSuccess={vi.fn()} currentLang="en" />);
+
+    expect(await screen.findByRole('button', { name: fmt(loc.renameBtn, 1) })).toBeTruthy();
+    expect(screen.getAllByText(loc.statusRename)).toHaveLength(1);
+    expect(screen.getAllByText(loc.statusUnchanged)).toHaveLength(1);
+    expect(screen.getByText(fmt(loc.renameError, 'Invalid character'))).toBeTruthy();
+  });
+
+  it('reloads the library when the dialog is closed before the renaming ends', async () => {
+    let finish: (renamed: number) => void = () => {};
+    invokeMock.mockImplementation((cmd) =>
+      cmd === 'preview_rename_tracks' ? Promise.resolve(previews) : new Promise((resolve) => (finish = resolve)),
+    );
+    const onRenamedSuccess = vi.fn();
+    render(
+      <FileRenamerModal tracks={tracks} onClose={vi.fn()} onRenamedSuccess={onRenamedSuccess} currentLang="en" />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: fmt(loc.renameBtn, 3) }));
+    cleanup();
+    finish(3);
+
+    await waitFor(() => expect(onRenamedSuccess).toHaveBeenCalledTimes(1));
   });
 });

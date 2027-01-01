@@ -7,19 +7,17 @@
  * mostly at the two ends. This solves for ten engine gains whose combined response follows the
  * AutoEQ target as closely as possible (damped Gauss-Newton least squares on a log grid).
  */
-import { calculateBiquadResponseDb } from './parametricEqMath';
+import { calculateBiquadResponseDb, logFrequencyGrid, type CurvePoint } from './parametricEqMath';
 import {
   GRAPHIC_EQ_BAND_COUNT,
   GRAPHIC_EQ_MAX_DB,
   GRAPHIC_EQ_MIN_DB,
   graphicEqBandResponseDb,
   graphicEqResponseDb,
-  logFrequencyGrid,
-  type CurvePoint,
 } from './graphicEqResponse';
 
 /** Centre frequencies of the ten AutoEQ filters in Hz. */
-export const AUTO_EQ_BAND_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
+const AUTO_EQ_BAND_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
 const AUTO_EQ_Q = 1.41;
 
 const GRID_POINTS = 96;
@@ -37,20 +35,13 @@ const CONVERGED_DB = 0.005;
 
 /** Response in dB of the ten AutoEQ peaking filters at `freq`. */
 export function autoEqTargetResponseDb(gains: readonly number[], freq: number): number {
-  let total = 0;
-  for (let i = 0; i < GRAPHIC_EQ_BAND_COUNT; i++) {
-    const gain = gains[i] ?? 0;
-    if (gain !== 0) total += calculateBiquadResponseDb(freq, 'peak', AUTO_EQ_BAND_FREQS[i], gain, AUTO_EQ_Q);
-  }
-  return total;
+  return AUTO_EQ_BAND_FREQS.reduce(
+    (total, centre, i) => total + calculateBiquadResponseDb(freq, 'peak', centre, gains[i], AUTO_EQ_Q),
+    0,
+  );
 }
 
-/** Log-spaced frequencies over the fitted span. */
-function fitGrid(count: number): number[] {
-  const min = Math.log10(FIT_MIN_HZ);
-  const max = Math.log10(FIT_MAX_HZ);
-  return Array.from({ length: count }, (_, i) => Math.pow(10, min + (i / (count - 1)) * (max - min)));
-}
+const FIT_GRID = logFrequencyGrid(GRID_POINTS, FIT_MIN_HZ, FIT_MAX_HZ);
 
 const clampGain = (gain: number) => Math.min(GRAPHIC_EQ_MAX_DB, Math.max(GRAPHIC_EQ_MIN_DB, gain));
 const round1 = (value: number) => Math.round(value * 10) / 10;
@@ -78,7 +69,7 @@ function solveLinear(a: number[][], b: number[]): number[] | null {
   return x;
 }
 
-export interface EngineMatch {
+interface EngineMatch {
   /** Engine gains in dB (0.1 dB steps, inside the engine range). */
   bands: number[];
   /** Headroom cut in dB (never above 0) that keeps the result from clipping. */
@@ -94,15 +85,14 @@ export interface EngineMatch {
 
 /** How far `bands` is from the target: largest and RMS difference over 30 Hz to 16 kHz. */
 export function engineError(bands: readonly number[], targetGains: readonly number[]): { maxDb: number; rmsDb: number } {
-  const grid = fitGrid(GRID_POINTS);
   let max = 0;
   let sumSq = 0;
-  for (const freq of grid) {
+  for (const freq of FIT_GRID) {
     const diff = graphicEqResponseDb(bands, freq) - autoEqTargetResponseDb(targetGains, freq);
     max = Math.max(max, Math.abs(diff));
     sumSq += diff * diff;
   }
-  return { maxDb: max, rmsDb: Math.sqrt(sumSq / grid.length) };
+  return { maxDb: max, rmsDb: Math.sqrt(sumSq / FIT_GRID.length) };
 }
 
 /**
@@ -110,32 +100,31 @@ export function engineError(bands: readonly number[], targetGains: readonly numb
  * `upstreamPreampDb` is the profile's own headroom cut; the result never uses less.
  */
 export function matchEngineToTarget(targetGains: readonly number[], upstreamPreampDb: number): EngineMatch {
-  const grid = fitGrid(GRID_POINTS);
-  const target = grid.map((freq) => autoEqTargetResponseDb(targetGains, freq));
+  const target = FIT_GRID.map((freq) => autoEqTargetResponseDb(targetGains, freq));
   const start = Array.from({ length: GRAPHIC_EQ_BAND_COUNT }, (_, i) => clampGain(targetGains[i] ?? 0));
 
   let x = [...start];
   for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
     // Slope of each band's response (dB per dB of gain) at every grid frequency, at the current gain.
-    const jacobian = grid.map((freq) =>
+    const jacobian = FIT_GRID.map((freq) =>
       x.map((gain, i) => {
         const up = graphicEqBandResponseDb(i, gain + SLOPE_STEP_DB, freq);
         const down = graphicEqBandResponseDb(i, gain - SLOPE_STEP_DB, freq);
         return (up - down) / (2 * SLOPE_STEP_DB);
       }),
     );
-    const residual = grid.map((freq, k) => target[k] - graphicEqResponseDb(x, freq));
+    const residual = FIT_GRID.map((freq, k) => target[k] - graphicEqResponseDb(x, freq));
 
     const normal = Array.from({ length: GRAPHIC_EQ_BAND_COUNT }, (_, i) =>
       Array.from({ length: GRAPHIC_EQ_BAND_COUNT }, (_, j) => {
         let sum = 0;
-        for (let k = 0; k < grid.length; k++) sum += jacobian[k][i] * jacobian[k][j];
+        for (let k = 0; k < FIT_GRID.length; k++) sum += jacobian[k][i] * jacobian[k][j];
         return sum + (i === j ? RIDGE : 0);
       }),
     );
     const rhs = Array.from({ length: GRAPHIC_EQ_BAND_COUNT }, (_, i) => {
       let sum = 0;
-      for (let k = 0; k < grid.length; k++) sum += jacobian[k][i] * residual[k];
+      for (let k = 0; k < FIT_GRID.length; k++) sum += jacobian[k][i] * residual[k];
       return sum - RIDGE * (x[i] - start[i]);
     });
 
@@ -151,7 +140,7 @@ export function matchEngineToTarget(targetGains: readonly number[], upstreamPrea
   if (engineError(bands, targetGains).rmsDb > engineError(plain, targetGains).rmsDb) bands = plain;
   // Error is measured where AutoEq designed the profile; the curves and the clipping guard cover
   // the whole audible range, because a boosted shelf also lifts everything below 30 Hz.
-  const fitDiffs = grid.map((freq, k) => graphicEqResponseDb(bands, freq) - target[k]);
+  const error = engineError(bands, targetGains);
   const display = logFrequencyGrid(DISPLAY_POINTS);
   const result = display.map((freq) => ({ freq, db: graphicEqResponseDb(bands, freq) }));
   const peak = Math.max(0, ...result.map((point) => point.db));
@@ -162,7 +151,7 @@ export function matchEngineToTarget(targetGains: readonly number[], upstreamPrea
     preampDb: round1(Math.min(0, upstreamPreampDb, -peak)) || 0,
     target: display.map((freq) => ({ freq, db: autoEqTargetResponseDb(targetGains, freq) })),
     result,
-    maxErrorDb: Math.max(...fitDiffs.map(Math.abs)),
-    rmsErrorDb: Math.sqrt(fitDiffs.reduce((sum, d) => sum + d * d, 0) / fitDiffs.length),
+    maxErrorDb: error.maxDb,
+    rmsErrorDb: error.rmsDb,
   };
 }

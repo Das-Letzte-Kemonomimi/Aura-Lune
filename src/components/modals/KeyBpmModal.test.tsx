@@ -7,7 +7,6 @@ import { invokeMock } from '../../test/ipcMock';
 const CACHE_KEY = 'auralune_track_key_bpm_7';
 
 const baseProps = {
-  isOpen: true,
   onClose: vi.fn(),
   currentTrackId: 7,
   currentTrackPath: '/music/a.flac',
@@ -20,7 +19,7 @@ const baseProps = {
 };
 
 function bpmInput(): HTMLInputElement {
-  return screen.getByLabelText(/bpm/i, { selector: 'input' }) as HTMLInputElement;
+  return screen.getByLabelText<HTMLInputElement>(/bpm/i, { selector: 'input' });
 }
 
 function tap(times: number, gapMs: number) {
@@ -80,6 +79,27 @@ describe('KeyBpmModal tap tempo', () => {
     // 2.5 s between taps = 24 BPM, below the accepted range
     tap(2, 2500);
     expect(bpmInput().value).toBe('100');
+  });
+});
+
+describe('KeyBpmModal save', () => {
+  afterEach(cleanup);
+
+  it('stays open with the reason when the library refuses the values', async () => {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ baseKeyIndex: 0, isMinor: false, baseBpm: 100, source: 'acoustic' }));
+    invokeMock.mockRejectedValue({ code: 'storage', message: 'database is locked' });
+    const onClose = vi.fn();
+    const onUpdated = vi.fn();
+    render(<KeyBpmModal {...baseProps} onClose={onClose} onTrackKeyBpmUpdated={onUpdated} />);
+
+    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').keyBpm.saveAndClose }));
+    expect(await screen.findByText(/database is locked/)).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onUpdated).not.toHaveBeenCalled();
+
+    invokeMock.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').keyBpm.saveAndClose }));
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 });
 

@@ -1,168 +1,237 @@
 /**
  * The original bar and line visualizers (FFT Bars, Neon Wave, Stereo Mirror, Hi-Fi VFD).
- * Every colour gradient is cached and every group of shapes is one path, so a frame is a handful of fills.
+ * Every group of shapes is one path, so a frame is a handful of fills.
  */
 import { roundRectPath } from '../../../../utils/canvasDraw';
 import { columnHz, heightOfDb } from '../../../../utils/spectrumBands';
-import { NEON, clamp, columnsFor, resample, stepColumns, type Drawer } from './shared';
+import { resampleBands } from '../../../../utils/spectrumResample';
+import { withColors, withStops } from '../../canvasArt';
+import { NEON } from '../palette';
+import type { CreateDrawer } from '../visualizer';
+import { Columns, columnsFor } from './columns';
+import { SpectrumTrail, clamp, createBackdrop } from './shared';
 
 /** FFT Bars: glossy neon bars with a glowing foot, a mirrored floor and falling caps. */
-export const drawBars: Drawer = ({ ctx, width, height, dt, bands, count, gradients, rt }) => {
+export const createBars: CreateDrawer = ({ ctx, width, height }) => {
   const n = columnsFor(width, 16, 16, 72);
-  const cols = stepColumns(rt, 'bars', bands, count, n, dt);
-  const floor = Math.round(height * 0.86), span = Math.max(1, floor - 6);
-  const pitch = width / n, w = Math.max(1, pitch - Math.max(2, pitch * 0.2)), r = Math.min(4, w / 3);
-  const path = (scale: number, dir: 1 | -1) => {
+  const cols = new Columns(n);
+  const floor = Math.round(height * 0.86);
+  const span = Math.max(1, floor - 6);
+  const pitch = width / n;
+  const w = Math.max(1, pitch - Math.max(2, pitch * 0.2));
+  const r = Math.min(4, w / 3);
+  const left = (i: number) => i * pitch + (pitch - w) / 2;
+  const body = withStops(ctx.createLinearGradient(0, floor, 0, floor - span), [
+    [0, '#0e7490'], [0.32, NEON.purple], [0.68, NEON.pink], [1, '#ffc4dc'],
+  ]);
+  const reflection = withColors(ctx.createLinearGradient(0, floor, 0, height), ['rgba(56, 189, 248, 0.42)', 'rgba(168, 85, 247, 0)']);
+  const topCorners = [r, r, 0, 0];
+  const bottomCorners = [0, 0, r, r];
+  const barHeight = (i: number) => Math.max(3, cols.levels[i] * span);
+
+  return ({ bands, dt }) => {
+    cols.follow(bands, dt);
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) roundRectPath(ctx, left(i), floor - barHeight(i), w, barHeight(i), topCorners);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
-      const h = Math.max(3, cols.levels[i] * span) * scale;
-      roundRectPath(ctx, i * pitch + (pitch - w) / 2, dir === 1 ? floor - h : floor + 2, w, h, dir === 1 ? [r, r, 0, 0] : [0, 0, r, r]);
+      const h = cols.levels[i] * span;
+      if (h > 8) ctx.rect(left(i) + w * 0.14, floor - h + r, Math.max(1, w * 0.16), h - r);
     }
+    ctx.fill();
+
+    ctx.fillStyle = reflection;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) roundRectPath(ctx, left(i), floor + 2, w, barHeight(i) * 0.3, bottomCorners);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffe1ec';
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      if (cols.peaks[i] > 0.02) roundRectPath(ctx, left(i), Math.max(0, floor - cols.peaks[i] * span - 4), w, 2, 1);
+    }
+    ctx.fill();
+    return cols.moving;
   };
-  path(1, 1);
-  ctx.fillStyle = gradients.get(`bars:${floor}`, () => {
-    const g = ctx.createLinearGradient(0, floor, 0, floor - span);
-    g.addColorStop(0, '#0e7490');
-    g.addColorStop(0.32, NEON.purple);
-    g.addColorStop(0.68, NEON.pink);
-    g.addColorStop(1, '#ffc4dc');
-    return g;
-  });
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-  ctx.beginPath();
-  for (let i = 0; i < n; i++) { const h = cols.levels[i] * span; if (h > 8) ctx.rect(i * pitch + (pitch - w) / 2 + w * 0.14, floor - h + r, Math.max(1, w * 0.16), h - r); }
-  ctx.fill();
-  path(0.3, -1);
-  ctx.fillStyle = gradients.get(`bars:floor:${floor}`, () => {
-    const g = ctx.createLinearGradient(0, floor, 0, height);
-    g.addColorStop(0, 'rgba(56, 189, 248, 0.42)');
-    g.addColorStop(1, 'rgba(168, 85, 247, 0)');
-    return g;
-  });
-  ctx.fill();
-  ctx.fillStyle = '#ffe1ec';
-  ctx.beginPath();
-  for (let i = 0; i < n; i++) if (cols.peaks[i] > 0.02) roundRectPath(ctx, i * pitch + (pitch - w) / 2, Math.max(0, floor - cols.peaks[i] * span - 4), w, 2, 1);
-  ctx.fill();
-  return cols.moving;
 };
 
+/** Colour and age (steps back in the trail) of each ribbon, back to front; the last one is live. */
+const RIBBONS = [
+  { rgb: '168, 85, 247', age: 5 },
+  { rgb: '255, 77, 148', age: 2 },
+  { rgb: '34, 211, 238', age: null },
+] as const;
+
 /** Neon Wave: three ribbons of light at different ages, weaving around each other. */
-export const drawWave: Drawer = ({ ctx, width, height, bands, count, time, gradients, rt }) => {
-  if (count < 2) return; // a curve needs at least two bands
-  const n = Math.max(24, Math.min(110, Math.floor(width / 7)));
-  const v = rt.scratch('wave:v', n), src = rt.scratch('wave:src', rt.history.bands);
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.lineJoin = 'round';
-  const inks = [['168, 85, 247', 5], ['255, 77, 148', 2], ['34, 211, 238', 0]] as const;
-  inks.forEach(([rgb, age], k) => {
-    const got = age ? rt.history.row(age, src) : count;
-    resample(age && got ? src : bands, age && got ? got : count, n, v);
+export const createWave: CreateDrawer = ({ ctx, width, height }) => {
+  const n = clamp(Math.floor(width / 7), 24, 110);
+  const step = width / (n - 1);
+  const values = new Float32Array(n);
+  const trail = new SpectrumTrail();
+  const fills = RIBBONS.map(({ rgb }) =>
+    withColors(ctx.createLinearGradient(0, height * 0.1, 0, height), [`rgba(${rgb}, 0.5)`, `rgba(${rgb}, 0.03)`]),
+  );
+
+  const traceRibbon = (k: number, time: number) => {
     const at = (i: number) => {
-      const u = i / (n - 1);
-      return height * 0.8 - v[i] * height * 0.68 - Math.sin(u * 7 + time * (0.9 + k * 0.35) + k * 2) * height * (0.035 + 0.05 * v[i]);
+      const sway = Math.sin((i / (n - 1)) * 7 + time * (0.9 + k * 0.35) + k * 2);
+      return height * 0.8 - values[i] * height * 0.68 - sway * height * (0.035 + 0.05 * values[i]);
     };
-    const step = width / (n - 1);
-    const line = () => {
-      ctx.beginPath();
-      ctx.moveTo(0, at(0));
-      for (let i = 1; i < n; i++) ctx.quadraticCurveTo((i - 1) * step, at(i - 1), (i - 0.5) * step, (at(i - 1) + at(i)) / 2);
-      ctx.lineTo(width, at(n - 1));
-    };
-    line();
-    ctx.lineTo(width, height);
-    ctx.lineTo(0, height);
-    ctx.fillStyle = gradients.get(`wave:${k}:${height}`, () => {
-      const g = ctx.createLinearGradient(0, height * 0.1, 0, height);
-      g.addColorStop(0, `rgba(${rgb}, 0.5)`);
-      g.addColorStop(1, `rgba(${rgb}, 0.03)`);
-      return g;
+    ctx.beginPath();
+    ctx.moveTo(0, at(0));
+    for (let i = 1; i < n; i++) {
+      ctx.quadraticCurveTo((i - 1) * step, at(i - 1), (i - 0.5) * step, (at(i - 1) + at(i)) / 2);
+    }
+    ctx.lineTo(width, at(n - 1));
+  };
+
+  return (frame) => {
+    trail.feed(frame);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round';
+    RIBBONS.forEach(({ rgb, age }, k) => {
+      const source = (age === null ? null : trail.row(age)) ?? frame.bands;
+      resampleBands(source, source.length, n, values);
+      traceRibbon(k, frame.time);
+      ctx.lineTo(width, height);
+      ctx.lineTo(0, height);
+      ctx.fillStyle = fills[k];
+      ctx.fill();
+      traceRibbon(k, frame.time);
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = `rgba(${rgb}, 0.14)`;
+      ctx.stroke();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = `rgba(${rgb}, 0.95)`;
+      ctx.stroke();
     });
-    ctx.fill();
-    line();
-    for (const [lw, a] of [[7, 0.14], [2.2, 0.95]] as const) { ctx.lineWidth = lw; ctx.strokeStyle = `rgba(${rgb}, ${a})`; ctx.stroke(); }
-  });
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.restore();
+    ctx.restore();
+    return false;
+  };
 };
 
 /** Stereo Mirror: the left and right channels as rounded pills around a lit axis. */
-export const drawMirrored: Drawer = ({ ctx, width, height, dt, left, right, stereoCount, gradients, rt }) => {
-  const mid = height / 2, half = columnsFor(width / 2, 9, 12, 110), pitch = width / 2 / half, w = Math.max(1.5, pitch * 0.62);
-  const l = stepColumns(rt, 'mir:l', left, stereoCount, half, dt), r = stepColumns(rt, 'mir:r', right, stereoCount, half, dt);
+export const createMirrored: CreateDrawer = ({ ctx, width, height }) => {
+  const mid = height / 2;
+  const half = columnsFor(width / 2, 9, 12, 110);
+  const pitch = width / 2 / half;
+  const w = Math.max(1.5, pitch * 0.62);
+  const sides = [
+    { channel: 'left', direction: -1, cols: new Columns(half) },
+    { channel: 'right', direction: 1, cols: new Columns(half) },
+  ] as const;
+  const axis = withColors(ctx.createLinearGradient(0, 0, 0, height), [
+    NEON.amber, NEON.pink, NEON.purple, NEON.cyan, NEON.purple, NEON.pink, NEON.amber,
+  ]);
+
   const pills = (scale: number) => {
     ctx.beginPath();
-    for (const [c, d] of [[l, -1], [r, 1]] as const) for (let i = 0; i < half; i++) {
-      const h = Math.max(w / 2, c.levels[i] * (mid - 4)) * scale;
-      roundRectPath(ctx, width / 2 + d * (i + 0.5) * pitch - w / 2, mid - h, w, h * 2, w / 2);
+    for (const { direction, cols } of sides) {
+      for (let i = 0; i < half; i++) {
+        const h = Math.max(w / 2, cols.levels[i] * (mid - 4)) * scale;
+        roundRectPath(ctx, width / 2 + direction * (i + 0.5) * pitch - w / 2, mid - h, w, h * 2, w / 2);
+      }
     }
   };
-  pills(1);
-  ctx.fillStyle = gradients.get(`mir:${height}`, () => {
-    const g = ctx.createLinearGradient(0, 0, 0, height);
-    [NEON.amber, NEON.pink, NEON.purple, NEON.cyan, NEON.purple, NEON.pink, NEON.amber].forEach((c, i) => g.addColorStop(i / 6, c));
-    return g;
-  });
-  ctx.fill();
-  pills(0.35);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-  ctx.beginPath();
-  for (const [c, d] of [[l, -1], [r, 1]] as const) for (let i = 0; i < half; i++) {
-    if (c.peaks[i] < 0.03) continue;
-    const y = c.peaks[i] * (mid - 4) + 3, x = width / 2 + d * (i + 0.5) * pitch - w / 2;
-    ctx.rect(x, mid - y, w, 1.2);
-    ctx.rect(x, mid + y - 1.2, w, 1.2);
-  }
-  ctx.fill();
-  return l.moving || r.moving;
+
+  return (frame) => {
+    for (const { channel, cols } of sides) cols.follow(frame[channel], frame.dt);
+    pills(1);
+    ctx.fillStyle = axis;
+    ctx.fill();
+    pills(0.35);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    for (const { direction, cols } of sides) {
+      for (let i = 0; i < half; i++) {
+        if (cols.peaks[i] < 0.03) continue;
+        const y = cols.peaks[i] * (mid - 4) + 3;
+        const x = width / 2 + direction * (i + 0.5) * pitch - w / 2;
+        ctx.rect(x, mid - y, w, 1.2);
+        ctx.rect(x, mid + y - 1.2, w, 1.2);
+      }
+    }
+    ctx.fill();
+    return sides.some(({ cols }) => cols.moving);
+  };
 };
 
 /** Labelled levels of the VFD scale (dBFS). */
 const VFD_DB_MARKS = [-10, -30, -50] as const;
 
+const vfdHzLabel = (hz: number) => (hz >= 1000 ? `${(hz / 1000).toFixed(hz < 9500 ? 1 : 0)}k` : `${Math.round(hz)}`);
+
 /** Hi-Fi VFD: a fluorescent display with unlit segments, a dB scale, band labels and held peaks. */
-export const drawRetroBars: Drawer = ({ ctx, width, height, dpr, dt, bands, count, rt }) => {
-  const labels = height >= 70, foot = labels ? 13 : 3, gutter = labels && width > 260 ? 22 : 0;
-  const rows = clamp(Math.round((height - foot) / 5.5), 8, 26), segH = (height - foot - 3) / rows;
-  const n = columnsFor(width - gutter, 21, 9, 64), pitch = (width - gutter) / n, w = Math.max(2, pitch - 3);
-  const cols = stepColumns(rt, 'vfd', bands, count, n, dt, 1);
-  const y = (r: number) => height - foot - (r + 1) * segH, hot = Math.round(rows * 0.8);
-  const seg = (c: CanvasRenderingContext2D, i: number, r: number) => { const x = gutter + i * pitch + 1.5; c.rect(x, y(r), w / 2 - 0.6, segH - 1.6); c.rect(x + w / 2 + 0.6, y(r), w / 2 - 0.6, segH - 1.6); };
-  const back = rt.layer('vfd:back', width * dpr, height * dpr, (g) => {
-    g.scale(dpr, dpr);
+export const createRetroBars: CreateDrawer = (stage) => {
+  const { ctx, width, height } = stage;
+  const hasLabels = height >= 70;
+  const foot = hasLabels ? 13 : 3;
+  const gutter = hasLabels && width > 260 ? 22 : 0;
+  const rows = clamp(Math.round((height - foot) / 5.5), 8, 26);
+  const segH = (height - foot - 3) / rows;
+  const hot = Math.round(rows * 0.8);
+  const n = columnsFor(width - gutter, 21, 9, 64);
+  const pitch = (width - gutter) / n;
+  const w = Math.max(2, pitch - 3);
+  const cols = new Columns(n, 1);
+
+  /** A segment is split in two, like on the real displays. */
+  const addSegment = (target: CanvasRenderingContext2D, column: number, row: number) => {
+    const x = gutter + column * pitch + 1.5;
+    const y = height - foot - (row + 1) * segH;
+    target.rect(x, y, w / 2 - 0.6, segH - 1.6);
+    target.rect(x + w / 2 + 0.6, y, w / 2 - 0.6, segH - 1.6);
+  };
+
+  const drawBack = createBackdrop(stage, (g) => {
     g.fillStyle = 'rgba(94, 234, 212, 0.075)';
     g.beginPath();
-    for (let i = 0; i < n; i++) for (let r = 0; r < rows; r++) seg(g, i, r);
+    for (let i = 0; i < n; i++) for (let row = 0; row < rows; row++) addSegment(g, i, row);
     g.fill();
-    if (!labels) return;
+    if (!hasLabels) return;
     g.font = '600 8px ui-monospace, monospace';
     g.fillStyle = 'rgba(94, 234, 212, 0.75)';
     g.textAlign = 'center';
     const every = Math.max(1, Math.ceil(26 / pitch));
-    for (let i = 0; i < n; i += every) { const hz = columnHz(i, n); g.fillText(hz >= 1000 ? `${(hz / 1000).toFixed(hz < 9500 ? 1 : 0)}k` : `${Math.round(hz)}`, gutter + (i + 0.5) * pitch, height - 3); }
+    for (let i = 0; i < n; i += every) g.fillText(vfdHzLabel(columnHz(i, n)), gutter + (i + 0.5) * pitch, height - 3);
+    if (gutter === 0) return;
     g.textAlign = 'right';
-    if (!gutter) return;
-    const mark = (text: string, u: number) => g.fillText(text, gutter - 4, height - foot - u * rows * segH + 1);
+    const mark = (text: string, level: number) => g.fillText(text, gutter - 4, height - foot - level * rows * segH + 1);
     for (const db of VFD_DB_MARKS) mark(`${db}`, heightOfDb(db));
     mark('dB', 0.03);
   });
-  if (back) ctx.drawImage(back, 0, 0, width, height);
-  const lit = (from: number, to: number) => { ctx.beginPath(); for (let i = 0; i < n; i++) for (let r = from; r < Math.min(to, Math.round(cols.levels[i] * rows)); r++) seg(ctx, i, r); };
-  for (const [from, to, core, halo] of [[0, hot, '#7ffbe6', 'rgba(45, 212, 191, 0.22)'], [hot, rows, '#ff6a5c', 'rgba(255, 80, 70, 0.25)']] as const) {
-    lit(from, to);
+
+  const drawZone = (from: number, to: number, core: string, halo: string) => {
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const lit = Math.min(to, Math.round(cols.levels[i] * rows));
+      for (let row = from; row < lit; row++) addSegment(ctx, i, row);
+    }
     ctx.strokeStyle = halo;
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.fillStyle = core;
     ctx.fill();
-  }
-  ctx.beginPath();
-  for (let i = 0; i < n; i++) if (cols.peaks[i] > 0.03) seg(ctx, i, Math.min(rows - 1, Math.round(cols.peaks[i] * rows)));
-  ctx.fillStyle = '#ffffff';
-  ctx.fill();
-  return cols.moving;
+  };
+
+  return ({ bands, dt }) => {
+    cols.follow(bands, dt);
+    drawBack();
+    drawZone(0, hot, '#7ffbe6', 'rgba(45, 212, 191, 0.22)');
+    drawZone(hot, rows, '#ff6a5c', 'rgba(255, 80, 70, 0.25)');
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      if (cols.peaks[i] > 0.03) addSegment(ctx, i, Math.min(rows - 1, Math.round(cols.peaks[i] * rows)));
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    return cols.moving;
+  };
 };

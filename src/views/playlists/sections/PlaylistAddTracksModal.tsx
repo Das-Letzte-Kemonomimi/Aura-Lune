@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import type React from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Disc, ListPlus, Plus, Search, X } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import { errorMessage, invoke } from '../../../api/ipc';
@@ -7,7 +8,7 @@ import type { AlbumRecord, AlbumWithStatsRecord, TrackRecord } from '../../../ty
 import type { Playlist } from '../../../types/playlist';
 import { fmt } from '../../../utils/fmt';
 import { trackCoverUrl } from '../../../utils/trackCover';
-import { formatAlbumDuration } from '../../../utils/timeFormat';
+import { formatAlbumDuration, formatTime } from '../../../utils/timeFormat';
 import {
   Badge,
   Button,
@@ -35,7 +36,7 @@ const LOAD_AHEAD_PX = 400;
 /** Tracks on the album, or `null` when the album was loaded without its figures. */
 const trackCountOf = (album: AlbumRecord & Partial<AlbumWithStatsRecord>): number | null => album.track_count ?? null;
 
-export interface PlaylistAddTracksModalProps {
+interface PlaylistAddTracksModalProps {
   isOpen: boolean;
   playlist: Playlist | null;
   /** What the playlist holds already. */
@@ -43,7 +44,6 @@ export interface PlaylistAddTracksModalProps {
   albums: readonly AlbumRecord[];
   albumsById: ReadonlyMap<number, AlbumRecord>;
   loc: Translations;
-  formatTime: (ms: number) => string;
   onClose: () => void;
   /** Resolves to `false` when nothing was added; the listener has been told why. */
   onAddTracks: (playlistId: number, trackIds: number[]) => Promise<boolean>;
@@ -57,7 +57,6 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
   albums,
   albumsById,
   loc,
-  formatTime,
   onClose,
   onAddTracks,
 }) => {
@@ -93,7 +92,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
     const q = query.trim().toLowerCase();
     const heldByAlbum = new Map<number, number>();
     for (const tr of existingTracks) {
-      if (tr.album_id != null) heldByAlbum.set(tr.album_id, (heldByAlbum.get(tr.album_id) ?? 0) + 1);
+      if (tr.album_id !== null) heldByAlbum.set(tr.album_id, (heldByAlbum.get(tr.album_id) ?? 0) + 1);
     }
     return albums.filter((alb) => {
       const count = trackCountOf(alb);
@@ -104,11 +103,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
     });
   }, [albums, existingTracks, hideExisting, query]);
 
-  const selectedDurationMs = useMemo(() => {
-    let total = 0;
-    for (const tr of selected.values()) total += tr.duration_ms || 0;
-    return total;
-  }, [selected]);
+  const selectedDuration = formatAlbumDuration([...selected.values()].reduce((total, tr) => total + tr.duration_ms, 0));
 
   if (!isOpen || !playlist) return null;
 
@@ -136,14 +131,10 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
     }
   };
 
-  const handleConfirm = () => {
-    if (selected.size > 0) void addAndClose(() => [...selected.keys()]);
-  };
-
-  const handleAddAlbumDirect = (albumId: number) =>
-    void addAndClose(async () => {
-      const albumTracks = await invoke<TrackRecord[] | null>('get_album_tracks', { albumId });
-      return (albumTracks ?? []).map((tr) => tr.id);
+  const addAlbum = (albumId: number) =>
+    addAndClose(async () => {
+      const albumTracks = await invoke<TrackRecord[]>('get_album_tracks', { albumId });
+      return albumTracks.map((tr) => tr.id);
     });
 
   const handleScroll = ({ currentTarget: list }: React.UIEvent<HTMLElement>) => {
@@ -173,16 +164,16 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
               onChange={(e) => setQuery(e.target.value)}
               icon={<Search size={14} />}
               endAction={
-                query ? (
+                query && (
                   <IconButton size="xs" label={loc.common.clear} onClick={() => setQuery('')}>
                     <X />
                   </IconButton>
-                ) : undefined
+                )
               }
             />
           </div>
 
-          <SegmentedControl<PickerTab>
+          <SegmentedControl
             label={loc.playlists.tabTracks}
             value={tab}
             onChange={setTab}
@@ -216,7 +207,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
           ) : (
             <div className="flex max-h-88 flex-col gap-1 overflow-y-auto pr-1" onScroll={handleScroll}>
               {visibleTracks.map((tr) => {
-                const alb = tr.album_id != null ? albumsById.get(tr.album_id) : undefined;
+                const alb = tr.album_id === null ? undefined : albumsById.get(tr.album_id);
                 const checked = selected.has(tr.id);
                 const alreadyIn = existingTrackIds.has(tr.id);
                 return (
@@ -278,9 +269,8 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
                   </div>
                   <Button
                     size="sm"
-                    variant="secondary"
                     disabled={busy}
-                    onClick={() => handleAddAlbumDirect(alb.id)}
+                    onClick={() => void addAlbum(alb.id)}
                   >
                     <Plus /> {loc.playlists.addAlbum}
                   </Button>
@@ -293,11 +283,8 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
 
       <ModalFooter className="justify-between">
         <span className="font-mono text-xs text-fg-muted tabular-nums">
-          {selected.size > 0
-            ? `${fmt(loc.playlists.selectedCount, String(selected.size))}${
-                selectedDurationMs > 0 ? ` · ${formatAlbumDuration(selectedDurationMs)}` : ''
-              }`
-            : ''}
+          {selected.size > 0 &&
+            [fmt(loc.playlists.selectedCount, String(selected.size)), selectedDuration].filter(Boolean).join(' · ')}
         </span>
         <div className="flex items-center gap-2">
           <Button onClick={onClose} disabled={busy}>
@@ -306,7 +293,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
           <Button
             variant="primary"
             disabled={selected.size === 0 || busy}
-            onClick={handleConfirm}
+            onClick={() => void addAndClose(() => [...selected.keys()])}
           >
             <Plus /> {fmt(loc.playlists.addSelectedCount, String(selected.size))}
           </Button>

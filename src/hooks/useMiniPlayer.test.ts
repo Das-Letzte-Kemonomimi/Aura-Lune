@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { getTranslations } from '../i18n';
 import { invokeMock } from '../test/ipcMock';
 import { useMiniPlayer } from './useMiniPlayer';
 
@@ -7,7 +8,7 @@ describe('useMiniPlayer', () => {
   it('toggles mini-player mode through IPC', async () => {
     invokeMock.mockResolvedValue(undefined);
     const showMessage = vi.fn();
-    const { result } = renderHook(() => useMiniPlayer({ showMessage, errorPrefix: 'Error:' }));
+    const { result } = renderHook(() => useMiniPlayer({ showMessage, loc: getTranslations('en') }));
     expect(result.current.isMiniPlayer).toBe(false);
 
     await act(async () => {
@@ -21,7 +22,7 @@ describe('useMiniPlayer', () => {
   it('keeps state unchanged and shows an error toast when IPC fails', async () => {
     invokeMock.mockRejectedValueOnce(new Error('window error'));
     const showMessage = vi.fn();
-    const { result } = renderHook(() => useMiniPlayer({ showMessage, errorPrefix: 'Error:' }));
+    const { result } = renderHook(() => useMiniPlayer({ showMessage, loc: getTranslations('en') }));
 
     await act(async () => {
       await result.current.toggleMiniPlayer();

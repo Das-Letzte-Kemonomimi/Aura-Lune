@@ -2,30 +2,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AlbumRow, AlbumTile, type AlbumActions } from './AlbumTiles';
 import { getTranslations } from '../../../i18n';
-import type { AlbumRecord } from '../../../types/library';
-import type { AlbumStats } from './albumModel';
+import type { AlbumWithStatsRecord } from '../../../types/library';
 
 afterEach(cleanup);
 
 const loc = getTranslations('en');
 
-const album: AlbumRecord = {
+const album: AlbumWithStatsRecord = {
   id: 1,
   title: 'Test Album',
   album_artist: 'Test Artist',
   year: 2024,
   cover_path: 'data:image/png;base64,iVBORw0KGgo=',
   release_mbid: null,
-};
-
-const stats: AlbumStats = {
-  trackCount: 10,
-  durationMs: 180_000,
+  track_count: 10,
+  duration_ms: 180_000,
+  min_year: null,
   format: 'FLAC',
-  hiRes: true,
-  playCount: 0,
-  heardCount: 0,
-  years: [2024],
+  hi_res: true,
+  play_count: 0,
+  heard_count: 0,
 };
 
 function makeActions(): AlbumActions {
@@ -42,15 +38,7 @@ describe('AlbumTile', () => {
   it('opens the album when clicking the cover overlay', () => {
     const actions = makeActions();
     const { container } = render(
-      <AlbumTile
-        album={album}
-        stats={stats}
-        durText="3:00"
-        playback={null}
-        loc={loc}
-        actions={actions}
-        size="medium"
-      />,
+      <AlbumTile album={album} isCurrent={false} loc={loc} actions={actions} />,
     );
 
     const img = container.querySelector('img');
@@ -65,15 +53,7 @@ describe('AlbumTile', () => {
   it('runs cover overlay buttons without opening the album', () => {
     const actions = makeActions();
     render(
-      <AlbumTile
-        album={album}
-        stats={stats}
-        durText="3:00"
-        playback={null}
-        loc={loc}
-        actions={actions}
-        size="medium"
-      />,
+      <AlbumTile album={album} isCurrent={false} loc={loc} actions={actions} />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: `${loc.player.play} ${album.title}` }));
@@ -88,77 +68,29 @@ describe('AlbumTile', () => {
     expect(actions.open).not.toHaveBeenCalled();
   });
 
-  it('shows single and multi-year badges in the bottom metadata row', () => {
-    const actions = makeActions();
-    const { rerender } = render(
-      <AlbumTile
-        album={album}
-        stats={stats}
-        durText="3:00"
-        playback={null}
-        loc={loc}
-        actions={actions}
-        size="medium"
-      />,
-    );
-
+  it('shows the earliest year of the tracks, else the year of the album, else none', () => {
+    const shared = { isCurrent: false, loc, actions: makeActions() };
+    const { rerender } = render(<AlbumTile {...shared} album={album} />);
     expect(screen.getByText('Test Artist')).toBeTruthy();
     expect(screen.getByText('2024')).toBeTruthy();
 
-    rerender(
-      <AlbumTile
-        album={{ ...album, year: null }}
-        stats={{ ...stats, years: [2010, 2011, 2013] }}
-        durText="3:00"
-        playback={null}
-        loc={loc}
-        actions={actions}
-        size="medium"
-      />,
-    );
-
-    const rangeBadge = screen.getByText('2010–2013');
-    expect(rangeBadge.getAttribute('title')).toBe(`${loc.library.sortYear}: 2010, 2011, 2013`);
-
-    rerender(
-      <AlbumTile
-        album={{ ...album, year: null }}
-        stats={{ ...stats, years: [] }}
-        durText="3:00"
-        playback={null}
-        loc={loc}
-        actions={actions}
-        size="medium"
-      />,
-    );
-
+    rerender(<AlbumTile {...shared} album={{ ...album, min_year: 2010 }} />);
+    expect(screen.getByText('2010')).toBeTruthy();
     expect(screen.queryByText('2024')).toBeNull();
-    expect(screen.queryByText('2010–2013')).toBeNull();
-  });
 
-  it('renders multi-year badges in AlbumRow list layout', () => {
-    const actions = makeActions();
-    render(
-      <AlbumRow
-        album={{ ...album, year: null }}
-        stats={{ ...stats, years: [2010, 2015] }}
-        durText="3:00"
-        playback={null}
-        loc={loc}
-        actions={actions}
-      />,
-    );
+    rerender(<AlbumTile {...shared} album={{ ...album, year: null }} />);
+    expect(screen.queryByText('2024')).toBeNull();
 
-    const badge = screen.getByText('2010, 2015');
-    expect(badge.getAttribute('title')).toBe(`${loc.library.sortYear}: 2010, 2015`);
+    rerender(<AlbumRow {...shared} album={{ ...album, min_year: 2010 }} />);
+    expect(screen.getByText('2010')).toBeTruthy();
   });
 
   it('offers no cover search for the songs without an album', () => {
     const none = { ...album, cover_path: null, is_placeholder: true };
-    const shared = { album: none, stats, durText: '3:00', playback: null, loc, actions: makeActions() };
+    const shared = { album: none, isCurrent: false, loc, actions: makeActions() };
     render(
       <>
-        <AlbumTile {...shared} size="medium" />
+        <AlbumTile {...shared} />
         <AlbumRow {...shared} />
       </>,
     );

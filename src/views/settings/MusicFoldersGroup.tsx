@@ -53,7 +53,7 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
 
   // Track counts change outside this window (imports, drag and drop).
   useEffect(() => {
-    onReloadLibraryFolders?.();
+    onReloadLibraryFolders();
   }, [onReloadLibraryFolders]);
 
   return (

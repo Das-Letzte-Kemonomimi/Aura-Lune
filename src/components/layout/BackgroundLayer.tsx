@@ -22,7 +22,6 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({
   themeBlur,
   themeOverlay,
 }) => {
-  const isVideo = isVideoBackgroundRef(themeBgImage);
   const isBright = useIsBrightWallpaper(themeBgImage);
   const pixelRatio = useDevicePixelRatio();
 
@@ -33,13 +32,13 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({
 
   return (
     <>
-      {isVideo ? (
+      {themeBgImage && isVideoBackgroundRef(themeBgImage) ? (
         <WallpaperVideo
           className={cn(
             'pointer-events-none fixed inset-0 z-0 size-full scale-105 object-cover',
             hasBlur && '[filter:blur(var(--bg-blur))]',
           )}
-          src={themeBgImage!}
+          src={themeBgImage}
           style={cssVars({ '--bg-blur': `${Math.max(0, themeBlur)}px` })}
         />
       ) : (

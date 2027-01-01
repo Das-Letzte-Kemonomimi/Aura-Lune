@@ -3,15 +3,13 @@ import { Disc, Pause, Play } from '../ui/icons';
 import { cn } from '../../utils/cn';
 import { CoverLoadingOverlay } from './CoverLoadingOverlay';
 
-export interface CoverArtStageProps {
+interface CoverArtStageProps {
   coverUrl?: string | null;
   isPlaying: boolean;
   isLoading?: boolean;
   loadingLabel?: string;
-  badgeLabel?: string;
   playPauseLabel?: string;
   onTogglePlayPause?: () => void;
-  className?: string;
 }
 
 const FALLBACK_STAGE_BG =
@@ -26,35 +24,24 @@ export const CoverArtStage: React.FC<CoverArtStageProps> = ({
   isPlaying,
   isLoading = false,
   loadingLabel,
-  badgeLabel,
   playPauseLabel,
   onTogglePlayPause,
-  className,
 }) => {
   return (
-    <div
-      className={cn(
-        'group/cover relative flex size-66 shrink-0 items-center justify-center',
-        className,
-      )}
-    >
-      {/* Borderless rounded-3xl cover sleeve */}
+    <div className="group/cover relative flex size-[min(100cqw,100cqh)] shrink-0 items-center justify-center">
       <div
         className={cn(
           'relative flex size-full transform-gpu items-center justify-center overflow-hidden rounded-3xl transition-shadow duration-300 will-change-transform',
           isPlaying ? 'shadow-halo-xl shadow-accent-pink/45' : 'shadow-panel',
         )}
         style={{
-          background: coverUrl
-            ? `url("${coverUrl}") center/cover no-repeat`
-            : FALLBACK_STAGE_BG,
+          background: coverUrl ? `url("${coverUrl}") center/cover no-repeat` : FALLBACK_STAGE_BG,
         }}
       >
         {!coverUrl && (
           <div
             className={cn(
-              'flex items-center justify-center rounded-full border-2 border-line',
-              'size-4/5',
+              'flex size-4/5 items-center justify-center rounded-full border-2 border-line',
               isPlaying && 'motion-safe:animate-spin-slow [animation-duration:1s]',
             )}
             style={{
@@ -63,34 +50,20 @@ export const CoverArtStage: React.FC<CoverArtStageProps> = ({
             }}
           >
             {/* Vinyl centre with the Kitsune gradient hub */}
-            <div
-              className="flex size-16 items-center justify-center rounded-full border-3 border-black/60 bg-accent-gradient shadow-halo-sm shadow-accent-pink/50"
-            >
+            <div className="flex size-16 items-center justify-center rounded-full border-3 border-black/60 bg-accent-gradient shadow-halo-sm shadow-accent-pink/50">
               <Disc size={28} className="text-fg" />
             </div>
           </div>
         )}
 
-        {/* Format badge on deck cover */}
-        {badgeLabel && (
-          <div className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-md border border-accent-cyan/35 bg-black/90 px-2 py-1 text-xxs font-bold tracking-wider text-accent-cyan">
-            {badgeLabel}
-          </div>
-        )}
-
-        <CoverLoadingOverlay
-          isLoading={isLoading}
-          size="lg"
-          pill
-          label={loadingLabel}
-        />
+        <CoverLoadingOverlay isLoading={isLoading} size="lg" pill label={loadingLabel} />
 
         {/* Click-to-play/pause surface */}
         {onTogglePlayPause && (
           <button
             type="button"
             onClick={onTogglePlayPause}
-            aria-label={playPauseLabel || (isPlaying ? 'Pause' : 'Play')}
+            aria-label={playPauseLabel}
             title={playPauseLabel}
             className="absolute inset-0 z-1 flex cursor-pointer items-center justify-center rounded-3xl border-0 bg-transparent text-white focus-visible:outline-2 focus-visible:outline-accent-cyan"
           >

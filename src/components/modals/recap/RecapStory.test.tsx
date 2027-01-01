@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { invokeMock } from '../../../test/ipcMock';
+import { getTranslations } from '../../../i18n';
 import { emptyRecap, richRecap } from '../../../test/recapFixture';
 import { installFakeRaf } from '../../../test/canvasMock';
 import { AuraluneRecapModal } from './AuraluneRecapModal';
 
 function setup(recap = richRecap()) {
   invokeMock.mockResolvedValue(recap);
-  const props = { isOpen: true, onClose: vi.fn(), onPlayTrackId: vi.fn(), currentLang: 'en' as const };
+  const props = { onClose: vi.fn(), onPlayTrackId: vi.fn(), currentLang: 'en' as const };
   render(<AuraluneRecapModal {...props} />);
   return props;
 }
@@ -18,6 +19,8 @@ const currentPip = () => pips().findIndex((pip) => pip.getAttribute('aria-curren
 beforeEach(() => {
   // Motion allowed, so slides run on a timer; jsdom never ends a CSS animation, so tests end it by hand.
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
+  // jsdom loads no fonts; the share card waits for them.
+  Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve() }, configurable: true });
 });
 
 afterEach(() => {
@@ -56,7 +59,7 @@ describe('RecapStory', () => {
   it('turns pages with the tap zones and a pip', async () => {
     setup();
     await screen.findByRole('heading', { name: 'Last 30 days' });
-    const prev = screen.getByRole('button', { name: 'Previous slide' }) as HTMLButtonElement;
+    const prev = screen.getByRole<HTMLButtonElement>('button', { name: 'Previous slide' });
     expect(prev.disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Next slide' }));
     expect(currentPip()).toBe(1);
@@ -90,8 +93,14 @@ describe('RecapStory', () => {
     await screen.findByRole('heading', { name: 'Last 30 days' });
     fireEvent.click(pips()[3]);
     expect(screen.getByText('Neon Rain')).toBeTruthy();
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue();
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockReturnValue();
+    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').recapModal.soundtrackOn }));
     fireEvent.click(screen.getByRole('button', { name: 'Play it again' }));
     expect(props.onPlayTrackId).toHaveBeenCalledWith(1);
+    // The soundtrack makes way for the player.
+    expect(screen.getByRole('button', { name: getTranslations('en').recapModal.soundtrackOn })).toBeTruthy();
     expect(screen.getByText(/On .*5.* you played it 8 times in a single day\./)).toBeTruthy();
   });
 
@@ -124,7 +133,7 @@ describe('RecapStory', () => {
 
   it('shows the failure and retries', async () => {
     invokeMock.mockRejectedValueOnce(new Error('db locked')).mockResolvedValueOnce(richRecap());
-    render(<AuraluneRecapModal isOpen onClose={vi.fn()} currentLang="en" />);
+    render(<AuraluneRecapModal onClose={vi.fn()} onPlayTrackId={vi.fn()} currentLang="en" />);
     expect(await screen.findByText('Could not load statistics')).toBeTruthy();
     expect(screen.getByText(/db locked/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -179,7 +188,7 @@ describe('RecapStory', () => {
       if (command === 'get_status') return { state: engineState };
       return undefined;
     });
-    render(<AuraluneRecapModal isOpen onClose={vi.fn()} currentLang="en" />);
+    render(<AuraluneRecapModal onClose={vi.fn()} onPlayTrackId={vi.fn()} currentLang="en" />);
     return { play };
   }
 

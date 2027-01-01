@@ -7,5 +7,5 @@ export const loadAppSettingsModal = () =>
 
 /** Fire-and-forget warm-up; a failed prefetch is retried by the real `lazy` load on open. */
 export const preloadAppSettingsModal = (): void => {
-  void loadAppSettingsModal().catch(() => undefined);
+  void loadAppSettingsModal().catch(() => {});
 };

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
+import { invoke, logFailure } from '../api/ipc';
 import { subscribeTrackUpdates } from '../state/trackUpdates';
 import type { AlbumRecord, FoundTrack, TrackRecord } from '../types/library';
 import type { QueueItem } from '../types/queue';
 import { isProviderUri } from '../utils/providerUri';
 import { isStreamUri } from '../utils/radioStation';
 import { buildQueueTrackLookup, type QueueTrackLookup } from '../views/player/queueTrackMeta';
+import { useStableCallback } from './useStableCallback';
 
 /** Queue items without a track id: the library track each uri belongs to. */
 type TracksByUri = ReadonlyArray<readonly [uri: string, track: TrackRecord]>;
@@ -16,13 +17,13 @@ const NO_ALBUMS: AlbumRecord[] = [];
 
 async function fetchById(trackIds: number[]): Promise<TrackRecord[]> {
   if (trackIds.length === 0) return NO_TRACKS;
-  return (await invoke<TrackRecord[] | null>('get_library_tracks_by_ids', { trackIds })) ?? NO_TRACKS;
+  return invoke<TrackRecord[]>('get_library_tracks_by_ids', { trackIds });
 }
 
 async function fetchByUri(uris: string[]): Promise<TracksByUri> {
   if (uris.length === 0) return NO_URIS;
-  const found = await invoke<Array<FoundTrack | null> | null>('find_library_tracks', { paths: uris });
-  return (found ?? []).flatMap((entry, index) => (entry ? [[uris[index], entry.track] as const] : []));
+  const found = await invoke<Array<FoundTrack | null>>('find_library_tracks', { paths: uris });
+  return found.flatMap((entry, index) => (entry ? [[uris[index], entry.track] as const] : []));
 }
 
 /**
@@ -38,8 +39,7 @@ export function useQueueTrackLookup(
   const [tracksById, setTracksById] = useState(NO_TRACKS);
   const [tracksByUri, setTracksByUri] = useState(NO_URIS);
 
-  // A key of the set, so that reordering the queue or moving to the next track fetches nothing.
-  const requestKey = useMemo(() => {
+  const request = useMemo(() => {
     const trackIds = new Set<number>();
     const uris = new Set<string>();
     if (enabled) {
@@ -48,28 +48,23 @@ export function useQueueTrackLookup(
         else if (uri && !isProviderUri(uri) && !isStreamUri(uri)) uris.add(uri);
       }
     }
-    return JSON.stringify([[...trackIds].sort((a, b) => a - b), [...uris].sort()]);
+    return { trackIds: [...trackIds].sort((a, b) => a - b), uris: [...uris].sort() };
   }, [enabled, items]);
+  const latestRequest = useStableCallback(() => request);
+  // A key of the set, so that reordering the queue or moving to the next track fetches nothing.
+  const requestKey = useMemo(() => JSON.stringify(request), [request]);
 
   useEffect(() => {
-    const [trackIds, uris] = JSON.parse(requestKey) as [number[], string[]];
-    let cancelled = false;
-    const warn = (e: unknown) => console.warn('Failed to load the queued tracks:', errorMessage(e));
+    const { trackIds, uris } = latestRequest();
+    let isCurrent = true;
+    const warn = logFailure('Failed to load the queued tracks');
     // Each on its own: looking for a file on a stalled drive must not hold back the other songs.
-    fetchById(trackIds)
-      .then((fetched) => {
-        if (!cancelled) setTracksById(fetched);
-      })
-      .catch(warn);
-    fetchByUri(uris)
-      .then((fetched) => {
-        if (!cancelled) setTracksByUri(fetched);
-      })
-      .catch(warn);
+    fetchById(trackIds).then((fetched) => isCurrent && setTracksById(fetched), warn);
+    fetchByUri(uris).then((fetched) => isCurrent && setTracksByUri(fetched), warn);
     return () => {
-      cancelled = true;
+      isCurrent = false;
     };
-  }, [requestKey, albums]);
+  }, [requestKey, albums, latestRequest]);
 
   useEffect(
     () =>

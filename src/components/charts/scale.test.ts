@@ -4,20 +4,15 @@ import {
   calendarCells,
   intensityLevel,
   maxOf,
-  normalize,
-  parseCamelot,
   polarToCartesian,
   ringSegmentPath,
   sparklineGeometry,
-  weekdayOf,
 } from './scale';
 
-describe('normalize and intensity', () => {
-  it('scales to the maximum and survives all zeros', () => {
-    expect(normalize([1, 2, 4])).toEqual([0.25, 0.5, 1]);
-    expect(normalize([0, 0])).toEqual([0, 0]);
-    expect(normalize([])).toEqual([]);
+describe('maximum and intensity', () => {
+  it('finds the largest value, 0 for an empty list', () => {
     expect(maxOf([3, -1, 2])).toBe(3);
+    expect(maxOf([])).toBe(0);
   });
 
   it('gives an empty cell level 0 and any positive cell at least level 1', () => {
@@ -67,11 +62,6 @@ describe('sparklineGeometry', () => {
 });
 
 describe('calendar layout', () => {
-  it('knows the weekday, Monday first', () => {
-    expect(weekdayOf('2024-03-04')).toBe(0);
-    expect(weekdayOf('2024-03-10')).toBe(6);
-  });
-
   it('starts a new column every Monday and keeps the first partial week', () => {
     const cells = calendarCells('2024-03-06', '2024-03-12');
     expect(cells.map((c) => [c.date, c.col, c.row])).toEqual([
@@ -93,16 +83,5 @@ describe('calendar layout', () => {
     ]);
     expect(calendarCells('2024-03-02', '2024-03-01')).toEqual([]);
     expect(calendarCells('nope', '2024-03-01')).toEqual([]);
-  });
-});
-
-describe('parseCamelot', () => {
-  it('reads valid keys case-insensitively', () => {
-    expect(parseCamelot('8B')).toEqual({ number: 8, letter: 'B' });
-    expect(parseCamelot(' 12a ')).toEqual({ number: 12, letter: 'A' });
-  });
-
-  it('rejects everything else', () => {
-    for (const bad of ['0A', '13B', '8C', 'C major', '', '8']) expect(parseCamelot(bad)).toBeNull();
   });
 });

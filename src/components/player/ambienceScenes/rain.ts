@@ -1,6 +1,7 @@
+import { rgba, withStops, type Rgb } from '../canvasArt';
 import { DEPTH_LAYERS } from './motion';
 import { rainfallScene, type RainSprites } from './rainfall';
-import { bakeSprite, createSprites, type Rgb } from './sprites';
+import { bakeSprite, createSprites } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 /** Grey-blue tones that show on dark and on bright backgrounds. */
@@ -13,16 +14,15 @@ const STREAK_LENGTH = 60;
 const RIPPLE_WIDTH = 44;
 const RIPPLE_HEIGHT = 13;
 
-const rgba = ([red, green, blue]: Rgb, alpha: number) => `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-
 /** A thin thread of water, clearest near its lower end. */
 function paintStreak(ctx: CanvasRenderingContext2D, color: Rgb, width: number) {
   const half = STREAK_LENGTH / 2;
-  const gradient = ctx.createLinearGradient(0, -half, 0, half);
-  gradient.addColorStop(0, rgba(color, 0));
-  gradient.addColorStop(0.75, rgba(color, 0.7));
-  gradient.addColorStop(0.96, rgba(color, 1));
-  gradient.addColorStop(1, rgba(color, 0.3));
+  const gradient = withStops(ctx.createLinearGradient(0, -half, 0, half), [
+    [0, rgba(color, 0)],
+    [0.75, rgba(color, 0.7)],
+    [0.96, rgba(color, 1)],
+    [1, rgba(color, 0.3)],
+  ]);
   ctx.fillStyle = gradient;
   ctx.beginPath();
   ctx.moveTo(0, -half);
@@ -48,7 +48,7 @@ export function rainScene(stage: AmbienceStage): AmbienceScene {
   const sprites = createSprites<RainSprites>(stage, (resolution) => ({
     streaks: DEPTH_LAYERS.map(({ size, blur }) =>
       COLORS.map((color) =>
-        bakeSprite(STREAK_WIDTH, STREAK_LENGTH, resolution, (sprite) => paintStreak(sprite, color, 1.35 * size), { blur: blur * 0.2 }),
+        bakeSprite(STREAK_WIDTH, STREAK_LENGTH, resolution, (sprite) => paintStreak(sprite, color, 1.35 * size), blur * 0.2),
       ),
     ),
     splashes: COLORS.map((color) => bakeSprite(RIPPLE_WIDTH, RIPPLE_HEIGHT, resolution, (sprite) => paintRipple(sprite, color))),

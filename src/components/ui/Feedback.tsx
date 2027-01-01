@@ -27,7 +27,7 @@ export function Spinner({ size = 'md', tone = 'purple', label, className }: Spin
   );
 }
 
-export interface EmptyStateProps {
+interface EmptyStateProps {
   icon?: React.ReactNode;
   title: React.ReactNode;
   description?: React.ReactNode;
@@ -50,7 +50,7 @@ export function EmptyState({ icon, title, description, action, className }: Empt
   );
 }
 
-export interface StatusDotProps {
+interface StatusDotProps {
   tone?: ToneOrNeutral;
   /** Pulse to show live activity (only when the user allows motion). */
   pulse?: boolean;
@@ -76,7 +76,7 @@ export function StatusDot({ tone = 'green', pulse, label, className }: StatusDot
   );
 }
 
-export interface ProgressBarProps {
+interface ProgressBarProps {
   /** Progress from 0 to 100; values outside are clamped. */
   value: number;
   /** Solid colour; without it the bar uses the brand gradient. */

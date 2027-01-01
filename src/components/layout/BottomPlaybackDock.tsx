@@ -1,11 +1,10 @@
-import type { AppTab } from '../../types/navigation';
 import React from 'react';
-import { type Language, type Translations } from '../../i18n';
+import type { Translations } from '../../i18n';
+import type { AppTab } from '../../types/navigation';
 import { type PlaybackStatus, type TrackRecord } from '../../types/player';
 import { type PlaybackQueue } from '../../types/queue';
 import type { PlayerBarLayout } from '../../hooks/usePlayerBarLayout';
 import { cn } from '../../utils/cn';
-import { isStreamUri } from '../../utils/radioStation';
 import { DockCover } from './dock/DockCover';
 import { DockProgress } from './dock/DockProgress';
 import { DockTools } from './dock/DockTools';
@@ -13,17 +12,17 @@ import { DockTrackText } from './dock/DockTrackText';
 import { DockTransport } from './dock/DockTransport';
 
 export interface BottomPlaybackDockProps {
-  isVisible: boolean;
   activeTab: AppTab;
-  language: Language;
   loc: Translations;
   status: PlaybackStatus;
-  currentPlayingTrack: TrackRecord | null;
+  /** The playing song, when it is in the library: not for a stream. */
+  libraryTrack: TrackRecord | null;
+  /** Known to be a stream (e.g. a radio station), even before the engine reports that it has no duration. */
+  isStream: boolean;
   effectiveDisplayTitle: string;
   effectiveDisplayArtist: string;
   currentCover: string | null;
-  isCoverLoading?: boolean;
-  filePath: string;
+  isCoverLoading: boolean;
   queue: PlaybackQueue;
   formatTime: (ms: number) => string;
   onOpenPlayer: () => void;
@@ -32,9 +31,9 @@ export interface BottomPlaybackDockProps {
   onPlayPause: () => void;
   onNext: () => void;
   onCycleLoopMode: () => void;
-  onSeek: (ms: number) => void;
-  onSeekPreview?: (ms: number) => void;
-  onSeekCommit?: (ms: number) => void;
+  onSeekPreview: (ms: number) => void;
+  onSeekCommit: (ms: number) => void;
+  onSeekCancel: () => void;
   onToggleMute: () => void;
   onVolumeChange: (val: number) => void;
   /** Volume readout in the user's unit (`useVolumeUnit().formatVolumeValue`). */
@@ -42,8 +41,7 @@ export interface BottomPlaybackDockProps {
   onToggleMiniPlayer: () => void;
   onOpenBigScreen: () => void;
   layout: PlayerBarLayout;
-  /** Absent when the playing source is not a library track. */
-  onToggleFavorite?: (trackId: number) => void;
+  onToggleFavorite: (trackId: number) => void;
   /** Absent when there is no album to open: the title is then plain text. */
   onOpenAlbum?: () => void;
   /** Absent when there is no artist to open. */
@@ -67,24 +65,7 @@ const THREE_ZONES = 'grid xl:grid-cols-[minmax(0,1fr)_minmax(0,min(37rem,32%))_m
  * are subscribed inside `DockProgress` and `DockVolumeCluster`, so the bar itself does not tick.
  */
 export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo((props) => {
-  const { isVisible, layout, loc, status, filePath, formatTime, onSeek, onSeekPreview, onSeekCommit } = props;
-
-  if (!isVisible) return null;
-
-  // Position slider: preview while dragging, one seek on release.
-  const progress = (
-    <DockProgress
-      status={status}
-      seekLabel={loc.bottomDock.seekLabel}
-      liveLabel={loc.bottomDock.live}
-      processingLabel={loc.bottomDock.processingTrack}
-      isStream={isStreamUri(status.current_track?.uri ?? filePath)}
-      formatTime={formatTime}
-      onSeek={onSeek}
-      onSeekPreview={onSeekPreview}
-      onSeekCommit={onSeekCommit}
-    />
-  );
+  const { layout } = props;
 
   if (layout === 'compact') {
     return (
@@ -96,7 +77,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
         <div className="shrink-0">
           <DockTransport {...props} />
         </div>
-        <div className="min-w-24 flex-1">{progress}</div>
+        <div className="min-w-24 flex-1"><DockProgress {...props} /></div>
         <div className="shrink-0">
           <DockTools {...props} compact />
         </div>
@@ -113,7 +94,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
         </div>
         <div className="flex min-w-0 flex-col items-center gap-1">
           <DockTrackText {...props} centered />
-          {progress}
+          <DockProgress {...props} />
         </div>
         <DockTools {...props} />
       </div>
@@ -128,7 +109,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
       </div>
       <div className="flex min-w-0 flex-col items-center gap-1.5">
         <DockTransport {...props} />
-        {progress}
+        <DockProgress {...props} />
       </div>
       <DockTools {...props} />
     </div>

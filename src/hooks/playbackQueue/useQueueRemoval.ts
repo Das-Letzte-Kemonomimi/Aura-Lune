@@ -1,145 +1,88 @@
-import React, { useCallback } from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
-import type {
-  PlaybackQueue,
-  QueueItem,
-  QueueMutationAck,
-} from '../../types/queue';
+import type { MouseEvent } from 'react';
+import { invoke } from '../../api/ipc';
+import type { PlaybackQueue, QueueItem, QueueMutationAck } from '../../types/queue';
 import { fmt } from '../../utils/fmt';
-import {
-  applyOptimisticRemoveIds,
-} from '../../views/player/sections/queue/queueModel';
+import { applyOptimisticRemoveIds } from '../../views/player/sections/queue/queueModel';
+import type { UsePlaybackQueueOptions } from '../usePlaybackQueue';
+import { useStableCallback } from '../useStableCallback';
 import type { QueueMirror } from './useQueueMirror';
 
 /** How long the Undo button stays on the toast after a removal. */
 const UNDO_WINDOW_MS = 6000;
 
 /** Removes rows from the queue, with an Undo button on the message. */
-export function useQueueRemoval({
-  queueRef,
-  tRef,
-  beginEdit,
-  endEdit,
-  revertEdit,
-  notify,
-  commitQueue,
-  refreshQueue,
-  applyAck,
-}: QueueMirror) {
-  /** Puts back the rows of `snapshot` unless the queue changed after the removal that offered the undo. */
-  const undoRemoval = useCallback(
-    async (snapshot: QueueItem[], revisionAfter: number | undefined) => {
-      if (queueRef.current.items_revision !== revisionAfter) {
-        notify(tRef.current.queue.undoUnavailable, true);
-        return;
-      }
-      beginEdit();
-      try {
-        await invoke<QueueMutationAck>('restore_queue_items', { items: snapshot });
-        await refreshQueue();
-      } catch (e: unknown) {
-        notify(fmt(tRef.current.notifications.queueRemoveError, errorMessage(e)), true);
-      } finally {
-        endEdit();
-      }
-    },
-    [notify, refreshQueue, queueRef, tRef, beginEdit, endEdit],
-  );
-
-  /** A message about a removal, with an Undo button while the rows are still known. */
-  const notifyRemoval = useCallback(
-    (message: string, snapshot: PlaybackQueue, revisionAfter: number) => {
-      if (snapshot.items.length === 0) {
-        notify(message);
-        return;
-      }
-      notify(message, false, {
-        label: tRef.current.queue.undo,
-        onClick: () => void undoRemoval(snapshot.items, revisionAfter),
-        durationMs: UNDO_WINDOW_MS,
-      });
-    },
-    [notify, undoRemoval, tRef],
-  );
-
-  const removeFromQueue = useCallback(
-    async (id: string, e?: React.MouseEvent) => {
-      e?.stopPropagation();
-      if (!id) return;
-      const snapshot = queueRef.current;
-      const optimistic = applyOptimisticRemoveIds(snapshot, new Set([id]));
-      beginEdit();
-      commitQueue(optimistic);
-      try {
-        const ack = await invoke<QueueMutationAck>('remove_from_queue', { id });
-        applyAck(ack, optimistic.items.length);
-        notifyRemoval(tRef.current.notifications.trackRemovedFromQueue, snapshot, ack.items_revision);
-      } catch (err: unknown) {
-        revertEdit(snapshot);
-        notify(fmt(tRef.current.notifications.queueRemoveError, errorMessage(err)), true);
-      } finally {
-        endEdit();
-      }
-    },
-    [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, beginEdit, endEdit, revertEdit],
-  );
-
-  const removeQueueItems = useCallback(
-    async (ids: string[]) => {
-      if (ids.length === 0) return;
-      const snapshot = queueRef.current;
-      const idSet = new Set(ids);
-      const optimistic = applyOptimisticRemoveIds(snapshot, idSet);
-      const removedCount = snapshot.items.length - optimistic.items.length;
-      if (removedCount === 0) return;
-
-      beginEdit();
-      commitQueue(optimistic);
-      try {
-        const ack = await invoke<QueueMutationAck>('remove_queue_items', { ids });
-        applyAck(ack, optimistic.items.length);
-        notifyRemoval(
-          removedCount === 1
-            ? tRef.current.notifications.trackRemovedFromQueue
-            : fmt(tRef.current.queue.removedMultiple, String(removedCount)),
-          snapshot,
-          ack.items_revision,
-        );
-      } catch (err: unknown) {
-        revertEdit(snapshot);
-        notify(fmt(tRef.current.notifications.queueRemoveError, errorMessage(err)), true);
-      } finally {
-        endEdit();
-      }
-    },
-    [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, beginEdit, endEdit, revertEdit],
-  );
-
-  const clearQueue = useCallback(async () => {
-    const snapshot = queueRef.current;
-    beginEdit();
-    commitQueue((prev) => ({
-      ...prev,
-      items: [],
-      current_index: null,
-      shuffle_order: [],
-      shuffle_cursor: 0,
-    }));
-    try {
-      const ack = await invoke<QueueMutationAck>('clear_queue');
-      applyAck(ack, 0);
-      notifyRemoval(tRef.current.notifications.queueCleared, snapshot, ack.items_revision);
-    } catch (e: unknown) {
-      revertEdit(snapshot);
-      notify(fmt(tRef.current.notifications.queueClearError, errorMessage(e)), true);
-    } finally {
-      endEdit();
+export function useQueueRemoval({ queueRef, editQueue }: QueueMirror, { showMessage, loc }: UsePlaybackQueueOptions) {
+  /** Puts back the rows from before a removal, unless the queue changed after it. */
+  const undoRemoval = useStableCallback(async (items: QueueItem[], revisionAfter: number | undefined) => {
+    if (queueRef.current.items_revision !== revisionAfter) {
+      showMessage(loc.queue.undoUnavailable, true);
+      return;
     }
-  }, [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, beginEdit, endEdit, revertEdit]);
+    await editQueue({
+      show: queueRef.current,
+      send: () => invoke<QueueMutationAck>('restore_queue_items', { items }),
+      errorText: loc.notifications.queueRemoveError,
+      isResultUnknown: true,
+    });
+  });
 
-  return {
-    removeFromQueue,
-    removeQueueItems,
-    clearQueue,
+  /** Removes rows and says so, with an Undo button when there were any. */
+  const remove = async (
+    show: PlaybackQueue,
+    send: () => Promise<QueueMutationAck>,
+    message: string,
+    errorText: string = loc.notifications.queueRemoveError,
+  ) => {
+    const { items } = queueRef.current;
+    let revisionAfter: number | undefined;
+    const isRemoved = await editQueue({
+      show,
+      send: async () => {
+        const ack = await send();
+        revisionAfter = ack.items_revision;
+        return ack;
+      },
+      errorText,
+    });
+    if (!isRemoved) return;
+    const undo = {
+      label: loc.queue.undo,
+      onClick: () => void undoRemoval(items, revisionAfter),
+      durationMs: UNDO_WINDOW_MS,
+    };
+    showMessage(message, false, items.length > 0 ? undo : undefined);
   };
+
+  const removeFromQueue = useStableCallback((id: string, e?: MouseEvent) => {
+    e?.stopPropagation();
+    return remove(
+      applyOptimisticRemoveIds(queueRef.current, new Set([id])),
+      () => invoke<QueueMutationAck>('remove_from_queue', { id }),
+      loc.notifications.trackRemovedFromQueue,
+    );
+  });
+
+  const removeQueueItems = useStableCallback(async (ids: string[]) => {
+    const show = applyOptimisticRemoveIds(queueRef.current, new Set(ids));
+    const removedCount = queueRef.current.items.length - show.items.length;
+    if (removedCount === 0) return;
+    await remove(
+      show,
+      () => invoke<QueueMutationAck>('remove_queue_items', { ids }),
+      removedCount === 1
+        ? loc.notifications.trackRemovedFromQueue
+        : fmt(loc.queue.removedMultiple, String(removedCount)),
+    );
+  });
+
+  const clearQueue = useStableCallback(() =>
+    remove(
+      { ...queueRef.current, items: [], current_index: null, shuffle_order: [], shuffle_cursor: 0 },
+      () => invoke<QueueMutationAck>('clear_queue'),
+      loc.notifications.queueCleared,
+      loc.notifications.queueClearError,
+    ),
+  );
+
+  return { removeFromQueue, removeQueueItems, clearQueue };
 }

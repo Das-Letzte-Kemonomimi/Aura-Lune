@@ -8,7 +8,6 @@
 //   node scripts/changelog.mjs check-release <ver>
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   DEFAULT_AUTHOR,
   RELEASES_DIR,
@@ -25,80 +24,57 @@ import {
   writeRelease,
   writeUnreleased,
 } from './changelog-store.mjs';
+import { ROOT, isMain, isRecord, runCli, throwErrors } from './lib/cli.mjs';
 
 /** Release notes ship in these languages only; every other UI language shows `en`. */
-export const LANGUAGES = ['en', 'pl'];
+const LANGUAGES = ['en', 'pl'];
 const RELEASE_FIELDS = ['version', 'codename', 'date', 'author', ...SECTIONS];
 
 const TECHNICAL_PATTERNS = [
-  { label: 'internal source filename', re: /\b[A-Za-z0-9_-]+\.(rs|tsx|ts|mjs|sh|ya?ml)\b/g },
-  { label: 'Rust module path (::)', re: /\b[a-z_][a-z0-9_]*::[A-Za-z0-9_]+/g },
-  { label: 'repo directory path', re: /\b(src-tauri|crates|tests)\/[A-Za-z0-9_./-]+/g },
-  { label: 'internal hook/symbol identifier', re: /\buse[A-Z][A-Za-z0-9]{4,}\b/g },
-  { label: 'IPC/internal tooling jargon', re: /\b(IPC|CSP|SQLx|clippy|oxlint|rustfmt|vitest)\b/g },
+  { label: 'internal source filename', re: /\b[A-Za-z0-9_-]+\.(rs|tsx|ts|mjs|sh|ya?ml)\b/ },
+  { label: 'Rust module path (::)', re: /\b[a-z_][a-z0-9_]*::[A-Za-z0-9_]+/ },
+  { label: 'repo directory path', re: /\b(src-tauri|crates|tests)\/[A-Za-z0-9_./-]+/ },
+  { label: 'internal hook/symbol identifier', re: /\buse[A-Z][A-Za-z0-9]{4,}\b/ },
+  { label: 'IPC/internal tooling jargon', re: /\b(IPC|CSP|SQLx|clippy|oxlint|rustfmt|vitest)\b/ },
 ];
 
-export function todayIsoDate(now = new Date()) {
-  return now.toISOString().slice(0, 10);
-}
+export const todayIsoDate = () => new Date().toISOString().slice(0, 10);
 
 /** Flags overly technical phrasing that should be simplified for non-technical listeners. */
 export function humanizeWarnings(item) {
-  const warnings = [];
-  for (const lang of LANGUAGES) {
-    const text = item?.[lang];
-    if (typeof text !== 'string') continue;
-    for (const { label, re } of TECHNICAL_PATTERNS) {
-      re.lastIndex = 0;
-      const match = re.exec(text);
-      if (match) {
-        warnings.push(`[${lang}] Mentions ${label} ("${match[0]}") — simplify for everyday listeners if possible.`);
-      }
-    }
-  }
-  return warnings;
+  return LANGUAGES.flatMap((lang) =>
+    TECHNICAL_PATTERNS.flatMap(({ label, re }) => {
+      const match = re.exec(item?.[lang]);
+      return match ? [`[${lang}] Mentions ${label} ("${match[0]}") — simplify for everyday listeners if possible.`] : [];
+    }),
+  );
 }
 
 function isRealDate(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const parsed = new Date(`${date}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date);
 }
 
-function isObject(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+
+function noteItemErrors(label, item) {
+  if (!isRecord(item)) return [`${label} must be an object with en and pl texts.`];
+  return [
+    ...LANGUAGES.filter((lang) => !isText(item[lang])).map((lang) => `${label} is missing its '${lang}' text.`),
+    ...Object.keys(item)
+      .filter((key) => !LANGUAGES.includes(key))
+      .map((key) => `${label} has an unsupported language '${key}' (only ${LANGUAGES.join(', ')}).`),
+  ];
 }
 
 /** Checks the added/changed/fixed lists that a release and `unreleased.json` share. */
-function noteErrors(file, notes) {
-  const errors = [];
-  for (const section of SECTIONS) {
-    const items = notes[section];
-    if (items === undefined) continue;
-    if (!Array.isArray(items)) {
-      errors.push(`${file}: '${section}' must be an array.`);
-      continue;
-    }
-    items.forEach((item, idx) => {
-      const label = `${file}: ${section}[${idx}]`;
-      if (!isObject(item)) {
-        errors.push(`${label} must be an object with en and pl texts.`);
-        return;
-      }
-      for (const lang of LANGUAGES) {
-        if (typeof item[lang] !== 'string' || item[lang].trim().length === 0) {
-          errors.push(`${label} is missing its '${lang}' text.`);
-        }
-      }
-      for (const key of Object.keys(item)) {
-        if (!LANGUAGES.includes(key)) {
-          errors.push(`${label} has an unsupported language '${key}' (only ${LANGUAGES.join(', ')}).`);
-        }
-      }
-    });
-  }
-  return errors;
-}
+const noteErrors = (file, notes) =>
+  SECTIONS.filter((section) => notes[section] !== undefined).flatMap((section) =>
+    Array.isArray(notes[section])
+      ? notes[section].flatMap((item, i) => noteItemErrors(`${file}: ${section}[${i}]`, item))
+      : [`${file}: '${section}' must be an array.`],
+  );
 
 function unknownFieldErrors(file, value, allowed) {
   return Object.keys(value)
@@ -107,7 +83,7 @@ function unknownFieldErrors(file, value, allowed) {
 }
 
 function releaseErrors(file, release) {
-  if (!isObject(release)) return [`${file}: must be an object.`];
+  if (!isRecord(release)) return [`${file}: must be an object.`];
   const errors = [...unknownFieldErrors(file, release, RELEASE_FIELDS), ...noteErrors(file, release)];
   if (typeof release.version !== 'string' || !parseSemver(release.version)) {
     errors.push(`${file}: 'version' must be X.Y.Z.`);
@@ -117,10 +93,8 @@ function releaseErrors(file, release) {
   if (typeof release.date !== 'string' || !isRealDate(release.date)) {
     errors.push(`${file}: 'date' must be a real date in YYYY-MM-DD format.`);
   }
-  if (typeof release.author !== 'string' || release.author.trim().length === 0) {
-    errors.push(`${file}: missing 'author'.`);
-  }
-  if (release.codename !== undefined && (typeof release.codename !== 'string' || !release.codename.trim())) {
+  if (!isText(release.author)) errors.push(`${file}: missing 'author'.`);
+  if (release.codename !== undefined && !isText(release.codename)) {
     errors.push(`${file}: 'codename' must be a non-empty string when present.`);
   }
   if (!hasNotes(release)) errors.push(`${file}: has no notes.`);
@@ -134,7 +108,7 @@ function releaseErrors(file, release) {
 export function validateChangelog({ unreleased, releaseFiles }) {
   const errors = releaseFiles.flatMap(({ file, release }) => releaseErrors(file, release));
   if (releaseFiles.length === 0) errors.push(`${RELEASES_DIR}: has no releases.`);
-  if (!isObject(unreleased)) {
+  if (!isRecord(unreleased)) {
     return { errors: [...errors, `${UNRELEASED_PATH}: must be an object.`], warnings: [] };
   }
   errors.push(
@@ -156,9 +130,8 @@ export function addNote(unreleased, { section, item }) {
   }
   const note = {};
   for (const lang of LANGUAGES) {
-    const text = typeof item?.[lang] === 'string' ? item[lang].trim() : '';
-    if (!text) throw new Error(`Missing or empty "${lang}" translation in changelog item.`);
-    note[lang] = text;
+    if (!isText(item?.[lang])) throw new Error(`Missing or empty "${lang}" translation in changelog item.`);
+    note[lang] = item[lang].trim();
   }
   const next = { ...emptyNotes(), ...unreleased };
   if (next[section].some(({ en, pl }) => en === note.en && pl === note.pl)) return next;
@@ -176,13 +149,11 @@ export function buildRelease(
   if (latest && compareSemver(version, latest) <= 0) {
     throw new Error(`Release ${version} must be newer than ${latest}.`);
   }
-  const name = typeof codename === 'string' ? codename.trim() : '';
-  const release = { version, ...(name ? { codename: name } : {}), date, author };
+  const release = { version, ...(isText(codename) ? { codename: codename.trim() } : {}), date, author };
   for (const section of SECTIONS) {
     if (unreleased[section]?.length > 0) release[section] = unreleased[section];
   }
-  const errors = releaseErrors(releasePath(version), release);
-  if (errors.length > 0) throw new Error(errors.join('\n'));
+  throwErrors(releaseErrors(releasePath(version), release));
   return release;
 }
 
@@ -206,143 +177,89 @@ export function releaseReadinessErrors({ unreleased, releases }, version) {
   return errors;
 }
 
+const HEADINGS = { added: '### ✨ Added', changed: '### 🔄 Changed', fixed: '### 🛠️ Fixed' };
+
 /** Renders a single release's bullets as clean Markdown release notes. */
 export function formatReleaseNotes(release, lang = 'en') {
-  const headings = {
-    added: '### ✨ Added',
-    changed: '### 🔄 Changed',
-    fixed: '### 🛠️ Fixed',
-  };
-  const blocks = [];
-  for (const sec of SECTIONS) {
-    const items = release?.[sec];
-    if (!Array.isArray(items) || items.length === 0) continue;
-    const lines = items.map((it) => `- ${it[lang] || it.en || it.pl}`);
-    blocks.push(`${headings[sec]}\n${lines.join('\n')}`);
-  }
-  return blocks.join('\n\n');
+  return SECTIONS.filter((section) => release[section]?.length > 0)
+    .map((section) => [HEADINGS[section], ...release[section].map((item) => `- ${item[lang] ?? item.en}`)].join('\n'))
+    .join('\n\n');
 }
 
 /** Extracts `codename`, `date`, or `notes` for a specific version. */
 export function extractReleaseField(releases, version, field, lang = 'en') {
-  const rel = releases.find((r) => r.version === version);
-  if (!rel) {
-    throw new Error(`Version "${version}" not found in ${RELEASES_DIR}.`);
-  }
+  const release = releases.find((candidate) => candidate.version === version);
+  if (!release) throw new Error(`Version "${version}" not found in ${RELEASES_DIR}.`);
   switch (field) {
     case 'codename':
-      return rel.codename ?? '';
+      return release.codename ?? '';
     case 'date':
-      return rel.date;
+      return release.date;
     case 'notes':
-      return formatReleaseNotes(rel, lang);
+      return formatReleaseNotes(release, lang);
     default:
       throw new Error(`Unknown field "${field}" (expected codename|date|notes).`);
   }
 }
 
-function parseFlags(argv) {
-  const flags = {};
-  const positional = [];
-  for (let i = 0; i < argv.length; i += 1) {
-    const token = argv[i];
-    if (token.startsWith('--')) {
-      const key = token.slice(2);
-      const next = argv[i + 1];
-      if (!next || next.startsWith('--')) {
-        flags[key] = true;
-      } else {
-        flags[key] = next;
-        i += 1;
-      }
-    } else {
-      positional.push(token);
-    }
+const warnAll = (warnings) => {
+  for (const warning of warnings) console.warn(`⚠️  ${warning}`);
+};
+
+/** Prints the warnings of the changelog in `root` and throws its errors. */
+export function assertValidChangelog(root) {
+  const releaseFiles = readReleaseFiles(root);
+  const { errors, warnings } = validateChangelog({ unreleased: readUnreleased(root), releaseFiles });
+  warnAll(warnings);
+  throwErrors(errors);
+  return { releases: releaseFiles.length, warnings };
+}
+
+function runValidate({ flags }) {
+  const { releases, warnings } = assertValidChangelog(ROOT);
+  if (flags['strict-human'] && warnings.length > 0) {
+    throw new Error(`Failing due to ${warnings.length} humanization warning(s).`);
   }
-  return { flags, positional };
+  console.log(`✅ Validated ${releases} releases and the unreleased notes.`);
 }
 
-function main() {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const [cmd, ...rest] = process.argv.slice(2);
-  const { flags, positional } = parseFlags(rest);
-
-  try {
-    if (cmd === 'validate') {
-      const releaseFiles = readReleaseFiles(root);
-      const { errors, warnings } = validateChangelog({ unreleased: readUnreleased(root), releaseFiles });
-      for (const w of warnings) console.warn(`⚠️  ${w}`);
-      if (errors.length > 0) {
-        for (const e of errors) console.error(`❌ ${e}`);
-        process.exit(1);
-      }
-      if (flags['strict-human'] && warnings.length > 0) {
-        console.error(`❌ Failing due to ${warnings.length} humanization warning(s).`);
-        process.exit(1);
-      }
-      console.log(`✅ Validated ${releaseFiles.length} releases and the unreleased notes.`);
-      return;
-    }
-
-    if (cmd === 'add') {
-      let payload;
-      if (flags.stdin) {
-        payload = JSON.parse(fs.readFileSync(0, 'utf8'));
-      } else if (typeof flags.file === 'string') {
-        payload = JSON.parse(fs.readFileSync(path.resolve(root, flags.file), 'utf8'));
-      } else {
-        payload = { type: flags.type, item: { en: flags.en, pl: flags.pl } };
-      }
-
-      const section = payload.type ?? payload.section;
-      const item = payload.item ?? payload;
-      writeUnreleased(root, addNote(readUnreleased(root), { section, item }));
-      for (const w of humanizeWarnings(item)) console.warn(`⚠️  ${w}`);
-      console.log(`✅ Added ${section} note to ${UNRELEASED_PATH}.`);
-      return;
-    }
-
-    if (cmd === 'promote') {
-      const release = promoteUnreleased(root, {
-        version: flags.version ?? positional[0],
-        codename: flags.codename ?? positional[1],
-        date: typeof flags.date === 'string' ? flags.date : undefined,
-        author: typeof flags.author === 'string' ? flags.author : undefined,
-      });
-      console.log(`✅ Moved the unreleased notes to ${releasePath(release.version)}.`);
-      return;
-    }
-
-    if (cmd === 'check-release') {
-      const [version] = positional;
-      const errors = releaseReadinessErrors(
-        { unreleased: readUnreleased(root), releases: readReleases(root) },
-        version,
-      );
-      for (const e of errors) console.error(`❌ ${e}`);
-      if (errors.length > 0) process.exit(1);
-      return;
-    }
-
-    if (cmd === 'notes') {
-      const [version, field = 'notes'] = positional;
-      if (!version) {
-        throw new Error('Usage: node scripts/changelog.mjs notes <X.Y.Z> <codename|date|notes>');
-      }
-      const releases = readReleases(root);
-      const lang = typeof flags.lang === 'string' ? flags.lang : 'en';
-      process.stdout.write(`${extractReleaseField(releases, version, field, lang)}\n`);
-      return;
-    }
-
-    console.error('Usage: node scripts/changelog.mjs <validate|add|promote|notes|check-release>');
-    process.exit(2);
-  } catch (err) {
-    console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);
-    process.exit(1);
-  }
+function readPayload({ stdin, file, type, en, pl }) {
+  if (stdin) return JSON.parse(fs.readFileSync(0, 'utf8'));
+  if (file) return JSON.parse(fs.readFileSync(path.resolve(ROOT, file), 'utf8'));
+  return { type, item: { en, pl } };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main();
+function runAdd({ flags }) {
+  const payload = readPayload(flags);
+  const section = payload.type ?? payload.section;
+  const item = payload.item ?? payload;
+  writeUnreleased(ROOT, addNote(readUnreleased(ROOT), { section, item }));
+  warnAll(humanizeWarnings(item));
+  console.log(`✅ Added ${section} note to ${UNRELEASED_PATH}.`);
 }
+
+function runPromote({ flags, positionals: [version, codename] }) {
+  const release = promoteUnreleased(ROOT, { version, codename, ...flags });
+  console.log(`✅ Moved the unreleased notes to ${releasePath(release.version)}.`);
+}
+
+function runCheckRelease({ positionals: [version] }) {
+  throwErrors(releaseReadinessErrors({ unreleased: readUnreleased(ROOT), releases: readReleases(ROOT) }, version));
+}
+
+function runNotes({ flags, positionals: [version, field = 'notes'] }) {
+  if (!version) throw new Error('Usage: node scripts/changelog.mjs notes <X.Y.Z> <codename|date|notes>');
+  console.log(extractReleaseField(readReleases(ROOT), version, field, flags.lang));
+}
+
+const COMMANDS = {
+  validate: { switches: ['strict-human'], run: runValidate },
+  add: { switches: ['stdin'], values: ['file', 'type', 'en', 'pl'], run: runAdd },
+  promote: { values: ['version', 'codename', 'date', 'author'], run: runPromote },
+  notes: { values: ['lang'], run: runNotes },
+  'check-release': { run: runCheckRelease },
+};
+
+const USAGE = 'Usage: node scripts/changelog.mjs <validate|add|promote|notes|check-release>';
+
+if (isMain(import.meta)) runCli({ commands: COMMANDS, usage: USAGE });

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasMock, type CanvasMock } from '../../test/canvasMock';
 import { mulberry32 } from '../../utils/seededRandom';
 import { AMBIENCE_MODES, type AmbienceMode } from './ambienceModes';
-import { createAmbienceScene, type AmbienceStage } from './ambienceScenes';
+import { createAmbienceScene } from './ambienceScenes';
 import { STILL_PULSE } from './ambienceScenes/pulse';
+import type { AmbienceStage } from './ambienceScenes/stage';
 
 let canvas: CanvasMock;
 

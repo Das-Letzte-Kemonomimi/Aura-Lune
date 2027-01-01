@@ -32,12 +32,25 @@ const pageOf = (tracks: TrackRecord[]): LibraryTrackPage => ({
   letter_offsets: [],
 });
 
+const IDLE_JOB = { running: false, phase: '', processed: 0, total: 0 };
+/** What the backend answers about an empty library. */
+const EMPTY_LIBRARY = new Map<string, unknown>([
+  ['get_library_summary', { total_tracks: 0, total_albums: 0, total_duration_ms: 0 }],
+  ['get_library_albums_with_stats', []],
+  ['query_library_tracks', pageOf([])],
+  ['list_smart_playlists', []],
+  ['list_library_folders', []],
+  ['get_library_refresh_progress', IDLE_JOB],
+  ['get_cover_sync_progress', IDLE_JOB],
+]);
+const emptyAnswer = (cmd: string) => EMPTY_LIBRARY.get(cmd) ?? null;
+
 function mockLibrary({ albums = [], page }: { albums?: AlbumWithStatsRecord[]; page: LibraryTrackPage }) {
   mockInvoke.mockImplementation(async (cmd: string) => {
     if (cmd === 'get_library_summary') return { total_tracks: page.library_total, total_albums: albums.length, total_duration_ms: page.library_duration_ms };
     if (cmd === 'get_library_albums_with_stats') return albums;
     if (cmd === 'query_library_tracks') return page;
-    return null;
+    return emptyAnswer(cmd);
   });
 }
 
@@ -91,7 +104,7 @@ describe('useLibraryManager hook', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    mockInvoke.mockResolvedValue(null);
+    mockInvoke.mockImplementation(async (cmd: string) => emptyAnswer(cmd));
   });
 
   // The sort is shared by every mounted instance, so one left behind would send queries of its own.
@@ -135,7 +148,7 @@ describe('useLibraryManager hook', () => {
     const answer = mockInvoke.getMockImplementation()!;
     mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
       if (fails) throw { code: 'storage', message: 'database is locked' };
-      return answer(cmd, args as never);
+      return answer(cmd, args);
     });
     const { result } = renderHook(() => useLibraryManager(defaultProps));
     await waitFor(() => expect(result.current.trackPageError).toContain('database is locked'));
@@ -179,7 +192,7 @@ describe('useLibraryManager hook', () => {
       }
       if (cmd === 'get_library_summary') return { total_tracks: 1, total_albums: 0, total_duration_ms: 1000 };
       if (cmd === 'query_library_tracks') return pageOf([track(1)]);
-      return null;
+      return emptyAnswer(cmd);
     });
 
     const sampleStatus: PlaybackStatus = {
@@ -217,7 +230,7 @@ describe('useLibraryManager hook', () => {
       if (cmd === 'scan_paths') {
         return { total_files_found: 10, new_or_updated_tracks: 0, skipped_unchanged: 0, relinked: 0, removed: 0, errors: 10 };
       }
-      return null;
+      return emptyAnswer(cmd);
     });
 
     const { result } = renderHook(() =>
@@ -232,7 +245,7 @@ describe('useLibraryManager hook', () => {
     });
 
     expect(showMessage).toHaveBeenCalledWith(
-      'Added to the library: 0 indexed (found: 10, failed: 10).',
+      'Added to the library: 0 of 10 files. Could not be read: 10.',
       true,
     );
   });
@@ -244,8 +257,8 @@ describe('useLibraryManager hook', () => {
     const { result } = renderHook(() => useLibraryManager(defaultProps));
     act(() => {
       result.current.setAlbums([
-        { id: 1, title: 'espressivo', album_artist: 'TENMON', year: 2008, cover_path: null },
-        { id: 2, title: 'espressivo', album_artist: 'Other Artist', year: 2005, cover_path: null },
+        album(1, { title: 'espressivo', album_artist: 'TENMON', cover_path: null }),
+        album(2, { title: 'espressivo', album_artist: 'Other Artist', cover_path: null }),
       ]);
     });
 
@@ -310,7 +323,7 @@ describe('useLibraryManager hook', () => {
     ];
     mockInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'get_library_albums_with_stats') return refreshedAlbums;
-      return null;
+      return emptyAnswer(cmd);
     });
 
     const { result } = renderHook(() => useLibraryManager(defaultProps));
@@ -350,7 +363,7 @@ describe('useLibraryManager hook', () => {
     const listed = { ...pageOf([track(1)]), total: 300, library_total: 900, letter_offsets: [['A', 0]] as [string, number][] };
     let total = 300;
     mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd !== 'query_library_tracks') return null;
+      if (cmd !== 'query_library_tracks') return emptyAnswer(cmd);
       const { query } = args as { query: LibraryTrackQuery };
       // The backend leaves out what the query does not ask for.
       return { ...listed, total, page: query.page, ...(query.skip_summary && { library_total: 0, letter_offsets: [] }) };
@@ -383,7 +396,7 @@ describe('useLibraryManager hook', () => {
       if (cmd === 'save_smart_playlist') return 4;
       if (cmd === 'list_smart_playlists') return [{ id: 4, name: 'Best', rules }];
       if (cmd === 'query_library_tracks') return { ...pageOf([track(1)]), total: 300 };
-      return null;
+      return emptyAnswer(cmd);
     });
     const { result } = renderHook(() => useLibraryManager(defaultProps));
     await act(async () => result.current.selectSmartPlaylist(4));
@@ -406,7 +419,7 @@ describe('useLibraryManager hook', () => {
       if (cmd === 'query_library_tracks') return { tracks: [], total: 3, page: 1, page_size: 100, library_total: 3, library_duration_ms: 9, letter_offsets: [] };
       if (cmd === 'query_library_track_ids') return [3, 1, 2];
       if (cmd === 'find_library_track_index') return 1;
-      return null;
+      return emptyAnswer(cmd);
     });
     const { result } = renderHook(() => useLibraryManager(defaultProps));
     await act(async () => {
@@ -429,7 +442,8 @@ describe('useLibraryManager hook', () => {
       if (cmd === 'scan_paths') return { total_files_found: 1, new_or_updated_tracks: 1, skipped_unchanged: 0, relinked: 0, removed: 0, errors: 0 };
       if (cmd === 'get_library_summary') return { total_tracks: 3, total_albums: 1, total_duration_ms: 9 };
       if (cmd === 'get_library_albums_with_stats') return [album];
-      return null;
+      if (cmd === 'query_library_tracks') return { ...pageOf([track(1)]), library_total: 3 };
+      return emptyAnswer(cmd);
     });
     const { result } = renderHook(() => useLibraryManager(defaultProps));
 
@@ -462,4 +476,38 @@ describe('useLibraryManager hook', () => {
     expect(result.current.albums[0].cover_path).toBeNull();
     vi.useRealTimers();
   });
+
+  it('keeps the newest answer when an older load ends last', async () => {
+    const answers: Array<(albums: AlbumWithStatsRecord[]) => void> = [];
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'get_library_albums_with_stats'
+        ? new Promise((resolve) => answers.push(resolve))
+        : Promise.resolve(emptyAnswer(cmd)),
+    );
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    act(() => void result.current.loadLibrary());
+    act(() => void result.current.loadLibrary());
+
+    await act(async () => answers[1]([album(1), album(2)]));
+    await act(async () => answers[0]([album(1)]));
+
+    expect(result.current.albums.map((a) => a.id)).toEqual([1, 2]);
+  });
+
+  it('leaves the file of a paused song alone when the library is empty', async () => {
+    mockInvoke.mockImplementation(async (cmd: string) =>
+      cmd === 'get_sample_track'
+        ? { path: '/sample.flac', title: 'Skrzydła Białe', artist: 'A', album: null, duration_ms: 1000 }
+        : emptyAnswer(cmd),
+    );
+    const own = { id: 'q-1', track_id: null, uri: '/m/own.flac', title: 'Own', artist: 'A', album: null, duration_ms: 1000 };
+    const status: PlaybackStatus = { ...mockStatus, state: 'Paused', current_track: own };
+    const { result } = renderHook(() => useLibraryManager({ ...defaultProps, status }));
+
+    await act(() => result.current.loadLibrary());
+
+    expect(mockInvoke).toHaveBeenCalledWith('get_sample_track');
+    expect(setFilePath).not.toHaveBeenCalled();
+  });
+
 });

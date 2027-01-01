@@ -2,7 +2,6 @@ import { useCallback } from 'react';
 import {
   useLibraryState,
   useModalActions,
-  usePlaybackActions,
   usePlaybackState,
   usePreferencesActions,
   usePreferencesState,
@@ -17,7 +16,6 @@ export function SearchViewHost() {
   const { showMessage } = usePreferencesActions();
   const { status } = usePlaybackState();
   const playingUris = usePlayingCatalogUris(status.current_track);
-  const { refreshQueue, refreshStatus } = usePlaybackActions();
   const { searchManager } = useLibraryState();
   const { openSettings } = useModalActions();
   const openProvidersSettings = useCallback(() => openSettings('providers'), [openSettings]);
@@ -28,8 +26,6 @@ export function SearchViewHost() {
     <SearchView
       loc={loc}
       playingUris={playingUris}
-      refreshQueue={refreshQueue}
-      refreshStatus={refreshStatus}
       showMessage={showMessage}
       onOpenProvidersSettings={openProvidersSettings}
       onOpenDownloads={openDownloads}

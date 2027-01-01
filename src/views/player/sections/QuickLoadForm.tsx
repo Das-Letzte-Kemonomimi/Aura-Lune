@@ -5,7 +5,7 @@ import type { SampleTrackDto } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { Button, IconButton, TextField } from '../../../components/ui';
 
-export type QuickLoadFormProps = Pick<PlayerViewProps, 'loc' | 'filePath' | 'setFilePath' | 'handleLoadFile'> & {
+type QuickLoadFormProps = Pick<PlayerViewProps, 'loc' | 'filePath' | 'setFilePath' | 'handleLoadFile'> & {
   onClose: () => void;
 };
 

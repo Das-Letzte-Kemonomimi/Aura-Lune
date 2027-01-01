@@ -3,21 +3,20 @@ import { useHoverIntent } from '../../hooks/useHoverIntent';
 import { useTrimToFit } from '../../hooks/useTrimToFit';
 import { preloadAppSettingsModal } from '../../views/settings/loadAppSettingsModal';
 import { Command, Settings } from '../ui/icons';
-import { type Language, type Translations } from '../../i18n';
-import { AppNavbar, type MainTabType } from './AppNavbar';
+import type { Translations } from '../../i18n';
+import type { MainTabType } from '../../types/navigation';
+import { AppNavbar } from './AppNavbar';
 import { cn } from '../../utils/cn';
 import { Button, IconButton, Kbd, StatusDot } from '../ui';
 
 export interface AppHeaderProps {
-  /** A new version (not skipped), or a downloaded update waiting for a restart. */
-  updateAvailable: boolean;
-  updateTitle: string;
+  /** Names a new version (not skipped), or a downloaded update waiting for a restart. */
+  updateTitle: string | null;
   appIconStyle: string;
   activeTab: MainTabType;
   onSelectTab: (tab: MainTabType) => void;
   trackCount: number;
   playlistCount: number;
-  language: Language;
   loc: Translations;
   onOpenCommandPalette: () => void;
   isSettingsOpen: boolean;
@@ -35,14 +34,12 @@ const TRIM_STEPS = [
 ] as const;
 
 export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
-  updateAvailable,
   updateTitle,
   appIconStyle,
   activeTab,
   onSelectTab,
   trackCount,
   playlistCount,
-  language,
   loc,
   onOpenCommandPalette,
   isSettingsOpen,
@@ -78,7 +75,6 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
         onSelectTab={onSelectTab}
         trackCount={trackCount}
         playlistCount={playlistCount}
-        language={language}
         loc={loc}
         tabsRef={tabsRef}
       />
@@ -99,14 +95,14 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
         <IconButton
           size="toolbar"
           label={loc.settings.title}
-          title={updateAvailable && updateTitle ? `${loc.settings.title} — ${updateTitle}` : loc.settings.title}
+          title={updateTitle ? `${loc.settings.title} — ${updateTitle}` : loc.settings.title}
           onClick={onOpenSettings}
           aria-haspopup="dialog"
           {...settingsHoverIntent}
           className={cn('relative', isSettingsOpen && 'bg-place text-white hover:text-white')}
         >
           <Settings />
-          {updateAvailable && (
+          {updateTitle && (
             <span
               data-testid="settings-update-dot"
               aria-hidden="true"

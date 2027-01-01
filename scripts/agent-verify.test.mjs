@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  checkCommandGenParity,
+  commandGenErrors,
   extractEditedFile,
   parseGitStatusPaths,
   planPostToolChecks,
@@ -35,12 +35,15 @@ describe('parseGitStatusPaths', () => {
       '?? crates/domain/src/foo.rs',
       'R  src/new.ts',
       'src/old.ts',
+      ' R src/moved.ts',
+      'crates/domain/src/moved_from.rs',
       ' M target/debug/app',
       '?? .plans/note.md',
     ].join('\0') + '\0';
     expect(parseGitStatusPaths(raw)).toEqual([
       'crates/domain/src/foo.rs',
       'src/App.tsx',
+      'src/moved.ts',
       'src/new.ts',
     ]);
   });
@@ -68,28 +71,33 @@ describe('shouldBypassStopHook', () => {
   });
 });
 
-describe('checkCommandGenParity', () => {
+describe('commandGenErrors', () => {
   it('flags missing or stale entries between lib.rs and commands.generated.ts', () => {
     write('src-tauri/src/lib.rs', 'tauri::generate_handler![commands::play, commands::pause]');
     write('src/api/commands.generated.ts', "  'play',\n  'old_cmd',\n");
-    expect(checkCommandGenParity(root)).toMatch(/missing: 1, stale: 1/);
+    expect(commandGenErrors(['src-tauri/src/lib.rs'], root)).toEqual([expect.stringContaining('missing: 1, stale: 1')]);
 
     write('src/api/commands.generated.ts', "  'play',\n  'pause',\n");
-    expect(checkCommandGenParity(root)).toBeNull();
+    expect(commandGenErrors(['src-tauri/src/lib.rs'], root)).toEqual([]);
+  });
+
+  it('reports a half edited lib.rs instead of throwing away the other failures', () => {
+    write('src-tauri/src/lib.rs', 'tauri::generate_handler![commands::play,');
+    expect(commandGenErrors(['src-tauri/src/lib.rs'], root)).toEqual([expect.stringContaining('generate_handler!')]);
   });
 });
 
 describe('planPostToolChecks', () => {
-  it('selects fast single-file checks by file type', () => {
+  it('selects fast single-file checks by file type, with the edition of the workspace', () => {
+    write('Cargo.toml', '[workspace.package]\nversion = "1.0.0"\nedition = "2024"\n');
     expect(planPostToolChecks('src/App.tsx', root).map((c) => c.label)).toEqual(['oxlint src/App.tsx']);
     expect(planPostToolChecks('src/api/commands.generated.ts', root)).toEqual([]);
     expect(planPostToolChecks('crates/domain/src/lib.rs', root).map((c) => c.label)).toEqual([
       'rustfmt crates/domain/src/lib.rs',
     ]);
-    // Without Cargo context rustfmt would default to edition 2015 and reject `async fn`.
     expect(planPostToolChecks('crates/domain/src/lib.rs', root)[0].args).toEqual([
       '--edition',
-      '2021',
+      '2024',
       '--check',
       'crates/domain/src/lib.rs',
     ]);
@@ -112,6 +120,8 @@ describe('planStopChecks', () => {
       ),
     ).toEqual(['skills:check', 'oxlint', 'tsc -b', 'vitest run']);
 
+    write('crates/storage/Cargo.toml', '');
+    write('crates/audio-engine/Cargo.toml', '');
     expect(
       planStopChecks(['crates/storage/src/schema.rs', 'src-tauri/src/lib.rs'], root, {
         audioAvailable: false,
@@ -128,5 +138,22 @@ describe('planStopChecks', () => {
         audioAvailable: true,
       }).map((c) => c.label),
     ).toEqual(['cargo fmt --check', 'cargo clippy', 'desktop_smoke_test']);
+  });
+
+  it('tests every crate that needs no sound server and still exists', () => {
+    write('crates/providers/Cargo.toml', '');
+    write('crates/lyrics-text/Cargo.toml', '');
+    const changed = ['crates/providers/src/lib.rs', 'crates/lyrics-text/src/lib.rs', 'crates/removed/src/lib.rs'];
+    const labels = planStopChecks(changed, root).map((c) => c.label);
+    expect(labels).not.toContain('cargo test -p removed');
+    expect(labels).toContain('cargo test -p providers');
+    expect(labels).toContain('cargo test -p lyrics-text');
+  });
+
+  it('checks the syntax of shell scripts that still exist', () => {
+    write('install.sh', 'true\n');
+    expect(planStopChecks(['install.sh', 'packaging/deleted.sh'], root).map((c) => c.label)).toEqual([
+      'bash -n install.sh',
+    ]);
   });
 });

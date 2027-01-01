@@ -1,142 +1,122 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
-import { useMusicBrainzManager } from './useMusicBrainzManager';
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTranslations } from '../i18n';
-import type { AlbumRecord } from '../types/library';
+import { invokeMock } from '../test/ipcMock';
+import type { AlbumRecord, ReleaseCandidateDto } from '../types/library';
+import { DEFAULT_PLAYBACK_STATUS, type PlaybackStatus } from '../types/player';
+import { useMusicBrainzManager } from './useMusicBrainzManager';
 
+const loc = getTranslations('en');
+const makeAlbum = (id: number, title: string): AlbumRecord => ({
+  id,
+  title,
+  album_artist: 'Yoko Kanno',
+  year: 1995,
+  cover_path: null,
+});
+const ALBUM = makeAlbum(42, 'Neon Genesis');
+const OTHER = makeAlbum(43, 'Macross Plus');
+const RELEASE = { mbid: 'release-1' } as ReleaseCandidateDto;
+const COVER = 'auralune-media://localhost/cover/album/42?s=256&v=mock';
+
+const playing = (uri: string): PlaybackStatus => ({
+  ...DEFAULT_PLAYBACK_STATUS,
+  current_track: { id: uri, track_id: null, uri, title: uri, artist: 'A', album: null, duration_ms: 1000 },
+});
+
+/** An answer of the backend that arrives when the test says so. */
+function later<T>() {
+  let answer: (value: T) => void = () => {};
+  const promise = new Promise<T>((resolve) => {
+    answer = resolve;
+  });
+  return { promise, answer: (value: T) => act(async () => answer(value)) };
+}
 
 describe('useMusicBrainzManager hook', () => {
-  const loc = getTranslations('en');
-  const showMessage = vi.fn();
-  const setAlbums = vi.fn();
-  const loadLibrary = vi.fn().mockResolvedValue(undefined);
-
-  const sampleAlbum: AlbumRecord = {
-    id: 42,
-    title: 'Neon Genesis',
-    album_artist: 'Yoko Kanno',
-    year: 1995,
-    cover_path: null,
+  const spies = {
+    setAlbums: vi.fn(),
+    loadLibrary: vi.fn(async () => {}),
+    showMessage: vi.fn(),
+    setTrackDirectCover: vi.fn(),
   };
+  const mount = () =>
+    renderHook(
+      ({ status }) =>
+        useMusicBrainzManager({ ...spies, loc, status, currentAlbum: ALBUM, currentPlayingTrack: null }),
+      { initialProps: { status: playing('/m/a.flac') } },
+    );
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it('populates search fields when handleOpenMbModal is called', () => {
-    const { result } = renderHook(() =>
-      useMusicBrainzManager({ setAlbums, loadLibrary, showMessage, loc })
-    );
+    const { result } = mount();
 
-    act(() => {
-      result.current.handleOpenMbModal(sampleAlbum);
-    });
+    act(() => result.current.handleOpenMbModal(ALBUM));
 
-    expect(result.current.selectedAlbumForMb).toEqual(sampleAlbum);
+    expect(result.current.selectedAlbumForMb).toEqual(ALBUM);
     expect(result.current.mbSearchTitle).toBe('Neon Genesis');
     expect(result.current.mbSearchArtist).toBe('Yoko Kanno');
     expect(result.current.mbCandidates).toEqual([]);
   });
 
-  it('shows error notification when handleFetchCurrentTrackCover is called with no current track', async () => {
-    const { result } = renderHook(() =>
-      useMusicBrainzManager({ setAlbums, loadLibrary, showMessage, loc })
-    );
+  it('does not offer the releases of an album whose dialog was closed for another', async () => {
+    const search = later<ReleaseCandidateDto[]>();
+    invokeMock.mockReturnValue(search.promise);
+    const { result } = mount();
+    act(() => result.current.handleOpenMbModal(ALBUM));
+    act(() => void result.current.handleSearchMusicBrainz());
 
-    await act(async () => {
-      await result.current.handleFetchCurrentTrackCover();
-    });
+    act(() => result.current.handleOpenMbModal(OTHER));
+    expect(result.current.isSearchingMb).toBe(false);
+    await search.answer([RELEASE]);
 
-    expect(showMessage).toHaveBeenCalledWith(loc.notifications.noCurrentTrackForCover, true);
+    expect(result.current.mbCandidates).toEqual([]);
   });
 
-  it('handles custom cover upload successfully', async () => {
-    const { invoke } = await import('@tauri-apps/api/core');
-    (invoke as any).mockImplementation((cmd: string) => {
-      if (cmd === 'pick_image_file') return Promise.resolve('/path/to/custom_cover.png');
-      if (cmd === 'apply_custom_cover_file') return Promise.resolve('auralune-media://localhost/cover/album/1?s=256&v=mock');
-      return Promise.resolve(null);
-    });
+  it('leaves the dialog of another album open when a cover arrives', async () => {
+    const cover = later<string>();
+    invokeMock.mockReturnValue(cover.promise);
+    const { result } = mount();
+    act(() => result.current.handleOpenMbModal(ALBUM));
+    act(() => void result.current.handleSelectCandidateAndFetchCover(RELEASE));
 
-    const setTrackDirectCover = vi.fn();
-    const { result } = renderHook(() =>
-      useMusicBrainzManager({
-        setAlbums,
-        loadLibrary,
-        showMessage,
-        loc,
-        currentAlbum: sampleAlbum,
-        setTrackDirectCover,
-      })
-    );
+    act(() => result.current.handleOpenMbModal(OTHER));
+    await cover.answer(COVER);
 
-    await act(async () => {
-      await result.current.handleUploadCustomCoverDirect(sampleAlbum);
-    });
-
-    expect(setTrackDirectCover).toHaveBeenCalledWith('auralune-media://localhost/cover/album/1?s=256&v=mock');
-    expect(showMessage).toHaveBeenCalledWith(loc.covers.customCoverSaved.replace('{0}', 'Neon Genesis'));
-    expect(loadLibrary).toHaveBeenCalled();
+    expect(result.current.selectedAlbumForMb).toBe(OTHER);
   });
 
-  it('matches current track album by both title and artist instead of title alone', async () => {
-    const { invoke } = await import('@tauri-apps/api/core');
-    (invoke as any).mockResolvedValue('auralune-media://localhost/cover/album/2?s=256&v=elisa');
+  describe('a cover from a file', () => {
+    const picked = later<string>();
 
-    const otherElisaAlbum: AlbumRecord = {
-      id: 1,
-      title: 'euphoric field',
-      album_artist: 'Elisa Toffoli',
-      year: 2020,
-      cover_path: null,
-    };
-    const targetElisaAlbum: AlbumRecord = {
-      id: 2,
-      title: 'euphoric field',
-      album_artist: 'ELISA',
-      year: 2007,
-      cover_path: null,
-    };
+    it('is shown, and the library is read again', async () => {
+      invokeMock.mockImplementation(async (command: string) =>
+        command === 'pick_image_file' ? '/path/to/custom_cover.png' : COVER,
+      );
+      const { result } = mount();
 
-    const { result } = renderHook(() =>
-      useMusicBrainzManager({
-        setAlbums,
-        loadLibrary,
-        showMessage,
-        loc,
-        albums: [otherElisaAlbum, targetElisaAlbum],
-        status: {
-          state: 'Playing',
-          position_ms: 0,
-          duration_ms: 1000,
-          volume: 1,
-          engine: 'Bypass',
-          capabilities: {} as any,
-          pitch_semitones: 0,
-          tempo_ratio: 1,
-          rate_ratio: 1,
-          current_track: {
-            id: 't1',
-            track_id: null,
-            uri: '/music/ef/01.flac',
-            title: 'euphoric field',
-            artist: 'ELISA',
-            album: 'euphoric field',
-            duration_ms: 240000,
-          },
-        },
-      })
-    );
+      await act(() => result.current.handleUploadCustomCoverDirect(ALBUM));
 
-    await act(async () => {
-      await result.current.handleFetchCurrentTrackCover();
+      expect(spies.setTrackDirectCover).toHaveBeenCalledWith(COVER);
+      expect(spies.showMessage).toHaveBeenCalledWith(loc.covers.customCoverSaved.replace('{0}', 'Neon Genesis'));
+      expect(spies.loadLibrary).toHaveBeenCalled();
     });
 
-    expect(invoke).toHaveBeenCalledWith('auto_fetch_album_cover', {
-      albumId: 2,
-      albumTitle: 'euphoric field',
-      artist: 'ELISA',
+    it('does not land on the song that started while it was chosen', async () => {
+      invokeMock.mockImplementation(async (command: string) =>
+        command === 'pick_image_file' ? picked.promise : COVER,
+      );
+      const { result, rerender } = mount();
+      act(() => void result.current.handleUploadCustomCoverDirect(ALBUM));
+
+      rerender({ status: playing('/m/b.flac') });
+      await picked.answer('/path/to/custom_cover.png');
+
+      expect(spies.loadLibrary).toHaveBeenCalled();
+      expect(spies.setTrackDirectCover).not.toHaveBeenCalled();
     });
   });
 });
-

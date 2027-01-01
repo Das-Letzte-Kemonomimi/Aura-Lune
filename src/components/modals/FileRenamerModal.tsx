@@ -1,50 +1,64 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { FileEdit, CheckCircle2, AlertTriangle, ArrowRight, RefreshCw } from '../ui/icons';
-import { type Language, getTranslations } from '../../i18n';
+import { type Language, type Translations, getTranslations } from '../../i18n';
+import type { RenamePreviewItem, TrackRecord } from '../../types/library';
 import { basenameOf } from '../../utils/exportPaths';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
 import { Button, Callout, Chip, ConfirmDialog, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner } from '../ui';
 
-export interface RenamePreviewItemDto {
-  track_id: number;
-  old_path: string;
-  new_path: string;
-  will_overwrite: boolean;
-  is_valid: boolean;
-  error: string | null;
-}
-
-export interface TrackMinimalDto {
-  id: number;
-  title: string;
-  artist: string;
-  path: string;
-}
-
 /** The new names, and what they were worked out from. */
 interface RenamePreview {
   pattern: string;
-  tracks: TrackMinimalDto[];
-  items: RenamePreviewItemDto[];
+  tracks: Pick<TrackRecord, 'id'>[];
+  items: RenamePreviewItem[];
 }
 
-const NO_ITEMS: RenamePreviewItemDto[] = [];
+const NO_ITEMS: RenamePreviewItem[] = [];
 
 interface FileRenamerModalProps {
-  tracks: TrackMinimalDto[];
+  tracks: Pick<TrackRecord, 'id'>[];
   onClose: () => void;
-  onRenamedSuccess?: () => void;
-  currentLang?: Language;
+  onRenamedSuccess: () => void;
+  currentLang: Language;
 }
 
-export function FileRenamerModal({
-  tracks,
-  onClose,
-  onRenamedSuccess,
-  currentLang = 'pl',
-}: FileRenamerModalProps) {
+const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_--spacing(5)_minmax(0,1fr)_--spacing(20)] gap-2 px-3.5 py-2 text-xs sm:gap-3';
+
+/** One file of the preview: its name now, the new one, and what will happen. */
+function PreviewRow({ item, loc }: { item: RenamePreviewItem; loc: Translations }) {
+  const moves = item.old_path !== item.new_path;
+  return (
+    <div className={cn(ROW_GRID, 'items-center border-b border-white/5', item.will_overwrite && 'bg-accent-red/8')}>
+      <span className="truncate font-mono text-fg-muted" title={item.old_path}>
+        {basenameOf(item.old_path)}
+      </span>
+      <ArrowRight size={13} className="text-fg-muted" />
+      {item.is_valid ? (
+        <>
+          <span
+            className={cn('truncate font-mono', moves ? 'font-semibold text-accent-cyan' : 'font-normal text-fg-muted')}
+            title={item.new_path}
+          >
+            {basenameOf(item.new_path)}
+          </span>
+          {item.will_overwrite ? (
+            <span className="text-xxs font-semibold text-accent-red">{loc.fileRenamer.statusOverwrite}</span>
+          ) : moves ? (
+            <span className="text-xxs font-semibold text-accent-green">{loc.fileRenamer.statusRename}</span>
+          ) : (
+            <span className="text-xxs text-fg-muted">{loc.fileRenamer.statusUnchanged}</span>
+          )}
+        </>
+      ) : (
+        <span className="col-span-2 text-accent-red">{fmt(loc.fileRenamer.renameError, item.error ?? '')}</span>
+      )}
+    </div>
+  );
+}
+
+export function FileRenamerModal({ tracks, onClose, onRenamedSuccess, currentLang }: FileRenamerModalProps) {
   const loc = getTranslations(currentLang);
   const presetPatterns = [
     { label: loc.fileRenamer.presetTrackArtistTitle, pattern: '%track% - %artist% - %title%' },
@@ -62,16 +76,8 @@ export function FileRenamerModal({
   const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
   const previews = preview?.items ?? NO_ITEMS;
   // While the user types, the table still shows the names of the previous pattern.
-  const isPreviewCurrent = preview !== null && preview.pattern === pattern && preview.tracks === tracks;
+  const isPreviewCurrent = preview?.pattern === pattern && preview.tracks === tracks;
   const previewSeqRef = useRef(0);
-  const isMountedRef = useRef(true);
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
 
   const updatePreview = useCallback(async (currentPattern: string) => {
     const seq = ++previewSeqRef.current;
@@ -80,79 +86,55 @@ export function FileRenamerModal({
       setIsLoading(false);
       return;
     }
+    setIsLoading(true);
+    setError(null);
     try {
-      setIsLoading(true);
-      setError(null);
-      const trackIds = tracks.map((t) => t.id);
-      const res = await invoke<RenamePreviewItemDto[]>('preview_rename_tracks', {
+      const items = await invoke<RenamePreviewItem[]>('preview_rename_tracks', {
         pattern: currentPattern,
-        trackIds,
+        trackIds: tracks.map((t) => t.id),
       });
-      if (!isMountedRef.current || previewSeqRef.current !== seq) return;
-      setPreview({ pattern: currentPattern, tracks, items: res });
+      if (previewSeqRef.current !== seq) return;
+      setPreview({ pattern: currentPattern, tracks, items });
     } catch (err: unknown) {
-      if (!isMountedRef.current || previewSeqRef.current !== seq) return;
+      if (previewSeqRef.current !== seq) return;
       console.error('Rename preview failed:', errorMessage(err));
       setPreview(null);
       setError(errorMessage(err));
     } finally {
-      if (isMountedRef.current && previewSeqRef.current === seq) {
-        setIsLoading(false);
-      }
+      if (previewSeqRef.current === seq) setIsLoading(false);
     }
   }, [tracks]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void updatePreview(pattern);
-    }, 250);
+    const timer = setTimeout(() => void updatePreview(pattern), 250);
     return () => clearTimeout(timer);
   }, [pattern, updatePreview]);
 
-  const executeRename = async (validItems: [number, string][], allowOverwrite: boolean) => {
+  const renames = previews
+    .filter((item) => item.is_valid && item.old_path !== item.new_path)
+    .map((item): [number, string] => [item.track_id, item.new_path]);
+
+  const executeRename = async (allowOverwrite: boolean) => {
+    setIsExecuting(true);
+    setError(null);
+    setResult(null);
     try {
-      setIsExecuting(true);
-      setError(null);
-      setResult(null);
-      const count = await invoke<number>('execute_rename_tracks', {
-        items: validItems,
-        allowOverwrite,
-      });
-      if (!isMountedRef.current) return;
-      setResult({ renamed: count, sent: validItems.length });
-      if (count > 0) onRenamedSuccess?.();
+      const renamed = await invoke<number>('execute_rename_tracks', { items: renames, allowOverwrite });
+      setResult({ renamed, sent: renames.length });
+      // Also when the dialog was closed meanwhile: the library still holds the old paths.
+      if (renamed > 0) onRenamedSuccess();
     } catch (err: unknown) {
-      if (!isMountedRef.current) return;
       setError(errorMessage(err));
     } finally {
-      if (isMountedRef.current) {
-        setIsExecuting(false);
-      }
+      setIsExecuting(false);
     }
   };
 
-  const handleExecuteRename = async () => {
-    const validItems: [number, string][] = previews
-      .filter((p) => p.is_valid && p.old_path !== p.new_path)
-      .map((p) => [p.track_id, p.new_path]);
-
-    if (validItems.length === 0) {
-      setError(loc.fileRenamer.noFilesToRename);
-      return;
-    }
-
-    if (previews.some((p) => p.will_overwrite)) {
-      setConfirmOverwriteOpen(true);
-      return;
-    }
-
-    await executeRename(validItems, false);
+  const handleRename = () => {
+    if (renames.length === 0) setError(loc.fileRenamer.noFilesToRename);
+    else if (previews.some((item) => item.will_overwrite)) setConfirmOverwriteOpen(true);
+    else void executeRename(false);
   };
-
-  const renamedCount = useMemo(
-    () => previews.filter((p) => basenameOf(p.old_path) !== basenameOf(p.new_path)).length,
-    [previews],
-  );
 
   return (
     <>
@@ -230,12 +212,12 @@ export function FileRenamerModal({
         {/* Change preview table */}
         <div className="flex flex-col gap-2">
           <span className="text-ui font-semibold text-fg-secondary">
-            {fmt(loc.fileRenamer.previewCount, String(previews.length))}
+            {fmt(loc.fileRenamer.previewCount, previews.length)}
           </span>
 
           <div className="overflow-hidden rounded-xl border border-line bg-black/30">
             <div
-              className="grid grid-cols-[minmax(0,1fr)_--spacing(5)_minmax(0,1fr)_--spacing(20)] gap-2 border-b border-line bg-white/5 px-3.5 py-2 text-xs font-bold text-fg-muted sm:gap-3"
+              className={cn(ROW_GRID, 'border-b border-line bg-white/5 font-bold text-fg-muted')}
             >
               <span>{loc.fileRenamer.currentName}</span>
               <span></span>
@@ -244,54 +226,9 @@ export function FileRenamerModal({
             </div>
 
             <div className="max-h-70 overflow-y-auto">
-              {previews.map((item) => {
-                const oldName = basenameOf(item.old_path);
-                const newName = basenameOf(item.new_path);
-                const isUnchanged = oldName === newName;
-
-                return (
-                  <div
-                    key={item.track_id}
-                    className={cn(
-                      'grid grid-cols-[minmax(0,1fr)_--spacing(5)_minmax(0,1fr)_--spacing(20)] items-center gap-2 border-b border-white/5 px-3.5 py-2 text-xs sm:gap-3',
-                      item.will_overwrite ? 'bg-accent-red/8' : 'bg-transparent',
-                    )}
-                  >
-                    <span
-                      className="truncate font-mono text-fg-muted"
-                      title={item.old_path}
-                    >
-                      {oldName}
-                    </span>
-                    <ArrowRight size={13} className="text-fg-muted" />
-                    <span
-                      className={cn(
-                        'truncate font-mono',
-                        isUnchanged ? 'text-fg-muted' : 'text-accent-cyan',
-                        isUnchanged ? 'font-normal' : 'font-semibold',
-                      )}
-                      title={item.new_path}
-                    >
-                      {newName}
-                    </span>
-                    <div>
-                      {item.will_overwrite ? (
-                        <span className="text-xxs font-semibold text-accent-red">
-                          {loc.fileRenamer.statusOverwrite}
-                        </span>
-                      ) : isUnchanged ? (
-                        <span className="text-xxs text-fg-muted">
-                          {loc.fileRenamer.statusUnchanged}
-                        </span>
-                      ) : (
-                        <span className="text-xxs font-semibold text-accent-green">
-                          {loc.fileRenamer.statusRename}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              {previews.map((item) => (
+                <PreviewRow key={item.track_id} item={item} loc={loc} />
+              ))}
             </div>
           </div>
         </div>
@@ -299,11 +236,11 @@ export function FileRenamerModal({
 
       <ModalFooter className="justify-between">
         <Button onClick={onClose}>{loc.common.cancel}</Button>
-        <Button variant="primary" onClick={handleExecuteRename} disabled={isExecuting || !isPreviewCurrent || previews.length === 0}>
+        <Button variant="primary" onClick={handleRename} disabled={isExecuting || !isPreviewCurrent || previews.length === 0}>
           <CheckCircle2 />
           {isExecuting
             ? loc.fileRenamer.renamingProgress
-            : fmt(loc.fileRenamer.renameBtn, renamedCount)}
+            : fmt(loc.fileRenamer.renameBtn, renames.length)}
         </Button>
       </ModalFooter>
     </ModalShell>
@@ -311,14 +248,9 @@ export function FileRenamerModal({
     <ConfirmDialog
       open={confirmOverwriteOpen}
       onClose={() => setConfirmOverwriteOpen(false)}
-      onConfirm={async () => {
+      onConfirm={() => {
         setConfirmOverwriteOpen(false);
-        const validItems: [number, string][] = previews
-          .filter((p) => p.is_valid && p.old_path !== p.new_path)
-          .map((p) => [p.track_id, p.new_path]);
-        if (validItems.length > 0) {
-          await executeRename(validItems, true);
-        }
+        void executeRename(true);
       }}
       title={loc.fileRenamer.title}
       message={loc.fileRenamer.confirmOverwrite}

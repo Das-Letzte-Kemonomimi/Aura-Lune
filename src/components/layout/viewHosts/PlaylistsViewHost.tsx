@@ -10,7 +10,6 @@ import {
 import { useLibraryNavigation } from '../../../contexts/useLibraryNavigation';
 import { usePlaylistPlayback } from '../../../hooks/usePlaylistPlayback';
 import { playlistOriginOf } from '../../../utils/playlistOrigins';
-import { formatTime } from '../../../utils/timeFormat';
 import { PlaylistsView } from '../../../views/playlists/PlaylistsView';
 
 /** Playlists with their values from the app contexts. */
@@ -34,7 +33,6 @@ export function PlaylistsViewHost() {
 
   return (
     <PlaylistsView
-      layoutMaxWidth={prefs.layoutMaxWidth}
       loc={prefs.loc}
       playlists={library.playlists}
       albums={library.albums}
@@ -59,9 +57,6 @@ export function PlaylistsViewHost() {
       onAddPlaylistToQueue={addPlaylistToQueue}
       onPlayLibraryTrack={libraryActions.handlePlayLibraryTrack}
       onShuffleAll={libraryActions.handleShuffleAll}
-      refreshQueue={playbackActions.refreshQueue}
-      showMessage={prefsActions.showMessage}
-      formatTime={formatTime}
       onAddTrackToQueue={playbackActions.addTrackToQueue}
       onAddTrackNextToQueue={playbackActions.addTrackNextToQueue}
       onAddUrisToQueue={playbackActions.addUrisToQueue}

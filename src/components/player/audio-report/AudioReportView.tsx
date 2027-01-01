@@ -11,7 +11,7 @@ import { buildReportGroups, channelName, formatLevel } from './audioReportModel'
 import { ReportSpectrogram } from './ReportSpectrogram';
 import { InfoTip, ReportGroupCard } from './ReportValue';
 
-export interface AudioReportViewProps {
+interface AudioReportViewProps {
   trackPath?: string;
   trackTitle: string;
   currentLang?: Language;

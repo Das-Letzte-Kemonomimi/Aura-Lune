@@ -1,8 +1,11 @@
 import type { QueueItem } from '../types/queue';
 
 export const CURATED_RADIO_COVERS_COMMIT = '482b5b6';
-const JSDELIVR_RADIO_COVERS_BASE =
-  `https://cdn.jsdelivr.net/gh/Das-Letzte-Kemonomimi/Aura-Lune@${CURATED_RADIO_COVERS_COMMIT}/public/radio-covers`;
+/** A picture shipped with the app. Discord can only load it from the web. */
+const curatedCover = (file: string) => ({
+  coverUrl: `/radio-covers/${file}`,
+  discordCoverUrl: `https://cdn.jsdelivr.net/gh/Das-Letzte-Kemonomimi/Aura-Lune@${CURATED_RADIO_COVERS_COMMIT}/public/radio-covers/${file}`,
+});
 
 export interface RadioStation {
   id: string;
@@ -23,8 +26,7 @@ export const FEATURED_RADIO_STATIONS: RadioStation[] = [
     genre: 'J-Pop / Anime',
     description: 'Popular community radio streaming anime, gaming, and Japanese pop in lossless Opus/AAC.',
     homepage: 'https://listen.moe',
-    coverUrl: '/radio-covers/radio-moe-jpop.png',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/radio-moe-jpop.png`,
+    ...curatedCover('radio-moe-jpop.png'),
   },
   {
     id: 'gensokyo-radio',
@@ -33,8 +35,7 @@ export const FEATURED_RADIO_STATIONS: RadioStation[] = [
     genre: 'Touhou Project / Doujin',
     description: '24/7 licensed Touhou Project doujin music and game arrangement broadcasts.',
     homepage: 'https://gensokyoradio.net',
-    coverUrl: '/radio-covers/gensokyo-radio.jpg',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/gensokyo-radio.jpg`,
+    ...curatedCover('gensokyo-radio.jpg'),
   },
   {
     id: 'listen-moe-kpop',
@@ -43,8 +44,7 @@ export const FEATURED_RADIO_STATIONS: RadioStation[] = [
     genre: 'K-Pop / OST',
     description: 'Korean pop, K-drama soundtracks, and fresh music straight from Seoul.',
     homepage: 'https://listen.moe',
-    coverUrl: '/radio-covers/radio-moe-kpop.png',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/radio-moe-kpop.png`,
+    ...curatedCover('radio-moe-kpop.png'),
   },
   {
     id: 'nightwave-plaza',
@@ -53,8 +53,7 @@ export const FEATURED_RADIO_STATIONS: RadioStation[] = [
     genre: 'Vaporwave / Future Funk / CityPop',
     description: 'Nostalgic 80s/90s vibes, anime aesthetics, future funk, and vaporwave.',
     homepage: 'https://plaza.one',
-    coverUrl: '/radio-covers/nightwave-plaza.jpg',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/nightwave-plaza.jpg`,
+    ...curatedCover('nightwave-plaza.jpg'),
   },
   {
     id: 'animenfo-radio',
@@ -63,8 +62,7 @@ export const FEATURED_RADIO_STATIONS: RadioStation[] = [
     genre: 'Anime OST / Classics',
     description: 'Classic and modern anime openings, endings, and Japanese animation soundtracks.',
     homepage: 'https://animenfo.com',
-    coverUrl: '/radio-covers/animenfo-radio.png',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/animenfo-radio.png`,
+    ...curatedCover('animenfo-radio.png'),
   },
   {
     id: 'lofi-girl',
@@ -73,8 +71,7 @@ export const FEATURED_RADIO_STATIONS: RadioStation[] = [
     genre: 'Lofi / Chill / Study',
     description: 'Soothing lofi beats and chill hip-hop for studying, coding, and relaxing.',
     homepage: 'https://lofigirl.com',
-    coverUrl: '/radio-covers/lofiebeats-radio.jpg',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/lofiebeats-radio.jpg`,
+    ...curatedCover('lofiebeats-radio.jpg'),
   },
 ];
 
@@ -97,7 +94,5 @@ export function resolveActiveRadioStation<T>(
   station: T | null | undefined,
   engineUri: string | null | undefined,
 ): T | null {
-  if (!station) return null;
-  if (engineUri && !isStreamUri(engineUri)) return null;
-  return station;
+  return station && (!engineUri || isStreamUri(engineUri)) ? station : null;
 }

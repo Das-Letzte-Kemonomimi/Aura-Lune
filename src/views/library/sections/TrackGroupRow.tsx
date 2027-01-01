@@ -6,7 +6,7 @@ import { fmt } from '../../../utils/fmt';
 import { formatAlbumDuration } from '../../../utils/timeFormat';
 import { TrackCover } from './trackRowParts';
 
-export interface TrackGroupRowProps {
+interface TrackGroupRowProps {
   loc: Translations;
   groupBy: TrackGroupBy;
   group: LibraryTrackGroup;

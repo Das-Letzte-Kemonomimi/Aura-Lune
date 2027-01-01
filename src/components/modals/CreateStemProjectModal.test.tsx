@@ -16,10 +16,10 @@ function renderDialog(listEngines: () => Promise<unknown>) {
   );
   render(
     <CreateStemProjectModal
-      isOpen
       onClose={() => {}}
-      track={{ id: 3, title: 'Song' }}
+      track={{ id: 3, title: 'Song', artist: 'Artist' }}
       onProjectCreated={onProjectCreated}
+      currentLang="en"
     />,
   );
   return onProjectCreated;

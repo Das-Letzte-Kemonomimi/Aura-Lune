@@ -2,7 +2,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ExportModal } from './ExportModal';
-import { buildExportFormProps, type ExportModalSource } from './exportModalProps';
+import type { ExportFormProps } from './export/ExportForm';
 import { getTranslations } from '../../i18n';
 import { DEFAULT_PLAYBACK_STATUS } from '../../types/player';
 import { fmt } from '../../utils/fmt';
@@ -10,7 +10,7 @@ import type { ExportConflict } from '../../utils/transcodeRequest';
 
 const loc = getTranslations('en');
 
-function makeForm(onTranscode = vi.fn(), manager: Partial<ExportModalSource['transcode']> = {}) {
+function renderModal(manager: Partial<ExportFormProps['transcode']> = {}, onClose = vi.fn()) {
   const transcode = {
     transcodeOutput: '/out/song.opus',
     transcodeFormat: 'Opus',
@@ -24,18 +24,16 @@ function makeForm(onTranscode = vi.fn(), manager: Partial<ExportModalSource['tra
     transcodeApplyDsp: false,
     transcodeApplyRange: false,
     lastExportedTrack: null,
-    handleTranscode: onTranscode,
     exportConflict: null,
     ...manager,
-  } as unknown as ExportModalSource['transcode'];
-  return buildExportFormProps({
-    language: 'en',
+  } as unknown as ExportFormProps['transcode'];
+  const props: ExportFormProps = {
     loc,
     transcode,
     currentPlayingTrack: null,
     status: DEFAULT_PLAYBACK_STATUS,
     filePath: '/music/song.flac',
-    setFilePath: vi.fn(),
+    onFilePathChange: vi.fn(),
     reverbEnabled: false,
     reverbLevel: 0,
     loopPointA: null,
@@ -46,8 +44,9 @@ function makeForm(onTranscode = vi.fn(), manager: Partial<ExportModalSource['tra
     onAddToPlaylist: vi.fn(),
     onOpenContainingFolder: vi.fn(),
     onShowMessage: vi.fn(),
-    onClose: vi.fn(),
-  });
+    onClose,
+  };
+  render(<ExportModal {...props} />);
 }
 
 describe('ExportModal', () => {
@@ -55,7 +54,7 @@ describe('ExportModal', () => {
 
   it('shows the export form in a dialog and closes from the header', () => {
     const onClose = vi.fn();
-    render(<ExportModal onClose={onClose} form={makeForm()} />);
+    renderModal({}, onClose);
 
     expect(screen.getByRole('dialog', { name: loc.settings.exportOpus })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: loc.common.close }));
@@ -64,10 +63,25 @@ describe('ExportModal', () => {
 
   it('starts the render from the primary button', () => {
     const onTranscode = vi.fn();
-    render(<ExportModal onClose={vi.fn()} form={makeForm(onTranscode)} />);
+    renderModal({ handleTranscode: onTranscode });
 
     fireEvent.click(screen.getByRole('button', { name: loc.settings.exportOpus }));
     expect(onTranscode).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the dialog when a render goes on in the background', () => {
+    const onClose = vi.fn();
+    renderModal({ isTranscoding: true }, onClose);
+    fireEvent.click(screen.getByRole('button', { name: loc.settings.transcodeRunInBackground }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('forgets the last exported track when its panel is closed', () => {
+    const setLastExportedTrack = vi.fn();
+    const lastExportedTrack = { id: 1, path: '/out/song.opus' } as ExportFormProps['transcode']['lastExportedTrack'];
+    renderModal({ lastExportedTrack, setLastExportedTrack });
+    fireEvent.click(screen.getAllByRole('button', { name: loc.common.close }).at(-1)!);
+    expect(setLastExportedTrack).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   describe('when a file is already at the output path', () => {
@@ -82,7 +96,7 @@ describe('ExportModal', () => {
         freePath,
         replaceable,
       } as ExportConflict;
-      render(<ExportModal onClose={vi.fn()} form={makeForm(vi.fn(), { ...actions, exportConflict })} />);
+      renderModal({ ...actions, exportConflict });
       return { actions, dialog: within(screen.getByRole('dialog', { name: loc.settings.transcodeTargetExistsTitle })) };
     }
 

@@ -12,206 +12,107 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  checkCommandGenParity,
+  GIT_STATUS_ARGS,
+  MAX_BUFFER,
+  cargoStep,
+  commandGenErrors,
+  hasAudioDaemon,
+  parseGitDiffPaths,
   parseGitStatusPaths,
   planStopChecks,
+  runStep,
+  scriptStep,
+  touches,
 } from './agent-verify.mjs';
+import { ROOT, isMain, runCli } from './lib/cli.mjs';
 
 export const HOOK_MARKER = '# auralune-managed-hook';
-const IGNORED_PREFIXES = ['.git/', 'target/', 'target-fedora/', 'dist/', 'node_modules/', '.plans/'];
-const FAST_SKIP_LABELS = new Set([
-  'cargo clippy',
-  'vitest run',
-  'vite build',
-  'desktop_smoke_test',
-]);
+const SLOW_CHECK = /^(cargo clippy|cargo test .*|vitest run|vite build|desktop_smoke_test)$/;
 const FILE_LINE_WARN_LIMIT = 500;
 const CONVENTIONAL_COMMIT_RE =
   /^(feat|fix|refactor|perf|test|docs|chore|build|ci|style|revert)(\([a-z0-9,./_-]+\))?(!)?: (?![A-Z]).{3,}$/;
 
-const toPosix = (p) => p.split(path.sep).join('/');
-
-const parseNullPathList = (raw) => {
-  if (!raw) return [];
-  const items = raw
-    .split('\0')
-    .filter(Boolean)
-    .map(toPosix)
-    .filter((f) => !IGNORED_PREFIXES.some((prefix) => f.startsWith(prefix)));
-  return [...new Set(items)].sort();
-};
-
-/**
- * Returns changed repo-relative POSIX paths from working tree, `--staged`, or `--since <ref>`.
- * @param {string} root
- * @param {{ staged?: boolean, since?: string | null }} [options]
- */
-export function collectChangedFiles(root, { staged = false, since = null } = {}) {
-  let args;
-  if (staged) {
-    args = ['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR'];
-  } else if (since) {
-    args = ['diff', '--name-only', '-z', '--diff-filter=ACMR', `${since}...HEAD`];
-  } else {
-    args = ['status', '--porcelain=v1', '-z'];
-  }
-  const res = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
-  if (res.status !== 0) {
-    throw new Error(`git ${args.join(' ')} failed: ${(res.stderr ?? '').trim()}`);
-  }
-  return staged || since ? parseNullPathList(res.stdout) : parseGitStatusPaths(res.stdout);
+function git(root, args) {
+  const res = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: MAX_BUFFER });
+  if (res.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${res.stderr.trim()}`);
+  return res.stdout;
 }
 
-/** Plans diff-scoped checks, adding i18n/IPC checks and filtering slow stages in `--fast` mode. */
+/** Returns changed repo-relative POSIX paths from the work tree, `--staged`, or `--since <ref>`. */
+export function collectChangedFiles(root, { staged, since } = {}) {
+  if (!staged && !since) return parseGitStatusPaths(git(root, GIT_STATUS_ARGS));
+  const range = staged ? '--cached' : `${since}...HEAD`;
+  return parseGitDiffPaths(git(root, ['diff', '--name-only', '-z', '--diff-filter=ACMR', range]));
+}
+
+/** Plans diff-scoped checks, adding changelog/i18n/IPC checks and dropping slow stages in `--fast` mode. */
 export function planDevChecks(changedFiles, root, { fast = false, audioAvailable = false } = {}) {
   const checks = planStopChecks(changedFiles, root, { audioAvailable });
-
-  const hasI18n = changedFiles.some(
-    (f) => f.startsWith('src/locales/') || f === 'src/i18n.ts',
-  );
-  const hasIpc = changedFiles.some(
-    (f) =>
-      f.startsWith('src-tauri/src/') ||
-      f.startsWith('src/api/') ||
-      f === 'src/hooks/useTauriEvent.ts',
-  );
-
-  if (hasI18n) {
-    checks.push({
-      label: 'i18n:audit',
-      cmd: process.execPath,
-      args: ['scripts/i18n.mjs', 'audit'],
-    });
-  }
-  if (hasIpc) {
-    checks.push({
-      label: 'ipc:check',
-      cmd: process.execPath,
-      args: ['scripts/ipc-sync.mjs', 'check', '--skip-docs'],
-    });
-  }
-
-  if (!fast) return checks;
-
-  return checks.filter((c) => {
-    if (FAST_SKIP_LABELS.has(c.label)) return false;
-    if (c.label.startsWith('cargo test ')) return false;
-    return true;
-  });
+  if (touches(changedFiles, 'changelog')) checks.push(scriptStep('changelog:validate', 'changelog.mjs', 'validate'));
+  if (touches(changedFiles, 'locales')) checks.push(scriptStep('i18n:audit', 'i18n.mjs', 'audit'));
+  if (touches(changedFiles, 'ipc')) checks.push(scriptStep('ipc:check', 'ipc-sync.mjs', 'check', '--skip-docs'));
+  return fast ? checks.filter(({ label }) => !SLOW_CHECK.test(label)) : checks;
 }
 
 /** Runs safe auto-fixers for touched areas before verification. */
 export function planAutoFixers(changedFiles) {
   const fixers = [];
-  const hasRust = changedFiles.some(
-    (f) =>
-      f.startsWith('crates/') ||
-      f.startsWith('src-tauri/') ||
-      f === 'Cargo.toml' ||
-      f === 'Cargo.lock',
-  );
-  const hasSrcTauri = changedFiles.some((f) => f.startsWith('src-tauri/src/'));
-  const hasSkills = changedFiles.some(
-    (f) => f.startsWith('skills/') || f === 'skills-lock.json' || f === 'scripts/skills.mjs',
-  );
-
-  if (hasRust) {
-    fixers.push({ label: 'cargo fmt --all', cmd: 'cargo', args: ['fmt', '--all'] });
-  }
-  if (hasSrcTauri) {
-    fixers.push({
-      label: 'ipc:sync',
-      cmd: process.execPath,
-      args: ['scripts/ipc-sync.mjs', 'sync'],
-    });
-  }
-  if (hasSkills) {
-    fixers.push({
-      label: 'skills:install',
-      cmd: process.execPath,
-      args: ['scripts/skills.mjs', 'install'],
-    });
-  }
+  if (touches(changedFiles, 'rust')) fixers.push(cargoStep('cargo fmt --all', 'fmt', '--all'));
+  if (touches(changedFiles, 'desktopSource')) fixers.push(scriptStep('ipc:sync', 'ipc-sync.mjs', 'sync'));
+  if (touches(changedFiles, 'skills')) fixers.push(scriptStep('skills:install', 'skills.mjs', 'install'));
   return fixers;
 }
 
-const isHostLogicRs = (rel) => {
-  if (!rel.endsWith('.rs') || rel.endsWith('_test.rs')) return false;
-  if (rel.startsWith('src-tauri/src/commands/')) return true;
-  return (
-    rel === 'src-tauri/src/setup/app_init.rs' ||
-    rel === 'src-tauri/src/setup/playback_ticker.rs' ||
-    rel === 'src-tauri/src/setup/shutdown.rs'
-  );
-};
+const HOST_LOGIC = /^src-tauri\/src\/(commands\/.*|setup\/(app_init|playback_ticker|shutdown))(?<!_test)\.rs$/;
+const RUST_SOURCE = /^(crates|src-tauri\/src)\/(?!.*\/tests\/).*(?<!_test)\.rs$/;
+const VIEW = /^src\/views\/(?!.*\.test\.).*\.tsx$/;
 
-const isNonTestRs = (rel) =>
-  rel.endsWith('.rs') &&
-  !rel.endsWith('_test.rs') &&
-  !rel.includes('/tests/') &&
-  (rel.startsWith('crates/') || rel.startsWith('src-tauri/src/'));
+/** What a line of a file must not contain, by the files the rule is about. */
+const LINE_RULES = [
+  {
+    files: HOST_LOGIC,
+    line: /#\[cfg\(.*(?:target_os|unix|windows)/,
+    message: 'avoid #[cfg(target_os|unix|windows)] in host logic; isolate under src-tauri/src/platform/.',
+  },
+  {
+    files: RUST_SOURCE,
+    line: /\bmod\s+tests\s*\{/,
+    message: "inline 'mod tests { ... }' is forbidden; use tests/ or a companion *_test.rs file.",
+  },
+  {
+    files: RUST_SOURCE,
+    line: /format!\(\s*"file:\/\//,
+    message: 'avoid format!("file://..."); use audio_engine::uri helpers for cross-platform safety.',
+  },
+];
 
 /** Runs fast in-process static AGENTS.md hygiene checks on changed files. */
 export function checkRepoHygiene(changedFiles, root) {
   const errors = [];
   const warnings = [];
-
   for (const rel of changedFiles) {
-    const abs = path.join(root, rel);
-    if (!fs.existsSync(abs) || fs.statSync(abs).isDirectory()) continue;
+    const rules = LINE_RULES.filter(({ files }) => files.test(rel));
+    const limited = RUST_SOURCE.test(rel) || VIEW.test(rel);
+    if (!(limited || rules.length > 0) || !fs.existsSync(path.join(root, rel))) continue;
 
-    if (isHostLogicRs(rel) || isNonTestRs(rel) || (rel.startsWith('src/views/') && rel.endsWith('.tsx') && !rel.includes('.test.'))) {
-      const content = fs.readFileSync(abs, 'utf8');
-      const lines = content.split('\n');
-
-      if (isHostLogicRs(rel)) {
-        for (let i = 0; i < lines.length; i += 1) {
-          if (/#\[cfg\(.*(?:target_os|unix|windows)/.test(lines[i])) {
-            errors.push(`${rel}:${i + 1}: avoid #[cfg(target_os|unix|windows)] in host logic; isolate under src-tauri/src/platform/.`);
-          }
-        }
-      }
-
-      if (isNonTestRs(rel)) {
-        for (let i = 0; i < lines.length; i += 1) {
-          if (/\bmod\s+tests\s*\{/.test(lines[i])) {
-            errors.push(`${rel}:${i + 1}: inline 'mod tests { ... }' is forbidden; use tests/ or a companion *_test.rs file.`);
-          }
-          if (/format!\(\s*"file:\/\//.test(lines[i])) {
-            errors.push(`${rel}:${i + 1}: avoid format!("file://..."); use audio_engine::uri helpers for cross-platform safety.`);
-          }
-        }
-      }
-
-      if (lines.length > FILE_LINE_WARN_LIMIT) {
-        if (isNonTestRs(rel) || (rel.startsWith('src/views/') && rel.endsWith('.tsx') && !rel.includes('.test.'))) {
-          warnings.push(`${rel}: ${lines.length} lines exceeds the ~${FILE_LINE_WARN_LIMIT}-line guideline.`);
-        }
-      }
+    const lines = fs.readFileSync(path.join(root, rel), 'utf8').split('\n');
+    for (const { line, message } of rules) {
+      for (const [i, text] of lines.entries()) if (line.test(text)) errors.push(`${rel}:${i + 1}: ${message}`);
+    }
+    if (limited && lines.length > FILE_LINE_WARN_LIMIT) {
+      warnings.push(`${rel}: ${lines.length} lines exceeds the ~${FILE_LINE_WARN_LIMIT}-line guideline.`);
     }
   }
-
   return { errors, warnings };
 }
 
 /** Validates a commit message against Aura-Lune's Conventional Commits rule. */
 export function validateCommitMessage(rawMessage) {
-  const cleaned = rawMessage
-    .split('\n')
-    .filter((line) => !line.startsWith('#'))
-    .join('\n')
-    .trim();
-  const subject = cleaned.split('\n')[0]?.trim() ?? '';
-
-  if (!subject) {
-    return { valid: false, reason: 'Commit message is empty.' };
-  }
-  if (/^(Merge |Revert |Release v\d+\.\d+\.\d+)/.test(subject)) {
-    return { valid: true, subject };
-  }
-  if (CONVENTIONAL_COMMIT_RE.test(subject)) {
+  const lines = rawMessage.split('\n').filter((line) => !line.startsWith('#'));
+  const subject = lines.join('\n').trim().split('\n')[0].trim();
+  if (!subject) return { valid: false, subject, reason: 'Commit message is empty.' };
+  if (/^(Merge |Revert |Release v\d+\.\d+\.\d+)/.test(subject) || CONVENTIONAL_COMMIT_RE.test(subject)) {
     return { valid: true, subject };
   }
   return {
@@ -220,13 +121,6 @@ export function validateCommitMessage(rawMessage) {
     reason:
       'Expected Conventional Commit format with a lowercase imperative summary (e.g. "fix(player): keep position on seek").',
   };
-}
-
-function resolveHooksDir(root) {
-  const res = spawnSync('git', ['rev-parse', '--git-path', 'hooks'], { cwd: root, encoding: 'utf8' });
-  if (res.status !== 0) throw new Error('Not inside a git repository.');
-  const raw = res.stdout.trim();
-  return path.isAbsolute(raw) ? raw : path.resolve(root, raw);
 }
 
 const HOOK_TEMPLATES = {
@@ -244,193 +138,109 @@ node scripts/dev-check.mjs commit-msg "$1"
 
 /** Installs, uninstalls, or reports status of managed git hooks. */
 export function manageHooks(root, action, { force = false } = {}) {
-  const hooksDir = resolveHooksDir(root);
-  const results = [];
-
-  if (action === 'status') {
-    for (const name of Object.keys(HOOK_TEMPLATES)) {
-      const target = path.join(hooksDir, name);
-      if (!fs.existsSync(target)) {
-        results.push({ name, state: 'missing' });
-      } else {
-        const content = fs.readFileSync(target, 'utf8');
-        results.push({ name, state: content.includes(HOOK_MARKER) ? 'installed' : 'custom' });
-      }
-    }
-    return { hooksDir, results };
-  }
-
-  if (action === 'install') {
-    fs.mkdirSync(hooksDir, { recursive: true });
-    for (const [name, template] of Object.entries(HOOK_TEMPLATES)) {
-      const target = path.join(hooksDir, name);
-      if (fs.existsSync(target)) {
-        const existing = fs.readFileSync(target, 'utf8');
-        if (!existing.includes(HOOK_MARKER) && !force) {
-          throw new Error(`Refusing to overwrite non-managed hook '${target}' without --force.`);
-        }
-      }
-      fs.writeFileSync(target, template, { encoding: 'utf8', mode: 0o755 });
-      fs.chmodSync(target, 0o755);
-      results.push({ name, state: 'installed' });
-    }
-    return { hooksDir, results };
-  }
-
-  if (action === 'uninstall') {
-    for (const name of Object.keys(HOOK_TEMPLATES)) {
-      const target = path.join(hooksDir, name);
-      if (!fs.existsSync(target)) {
-        results.push({ name, state: 'missing' });
-        continue;
-      }
-      const existing = fs.readFileSync(target, 'utf8');
-      if (!existing.includes(HOOK_MARKER) && !force) {
-        throw new Error(`Refusing to remove non-managed hook '${target}' without --force.`);
-      }
-      fs.unlinkSync(target);
-      results.push({ name, state: 'removed' });
-    }
-    return { hooksDir, results };
-  }
-
-  throw new Error(`Unknown hooks action: ${action} (expected install, uninstall, or status).`);
-}
-
-function hasAudioDaemon() {
-  const res = spawnSync('pactl', ['info'], { stdio: 'ignore', timeout: 2000 });
-  return res.status === 0;
-}
-
-function runCommand(root, step) {
-  const start = Date.now();
-  const res = spawnSync(step.cmd, step.args, { cwd: root, encoding: 'utf8' });
-  const durationMs = Date.now() - start;
-  const output = `${res.stdout ?? ''}\n${res.stderr ?? ''}`.trim();
-  return {
-    label: step.label,
-    ok: res.status === 0,
-    exitCode: res.status ?? 1,
-    durationMs,
-    output,
+  const hooksDir = path.resolve(root, git(root, ['rev-parse', '--git-path', 'hooks']).trim());
+  const stateOf = (target) => {
+    if (!fs.existsSync(target)) return 'missing';
+    return fs.readFileSync(target, 'utf8').includes(HOOK_MARKER) ? 'installed' : 'custom';
   };
+  const guardCustom = (target, verb) => {
+    if (stateOf(target) !== 'custom' || force) return;
+    throw new Error(`Refusing to ${verb} non-managed hook '${target}' without --force.`);
+  };
+  const actions = {
+    status: stateOf,
+    install: (target, template) => {
+      guardCustom(target, 'overwrite');
+      fs.mkdirSync(hooksDir, { recursive: true });
+      fs.writeFileSync(target, template, 'utf8');
+      fs.chmodSync(target, 0o755);
+      return 'installed';
+    },
+    uninstall: (target) => {
+      guardCustom(target, 'remove');
+      if (!fs.existsSync(target)) return 'missing';
+      fs.unlinkSync(target);
+      return 'removed';
+    },
+  };
+  if (!Object.hasOwn(actions, action)) {
+    throw new Error(`Unknown hooks action: ${action} (expected install, uninstall, or status).`);
+  }
+  const results = Object.entries(HOOK_TEMPLATES).map(([name, template]) => ({
+    name,
+    state: actions[action](path.join(hooksDir, name), template),
+  }));
+  return { hooksDir, results };
 }
 
-function printUsage() {
-  console.log(`Usage:
+function runCommitMsg({ positionals: [file] }) {
+  if (!file) throw new Error('Usage: node scripts/dev-check.mjs commit-msg <path-to-msg-file>');
+  const { valid, subject, reason } = validateCommitMessage(fs.readFileSync(file, 'utf8'));
+  if (valid) return;
+  throw new Error(
+    [
+      `Invalid commit message: ${reason}`,
+      ...(subject ? [`  Got: ${subject}`] : []),
+      '  Valid examples: "feat(player): add loudness meter", "fix(library): handle empty tag"',
+    ].join('\n'),
+  );
+}
+
+function runHooks({ flags, positionals: [action = 'status'] }) {
+  const { hooksDir, results } = manageHooks(ROOT, action, flags);
+  console.log(`Git hooks (${hooksDir}):`);
+  for (const { name, state } of results) console.log(`  ${name}: ${state}`);
+}
+
+function applyFixes(changedFiles) {
+  return planAutoFixers(changedFiles).map((fixer) => {
+    const step = runStep(ROOT, fixer);
+    if (!step.ok) throw new Error(`[fix:${step.label}] failed:\n${step.output}`);
+    return step;
+  });
+}
+
+function printReport({ changedFiles, fixed, hygiene, stages, failed }, fast) {
+  console.log(`dev-check (${fast ? 'fast' : 'full'}): ${changedFiles.length} changed file(s)`);
+  for (const { label, durationMs } of fixed) console.log(`  [FIX ] ${label} (${durationMs}ms)`);
+  for (const { ok, label, durationMs, output } of stages) {
+    console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${label} (${durationMs}ms)`);
+    if (!ok && output) console.error(output.split('\n').slice(-25).join('\n'));
+  }
+  for (const error of hygiene.errors) console.error(`  [ERR ] ${error}`);
+  for (const warning of hygiene.warnings) console.warn(`  [WARN] ${warning}`);
+  if (!failed && hygiene.warnings.length === 0) console.log('  All checks passed.');
+}
+
+function runCheck({ flags, positionals }) {
+  if (positionals.length > 0) throw new Error(`Unknown option: ${positionals[0]}`);
+  const { fast, json } = flags;
+  const changedFiles = collectChangedFiles(ROOT, flags);
+  if (changedFiles.length === 0 && !json) {
+    console.log('dev-check: no changed files to inspect.');
+    return true;
+  }
+  const fixed = flags.fix ? applyFixes(changedFiles) : [];
+  const hygiene = checkRepoHygiene(changedFiles, ROOT);
+  hygiene.errors.push(...commandGenErrors(changedFiles, ROOT));
+  const checks = planDevChecks(changedFiles, ROOT, { fast, audioAvailable: !fast && hasAudioDaemon() });
+  const stages = checks.map((check) => runStep(ROOT, check));
+  const failed = hygiene.errors.length > 0 || stages.some((stage) => !stage.ok);
+  const report = { changedFiles, fixed, hygiene, stages, failed };
+  if (json) console.log(JSON.stringify(report, null, 2));
+  else printReport(report, fast);
+  return !failed;
+}
+
+const COMMANDS = {
+  check: { switches: ['staged', 'fix', 'fast', 'json', 'force'], values: ['since'], run: runCheck },
+  'commit-msg': { run: runCommitMsg },
+  hooks: { switches: ['force'], run: runHooks },
+};
+
+const USAGE = `Usage:
   node scripts/dev-check.mjs [--staged | --since <ref>] [--fix] [--fast] [--json]
   node scripts/dev-check.mjs commit-msg <path-to-msg-file>
-  node scripts/dev-check.mjs hooks <install|uninstall|status> [--force]`);
-}
+  node scripts/dev-check.mjs hooks <install|uninstall|status> [--force]`;
 
-function parseFlags(argv) {
-  const flags = { staged: false, since: null, fix: false, fast: false, json: false, force: false };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--staged') flags.staged = true;
-    else if (arg === '--since' && argv[i + 1]) flags.since = argv[++i];
-    else if (arg === '--fix') flags.fix = true;
-    else if (arg === '--fast') flags.fast = true;
-    else if (arg === '--json') flags.json = true;
-    else if (arg === '--force') flags.force = true;
-    else throw new Error(`Unknown option: ${arg}`);
-  }
-  return flags;
-}
-
-function main() {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const argv = process.argv.slice(2);
-
-  try {
-    if (argv[0] === '--help' || argv[0] === '-h') {
-      printUsage();
-      process.exit(0);
-    }
-
-    if (argv[0] === 'commit-msg') {
-      const msgFile = argv[1];
-      if (!msgFile) throw new Error('Usage: node scripts/dev-check.mjs commit-msg <path-to-msg-file>');
-      const raw = fs.readFileSync(msgFile, 'utf8');
-      const res = validateCommitMessage(raw);
-      if (!res.valid) {
-        console.error(`Invalid commit message: ${res.reason}`);
-        if (res.subject) console.error(`  Got: ${res.subject}`);
-        console.error('  Valid examples: "feat(player): add loudness meter", "fix(library): handle empty tag"');
-        process.exit(1);
-      }
-      process.exit(0);
-    }
-
-    if (argv[0] === 'hooks') {
-      const action = argv[1] ?? 'status';
-      const force = argv.includes('--force');
-      const { hooksDir, results } = manageHooks(root, action, { force });
-      console.log(`Git hooks (${hooksDir}):`);
-      for (const r of results) console.log(`  ${r.name}: ${r.state}`);
-      process.exit(0);
-    }
-
-    const flags = parseFlags(argv);
-    const changedFiles = collectChangedFiles(root, { staged: flags.staged, since: flags.since });
-    if (changedFiles.length === 0) {
-      if (flags.json) {
-        console.log(JSON.stringify({ changedFiles: [], stages: [], hygiene: { errors: [], warnings: [] } }, null, 2));
-      } else {
-        console.log('dev-check: no changed files to inspect.');
-      }
-      process.exit(0);
-    }
-
-    const fixed = [];
-    if (flags.fix) {
-      for (const fixer of planAutoFixers(changedFiles)) {
-        const res = runCommand(root, fixer);
-        fixed.push(res);
-        if (!res.ok) {
-          console.error(`[fix:${res.label}] failed:\n${res.output}`);
-          process.exit(1);
-        }
-      }
-    }
-
-    const hygiene = checkRepoHygiene(changedFiles, root);
-    if (changedFiles.includes('src-tauri/src/lib.rs') || changedFiles.includes('src/api/commands.generated.ts')) {
-      const parityErr = checkCommandGenParity(root);
-      if (parityErr) hygiene.errors.push(parityErr);
-    }
-
-    const audioAvailable = flags.fast ? false : hasAudioDaemon();
-    const checks = planDevChecks(changedFiles, root, { fast: flags.fast, audioAvailable });
-    const stages = [];
-    for (const check of checks) {
-      stages.push(runCommand(root, check));
-    }
-
-    const failed = hygiene.errors.length > 0 || stages.some((s) => !s.ok);
-
-    if (flags.json) {
-      console.log(JSON.stringify({ changedFiles, fixed, hygiene, stages, failed }, null, 2));
-    } else {
-      console.log(`dev-check (${flags.fast ? 'fast' : 'full'}): ${changedFiles.length} changed file(s)`);
-      for (const f of fixed) console.log(`  [FIX ] ${f.label} (${f.durationMs}ms)`);
-      for (const s of stages) {
-        const tag = s.ok ? 'PASS' : 'FAIL';
-        console.log(`  [${tag}] ${s.label} (${s.durationMs}ms)`);
-        if (!s.ok && s.output) console.error(s.output.split('\n').slice(-25).join('\n'));
-      }
-      for (const err of hygiene.errors) console.error(`  [ERR ] ${err}`);
-      for (const warn of hygiene.warnings) console.warn(`  [WARN] ${warn}`);
-      if (!failed && hygiene.warnings.length === 0) {
-        console.log('  All checks passed.');
-      }
-    }
-
-    process.exit(failed ? 1 : 0);
-  } catch (err) {
-    console.error(err.message);
-    process.exit(1);
-  }
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (isMain(import.meta)) runCli({ commands: COMMANDS, usage: USAGE, fallback: 'check', unknownExitCode: 1 });

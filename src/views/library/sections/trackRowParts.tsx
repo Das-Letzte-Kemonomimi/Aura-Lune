@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Disc, Heart, MoreVertical, Star } from '../../../components/ui/icons';
+import { Disc, Heart, MoreVertical, Plus, Star } from '../../../components/ui/icons';
 import type { TrackRecord } from '../../../types/library';
 import { Badge, CoverImage, IconButton, MenuItem, Popover, type ToneOrNeutral } from '../../../components/ui';
 import { textTones } from '../../../components/ui/tones';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import type { Translations } from '../../../i18n';
-import { isHiRes } from './trackModel';
+import { formatReplayGain, isHiRes } from './trackModel';
 
 /** Format pill of a track row: cyan for hi-res files, grey otherwise. */
 export function TrackFormatBadge({ track, suffix }: { track: TrackRecord; suffix?: string }) {
@@ -18,28 +18,66 @@ export function TrackFormatBadge({ track, suffix }: { track: TrackRecord; suffix
   );
 }
 
-export interface TrackActionProps {
-  label: string;
+/** Dims a row button until the row is hovered or focused. */
+export const ROW_ACTION_DIM = 'opacity-45 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100';
+
+interface TrackActionProps extends Omit<React.ComponentProps<typeof IconButton>, 'size'> {
   tone: ToneOrNeutral;
-  onClick: (e: React.MouseEvent) => void;
-  className?: string;
-  children: React.ReactNode;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
 /** Small coloured icon action in a track row. Stops the click so the row does not start playing. */
-export function TrackAction({ label, tone, onClick, className, children }: TrackActionProps) {
+export function TrackAction({ tone, onClick, className, ...props }: TrackActionProps) {
   return (
     <IconButton
       size="sm"
-      label={label}
       onClick={(e) => {
         e.stopPropagation();
         onClick(e);
       }}
       className={cn(textTones[tone], className)}
+      {...props}
+    />
+  );
+}
+
+interface SongActionProps {
+  track: TrackRecord;
+  loc: Translations;
+  className?: string;
+}
+
+/** Heart of a track row. A set one stays bright, whatever `className` does to the others. */
+export function FavoriteAction({
+  track,
+  loc,
+  onToggle,
+  className,
+}: SongActionProps & { onToggle: (trackId: number, e: React.MouseEvent) => void }) {
+  const favorite = track.is_favorite ?? false;
+  return (
+    <TrackAction
+      label={favorite ? loc.library.removeFromFavorites : loc.library.addToFavorites}
+      tone={favorite ? 'pink' : 'neutral'}
+      onClick={(e) => onToggle(track.id, e)}
+      className={favorite ? undefined : className}
     >
-      {children}
-    </IconButton>
+      <Heart fill={favorite ? 'currentColor' : 'none'} />
+    </TrackAction>
+  );
+}
+
+/** "Add to queue" button of a track row. */
+export function AddToQueueAction({
+  track,
+  loc,
+  onAdd,
+  className,
+}: SongActionProps & { onAdd: (track: TrackRecord, e: React.MouseEvent) => void }) {
+  return (
+    <TrackAction label={loc.library.addToQueue} tone="neutral" onClick={(e) => onAdd(track, e)} className={className}>
+      <Plus />
+    </TrackAction>
   );
 }
 
@@ -56,7 +94,7 @@ export function StarRating({
   return (
     <div className="inline-flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
       {[1, 2, 3, 4, 5].map((star) => {
-        const active = (rating || 0) >= star;
+        const active = (rating ?? 0) >= star;
         return (
           <IconButton
             key={star}
@@ -104,10 +142,10 @@ export const TrackCover = React.memo(function TrackCover({
   );
 });
 
-export interface TrackTitleCellProps {
+interface TrackTitleCellProps {
   title: string;
-  /** Second line (artist and album when their columns are hidden); omitted in compact rows. */
-  subline?: string;
+  /** Parts of the second line (artist and album when their columns are hidden); omitted in compact rows. */
+  subline: readonly (string | null)[];
   coverSrc: string | null | undefined;
   showCover: boolean;
   compact: boolean;
@@ -118,6 +156,7 @@ export interface TrackTitleCellProps {
 
 /** Title cell of a track table: optional cover, title with a favourite heart, and a subline. */
 export function TrackTitleCell({ title, subline, coverSrc, showCover, compact, isCurrent, favorite, source }: TrackTitleCellProps) {
+  const secondLine = subline.filter(Boolean).join(' • ');
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       {showCover && <TrackCover src={coverSrc} size={compact ? 'sm' : 'md'} />}
@@ -133,9 +172,9 @@ export function TrackTitleCell({ title, subline, coverSrc, showCover, compact, i
             </Badge>
           )}
         </div>
-        {subline && !compact && (
-          <div className={cn('truncate text-xs', isCurrent ? 'text-fg-secondary' : 'text-fg-muted')} title={subline}>
-            {subline}
+        {secondLine && !compact && (
+          <div className={cn('truncate text-xs', isCurrent ? 'text-fg-secondary' : 'text-fg-muted')} title={secondLine}>
+            {secondLine}
           </div>
         )}
       </div>
@@ -143,24 +182,24 @@ export function TrackTitleCell({ title, subline, coverSrc, showCover, compact, i
   );
 }
 
-export interface TrackQualityCellProps {
+interface TrackQualityCellProps {
+  /** Library song, for its ReplayGain; `undefined` for a stream or a file outside the library. */
+  track: TrackRecord | undefined;
   format: string;
   hiRes: boolean;
-  /** Text after the format, e.g. " Hi-Res". */
-  formatSuffix?: string;
-  /** ReplayGain pill: its visible text and tooltip. */
-  gain?: { label: string; title: string } | null;
   /** Sample rate and bit depth line. */
   detail: string;
   /** Smaller type for a long format label (streaming providers). */
   longLabel?: boolean;
   /** Compact row density. */
-  compact?: boolean;
+  compact: boolean;
 }
 
 /** Quality cell of a track table: format pill, optional ReplayGain pill and a sample rate / bit depth line. */
-export function TrackQualityCell({ format, hiRes, formatSuffix, gain, detail, longLabel, compact }: TrackQualityCellProps) {
-  const allowWrap = Boolean(longLabel && !detail);
+export function TrackQualityCell({ track, format, hiRes, detail, longLabel = false, compact }: TrackQualityCellProps) {
+  const allowWrap = longLabel && !detail;
+  const label = track && hiRes ? `${format} Hi-Res` : format;
+  const gain = formatReplayGain(track?.replaygain_track_gain);
   return (
     <div className="w-full min-w-0">
       <div className="flex min-w-0 flex-nowrap items-center gap-1">
@@ -170,20 +209,23 @@ export function TrackQualityCell({ format, hiRes, formatSuffix, gain, detail, lo
           tone={hiRes ? 'cyan' : 'neutral'}
           size={compact || longLabel ? 'xs' : 'sm'}
           mono
-          title={`${format}${formatSuffix ?? ''}`}
+          title={label}
           className={cn(
             'min-w-0 max-w-full',
             allowWrap ? 'text-left leading-tight wrap-break-word whitespace-normal' : 'overflow-hidden',
           )}
         >
-          <span className={allowWrap ? 'line-clamp-2' : 'truncate'}>
-            {format}
-            {formatSuffix}
-          </span>
+          <span className={allowWrap ? 'line-clamp-2' : 'truncate'}>{label}</span>
         </Badge>
         {gain && (
-          <Badge tone="purple" size="xs" mono title={gain.title} className="shrink-0">
-            {gain.label}
+          <Badge
+            tone="purple"
+            size="xs"
+            mono
+            title={`ReplayGain: ${gain} (Peak: ${track?.replaygain_track_peak?.toFixed(3) ?? '1.0'})`}
+            className="shrink-0"
+          >
+            RG
           </Badge>
         )}
       </div>
@@ -214,6 +256,7 @@ export function TrackRowMenu({ label, entries, className }: { label: string; ent
       <Popover
         open={open}
         onClose={() => setOpen(false)}
+        closeOnSelect
         align="end"
         fixed
         label={label}
@@ -224,15 +267,7 @@ export function TrackRowMenu({ label, entries, className }: { label: string; ent
         }
       >
         {entries.map((entry) => (
-          <MenuItem
-            key={entry.label}
-            icon={entry.icon}
-            danger={entry.danger}
-            onClick={(e) => {
-              setOpen(false);
-              entry.onSelect(e);
-            }}
-          >
+          <MenuItem key={entry.label} icon={entry.icon} danger={entry.danger} onClick={entry.onSelect}>
             {entry.label}
           </MenuItem>
         ))}

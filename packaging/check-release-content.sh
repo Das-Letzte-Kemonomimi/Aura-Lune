@@ -7,7 +7,7 @@ set -euo pipefail
 # Checks that the release content is ready (promoted changelog + README badges):
 #   * the changelog passes full validation (schema, en + pl),
 #   * the newest release file is <X.Y.Z> and no unreleased notes are left,
-#   * release-notes.sh produces non-empty release notes,
+#   * the release notes are not empty,
 #   * the README badges point at the release tag.
 # With --strict-versions, also checks Cargo/npm/Tauri/install.sh/Arch/docs parity
 # via `node scripts/release.mjs check <X.Y.Z>`.
@@ -28,13 +28,13 @@ bad() { echo "❌ $*" >&2; fail=1; }
 
 # Changelog (Single Source of Truth)
 CHANGELOG=src/data/changelog
-if ! node scripts/changelog.mjs validate >/dev/null 2>&1; then
-    node scripts/changelog.mjs validate >&2 || true
+if ! report=$(node scripts/changelog.mjs validate 2>&1); then
+    echo "$report" >&2
     bad "$CHANGELOG: failed validation (run 'npm run changelog:validate')."
 elif ! node scripts/changelog.mjs check-release "$VERSION" >&2; then
     bad "$CHANGELOG: $VERSION is not promoted (run 'npm run changelog:promote -- $VERSION \"Codename\"')."
 else
-    notes=$(packaging/release-notes.sh "$VERSION" notes || true)
+    notes=$(node scripts/changelog.mjs notes "$VERSION" || true)
     [[ -n "${notes//[[:space:]]/}" ]] || bad "$CHANGELOG: release notes for $VERSION are empty."
 fi
 

@@ -49,8 +49,8 @@ describe('useRecap', () => {
 
   it('does not refetch when an equal range object is passed again', async () => {
     invokeMock.mockResolvedValue(recapFor(1));
-    const { result, rerender } = renderHook(({ range }) => useRecap(range), {
-      initialProps: { range: { kind: 'month', year: 2024, month: 3 } as RecapRange },
+    const { result, rerender } = renderHook(({ range }: { range: RecapRange }) => useRecap(range), {
+      initialProps: { range: { kind: 'month', year: 2024, month: 3 } },
     });
     await waitFor(() => expect(result.current.loading).toBe(false));
     rerender({ range: { kind: 'month', year: 2024, month: 3 } });
@@ -60,8 +60,8 @@ describe('useRecap', () => {
   it('clears stale data when the range changes and ignores late responses', async () => {
     const slow = deferred<Recap>();
     invokeMock.mockResolvedValueOnce(recapFor(1)).mockReturnValueOnce(slow.promise).mockResolvedValueOnce(recapFor(3));
-    const { result, rerender } = renderHook(({ range }) => useRecap(range), {
-      initialProps: { range: { kind: 'last_7_days' } as RecapRange },
+    const { result, rerender } = renderHook(({ range }: { range: RecapRange }) => useRecap(range), {
+      initialProps: { range: { kind: 'last_7_days' } },
     });
     await waitFor(() => expect(result.current.data?.totals.listened_ms).toBe(1));
 

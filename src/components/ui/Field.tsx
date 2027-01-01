@@ -57,14 +57,14 @@ export function TextField({ size, mono, icon, endAction, type = 'text', classNam
   );
 }
 
-export interface TextAreaProps extends React.ComponentProps<'textarea'>, FieldOptions {}
+interface TextAreaProps extends React.ComponentProps<'textarea'>, FieldOptions {}
 
 /** Multi-line text input. */
 export function TextArea({ size, mono, className, ...props }: TextAreaProps) {
   return <textarea className={cn(fieldVariants({ size, mono }), 'resize-y', className)} {...props} />;
 }
 
-export interface FieldLabelProps extends React.ComponentProps<'label'> {}
+interface FieldLabelProps extends React.ComponentProps<'label'> {}
 
 /** Small uppercase label above a field. Pass `htmlFor` with the field's id. */
 export function FieldLabel({ className, ...props }: FieldLabelProps) {

@@ -1,202 +1,111 @@
-import React, { useState, useEffect, useId, useRef } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import { getTranslations, type Language } from '../../i18n';
 import { StemStudioWorkspace } from './stem-studio/StemStudioWorkspace';
-import { applyStemPreset } from './stem-studio/stemPresets';
 import { StemStudioTransport } from './stem-studio/StemStudioTransport';
 import { StemStudioHeader } from './stem-studio/StemStudioHeader';
 import { StemLimitNotice } from './stem-studio/StemLimitNotice';
 import { useStemProjectStudio } from './stem-studio/useStemProjectStudio';
 import { Button, Callout, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
 
-export interface StemProjectStudioModalProps {
-  isOpen: boolean;
+interface StemProjectStudioModalProps {
   onClose: () => void;
-  projectId: number | null;
-  currentTimeMs?: number;
+  projectId: number;
+  currentTimeMs: number;
   /** The library track and the stem project that are playing: whose position `currentTimeMs` is. */
-  playingTrackId?: number | null;
-  playingProjectId?: number | null;
-  durationMs?: number;
-  isPlaying?: boolean;
-  onPlayPause?: () => void;
-  onSeek?: (positionMs: number) => void;
-  onSetLoop?: (startMs: number, endMs: number) => void;
-  onOpenPianoRoll?: () => void;
-  onOpenChords?: () => void;
-  currentLang?: Language;
+  playingTrackId: number | null;
+  playingProjectId: number | null;
+  durationMs: number;
+  isPlaying: boolean;
+  onPlayPause: () => void;
+  onSeek: (positionMs: number) => void;
+  currentLang: Language;
 }
 
-export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (props) => {
-  const {
-    isOpen,
-    onClose,
-    projectId,
-    currentTimeMs: currentTimeMsProp = 0,
-    playingTrackId = null,
-    playingProjectId = null,
-    durationMs = 180000,
-    isPlaying = false,
-    onPlayPause,
-    onSeek,
-    currentLang = 'en',
-  } = props;
+export function StemProjectStudioModal({
+  onClose,
+  projectId,
+  currentTimeMs,
+  playingTrackId,
+  playingProjectId,
+  durationMs,
+  isPlaying,
+  onPlayPause,
+  onSeek,
+  currentLang,
+}: StemProjectStudioModalProps) {
   const t = getTranslations(currentLang);
-  const loc = t;
-  const {
-    project,
-    channels,
-    mixes,
-    activeMixName,
-    masterVolume,
-    error,
-    exportNotice,
-    isOriginalMode,
-    switchToStems: handleSwitchToStems,
-    switchToOriginal: handleSwitchToOriginal,
-    restoreOriginal,
-    updateChannels,
-    applyMixToEngine,
-    setMasterVolume,
-    saveMix,
-    loadMix: handleLoadMix,
-    exportZip: handleExportZip,
-  } = useStemProjectStudio({
+  const studio = useStemProjectStudio({
     projectId,
-    isOpen,
     isPlaying,
-    currentTimeMs: currentTimeMsProp,
+    currentTimeMs,
     playingTrackId,
     playingProjectId,
-    loc,
+    loc: t,
   });
+  const { project, isOriginalMode } = studio;
   const [hoveredChannelId, setHoveredChannelId] = useState<string | null>(null);
   const saveMixTitleId = useId();
-  const [newMixName, setNewMixName] = useState<string>('');
-  const [isSavingMix, setIsSavingMix] = useState<boolean>(false);
+  const [newMixName, setNewMixName] = useState('');
+  const [isSavingMix, setIsSavingMix] = useState(false);
 
-  const handleTransportPlayPause = async () => {
-    if (isOriginalMode) {
-      onPlayPause?.();
-    } else {
-      if (!isPlaying) {
-        await handleSwitchToStems(true);
-        if (!isPlaying) onPlayPause?.();
-      } else {
-        onPlayPause?.();
-      }
-    }
+  const handlePlayPause = async () => {
+    // Loading the stems also starts them; only without them is the player asked.
+    const startsStems = !isOriginalMode && !isPlaying && (await studio.switchToStems(true));
+    if (!startsStems) onPlayPause();
   };
 
-  // Return to the original track and close the studio window
-  const handleReturnToOriginalAndClose = async () => {
-    await restoreOriginal();
-    onClose();
-  };
-
-  // Close the studio window (with a safe return to the original)
+  /** Puts the original track back before the studio closes. */
   const handleClose = async () => {
-    if (!isOriginalMode) await restoreOriginal();
+    if (!isOriginalMode) await studio.switchToOriginal();
     onClose();
-  };
-
-  // Change a single channel's volume slider
-  const handleVolumeChange = (channelId: string, newVolume: number) => {
-    updateChannels(masterVolume, (prev) =>
-      prev.map((ch) => (ch.id === channelId ? { ...ch, volume: newVolume } : ch)),
-    );
-  };
-
-  // Change the pan
-  const handlePanChange = (channelId: string, newPan: number) => {
-    updateChannels(masterVolume, (prev) =>
-      prev.map((ch) => (ch.id === channelId ? { ...ch, pan: newPan } : ch)),
-    );
-  };
-
-  // Toggle Solo
-  const handleToggleSolo = (channelId: string) => {
-    updateChannels(masterVolume, (prev) =>
-      prev.map((ch) => (ch.id === channelId ? { ...ch, solo: !ch.solo } : ch)),
-    );
-  };
-
-  // Toggle Mute
-  const handleToggleMute = (channelId: string) => {
-    updateChannels(masterVolume, (prev) =>
-      prev.map((ch) => (ch.id === channelId ? { ...ch, mute: !ch.mute } : ch)),
-    );
-  };
-
-  // Reset do 75% (0 dB unity gain)
-  const handleResetAllToUnity = () => {
-    updateChannels(masterVolume, (prev) =>
-      prev.map((ch) => ({
-        ...ch,
-        volume: 0.75,
-        pan: 0.0,
-        mute: false,
-        solo: false,
-      })),
-    );
-  };
-
-  // Quick presets
-  const handleApplyPreset = (presetType: string) => {
-    updateChannels(masterVolume, (prev) =>
-      prev.map((ch) => applyStemPreset(ch, presetType)),
-    );
   };
 
   const handleSaveMix = async () => {
-    if (!(await saveMix(newMixName))) return;
+    if (!(await studio.saveMix(newMixName))) return;
     setIsSavingMix(false);
     setNewMixName('');
   };
 
-  const handlersRef = useRef({ handleToggleMute, handleToggleSolo, handleVolumeChange });
+  const changeChannelRef = useRef(studio.changeChannel);
   useEffect(() => {
-    handlersRef.current = { handleToggleMute, handleToggleSolo, handleVolumeChange };
+    changeChannelRef.current = studio.changeChannel;
   });
 
-  // Keyboard shortcuts (Mute, Solo, 0 to reset)
+  // Keyboard shortcuts for the strip under the pointer: mute, solo, 0 dB
   useEffect(() => {
-    if (!isOpen) return;
-
+    if (!hoveredChannelId) return;
+    const shortcuts: Record<string, Parameters<typeof studio.changeChannel>[1]> = {
+      KeyM: ({ mute }) => ({ mute: !mute }),
+      KeyS: ({ solo }) => ({ solo: !solo }),
+      Digit0: () => ({ volume: 0.75 }),
+    };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-
-      if (e.code === 'KeyM' && hoveredChannelId) {
-        e.preventDefault();
-        handlersRef.current.handleToggleMute(hoveredChannelId);
-      } else if (e.code === 'KeyS' && hoveredChannelId) {
-        e.preventDefault();
-        handlersRef.current.handleToggleSolo(hoveredChannelId);
-      } else if (e.code === 'Digit0' && hoveredChannelId) {
-        e.preventDefault();
-        handlersRef.current.handleVolumeChange(hoveredChannelId, 0.75);
-      }
+      if (!Object.hasOwn(shortcuts, e.code)) return;
+      e.preventDefault();
+      changeChannelRef.current(hoveredChannelId, shortcuts[e.code]);
     };
-
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, hoveredChannelId]);
-
-  if (!isOpen) return null;
-
-  const anySoloActive = channels.some((c) => c.solo);
+  }, [hoveredChannelId]);
 
   return (
     <>
       <ModalShell
-        onClose={handleClose}
+        onClose={() => void handleClose()}
         layer="studio"
         size="full"
         closeOnBackdrop={false}
-        label={project ? project.title : loc.stems.loadingProject}
+        label={project?.title ?? t.stems.loadingProject}
         className="p-4"
       >
-        {/* 1. TOP TOOLBAR (STUDIO HEADER) */}
-        <StemStudioHeader {...props} project={project} loc={loc} channels={channels} handleSwitchToOriginal={handleSwitchToOriginal} t={t} isOriginalMode={isOriginalMode} handleSwitchToStems={handleSwitchToStems} handleReturnToOriginalAndClose={handleReturnToOriginalAndClose} activeMixName={activeMixName} mixes={mixes} handleLoadMix={handleLoadMix} handleResetAllToUnity={handleResetAllToUnity} setIsSavingMix={setIsSavingMix} handleExportZip={handleExportZip} handleClose={handleClose} />
+        <StemStudioHeader
+          studio={studio}
+          isPlaying={isPlaying}
+          onSaveMix={() => setIsSavingMix(true)}
+          onClose={() => void handleClose()}
+          t={t}
+        />
 
         <StemLimitNotice
           trackId={project?.track_id}
@@ -206,27 +115,25 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
           t={t}
         />
 
-        {exportNotice && (
+        {studio.exportNotice && (
           <Callout tone="green" className="mb-2.5 py-2 text-sm text-accent-green">
-            {exportNotice}
+            {studio.exportNotice}
           </Callout>
         )}
 
-        {error && (
+        {studio.error && (
           <Callout tone="danger" className="mb-2.5 py-2 text-sm text-accent-red">
-            {error}
+            {studio.error}
           </Callout>
         )}
 
-        {/* 2. MAIN WORKSPACE: STEM CHANNELS + MASTER PANEL */}
-        <StemStudioWorkspace {...props} channels={channels} anySoloActive={anySoloActive} setHoveredChannelId={setHoveredChannelId} handleToggleSolo={handleToggleSolo} t={t} handleToggleMute={handleToggleMute} handlePanChange={handlePanChange} handleVolumeChange={handleVolumeChange} masterVolume={masterVolume} setMasterVolume={setMasterVolume} applyMixToEngine={applyMixToEngine} handleResetAllToUnity={handleResetAllToUnity} handleApplyPreset={handleApplyPreset} />
+        <StemStudioWorkspace studio={studio} onHoverChannel={setHoveredChannelId} t={t} />
 
-        {/* 3. BOTTOM PLAYBACK CONTROL CONSOLE (TRANSPORT BAR) */}
         <StemStudioTransport
-          currentTimeMs={currentTimeMsProp}
+          currentTimeMs={currentTimeMs}
           durationMs={durationMs}
           isPlaying={isPlaying}
-          onPlayPause={handleTransportPlayPause}
+          onPlayPause={() => void handlePlayPause()}
           onSeek={onSeek}
           t={t}
         />
@@ -246,9 +153,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
             />
           </ModalBody>
           <ModalFooter>
-            <Button onClick={() => setIsSavingMix(false)}>
-              {t.common.cancel}
-            </Button>
+            <Button onClick={() => setIsSavingMix(false)}>{t.common.cancel}</Button>
             <Button variant="primary" onClick={handleSaveMix} disabled={!newMixName.trim()}>
               {t.common.save}
             </Button>
@@ -257,4 +162,4 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
       )}
     </>
   );
-};
+}

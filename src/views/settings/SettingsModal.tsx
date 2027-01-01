@@ -1,9 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Settings, Palette, Play, Music, Plug, Globe, Save, Download, Info, Wrench, Keyboard, Speaker, Cpu, Search, X, Disc3 } from '../../components/ui/icons';
-import { type Translations } from '../../i18n';
-
-export type { SettingsTab } from '../../types/navigation';
-import { SETTINGS_TABS, type SettingsNavGroupId, type SettingsTab } from '../../types/navigation';
+import type { Translations } from '../../i18n';
+import { SETTINGS_TABS, type SettingsTab } from '../../types/navigation';
 import {
   IconButton,
   ModalBody,
@@ -52,77 +50,58 @@ const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
 const TAB_PANEL_ID = 'settings-panel';
 const tabElementId = (tab: SettingsTab) => `settings-tab-${tab}`;
 
+const GROUP_IDS = [...new Set(SETTINGS_TABS.map((tab) => tab.group))];
+
+/** The navigation rail, cut down to what matches the search. */
+function navGroups(loc: Translations, updateAvailable: boolean, query: string): SettingsNavGroup<SettingsTab>[] {
+  const matches = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(query));
+
+  return GROUP_IDS.map((group) => {
+    const groupLabel = loc.settings.navGroup[group];
+    const items = SETTINGS_TABS.filter((tab) => tab.group === group)
+      .map(({ id }) => ({
+        id,
+        label: id === 'updates' ? loc.updates.title : loc.settings.nav[id],
+        icon: TAB_ICONS[id],
+        badge: id === 'updates' && updateAvailable && (
+          <UpdateBadge data-testid="updates-tab-pill" label={loc.updates.badge} />
+        ),
+      }))
+      .filter((item) => matches(groupLabel, item.label, item.id, TAB_KEYWORDS[item.id]));
+    return { id: group, label: groupLabel, items };
+  }).filter((group) => group.items.length > 0);
+}
+
 export interface SettingsModalProps {
-  isOpen: boolean;
   onClose: () => void;
   activeTab: SettingsTab;
   onSelectTab: (tab: SettingsTab) => void;
   loc: Translations;
   /** Shows the update badge in the top-right corner of the Updates tab. */
-  updateAvailable?: boolean;
+  updateAvailable: boolean;
   /** Displayed subtly at the bottom of the Settings navigation rail. */
-  appVersion?: string;
+  appVersion: string;
   children: React.ReactNode;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
-  isOpen,
   onClose,
   activeTab,
   onSelectTab,
   loc,
-  updateAvailable = false,
+  updateAvailable,
   appVersion,
   children,
 }) => {
   const contentRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const groups = navGroups(loc, updateAvailable, searchQuery.trim().toLowerCase());
+  const firstMatch = groups.at(0)?.items.at(0);
 
   // Each tab starts at the top.
   useEffect(() => {
-    contentRef.current?.scrollTo?.({ top: 0 });
+    if (contentRef.current) contentRef.current.scrollTop = 0;
   }, [activeTab]);
-
-  useEffect(() => {
-    if (!isOpen) setSearchQuery('');
-  }, [isOpen]);
-
-  if (!isOpen) return null;
-
-  const groups: SettingsNavGroup<SettingsTab>[] = [];
-  for (const tab of SETTINGS_TABS) {
-    const items = groups.find((g) => g.id === tab.group)?.items;
-    const label = tab.id === 'updates' ? loc.updates.title : loc.settings.nav[tab.id];
-    const item = {
-      id: tab.id,
-      label,
-      icon: TAB_ICONS[tab.id],
-      badge:
-        tab.id === 'updates' && updateAvailable ? (
-          <UpdateBadge data-testid="updates-tab-pill" label={loc.updates.badge} />
-        ) : undefined,
-    };
-    if (items) (items as (typeof item)[]).push(item);
-    else groups.push({ id: tab.group, label: loc.settings.navGroup[tab.group as SettingsNavGroupId], items: [item] });
-  }
-
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredGroups: SettingsNavGroup<SettingsTab>[] = normalizedQuery
-    ? groups
-        .map((group) => {
-          const groupMatch = group.label?.toLowerCase().includes(normalizedQuery);
-          const matchingItems = group.items.filter(
-            (item) =>
-              groupMatch ||
-              item.label.toLowerCase().includes(normalizedQuery) ||
-              item.id.toLowerCase().includes(normalizedQuery) ||
-              TAB_KEYWORDS[item.id].toLowerCase().includes(normalizedQuery),
-          );
-          return { ...group, items: matchingItems };
-        })
-        .filter((group) => group.items.length > 0)
-    : groups;
-  const firstMatchedTab = filteredGroups[0]?.items[0]?.id;
 
   return (
     <ModalShell onClose={onClose} size="3xl" labelledBy="settings-title" className="h-[min(88vh,53.75rem)] max-h-[90vh]">
@@ -145,9 +124,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && firstMatchedTab) {
+                  if (e.key === 'Enter' && firstMatch) {
                     e.preventDefault();
-                    onSelectTab(firstMatchedTab);
+                    onSelectTab(firstMatch.id);
                   } else if (e.key === 'Escape' && searchQuery) {
                     e.stopPropagation();
                     setSearchQuery('');
@@ -166,28 +145,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             </div>
 
-            {filteredGroups.length > 0 ? (
+            {groups.length > 0 ? (
               <SettingsNav
-                groups={filteredGroups}
+                groups={groups}
                 value={activeTab}
                 onChange={onSelectTab}
                 label={loc.settings.title}
-                orientation="responsive"
                 tabId={tabElementId}
                 panelId={TAB_PANEL_ID}
               />
             ) : (
-              <div className="px-2 py-4 text-center text-xs text-fg-muted">
-                {loc.commandPalette.noResults}
-              </div>
+              <div className="px-2 py-4 text-center text-xs text-fg-muted">{loc.commandPalette.noResults}</div>
             )}
 
             {(appVersion || updateAvailable) && (
               <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/70 px-2 pt-2.5 @3xl:mt-auto @3xl:pt-3">
                 {appVersion && (
-                  <span className="font-mono text-2xs font-semibold tracking-wide text-fg-muted">
-                    v{appVersion}
-                  </span>
+                  <span className="font-mono text-2xs font-semibold tracking-wide text-fg-muted">v{appVersion}</span>
                 )}
                 {updateAvailable && (
                   <button

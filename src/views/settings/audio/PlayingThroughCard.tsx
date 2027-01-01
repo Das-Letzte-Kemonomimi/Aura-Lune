@@ -2,11 +2,16 @@ import React from 'react';
 import { AlertTriangle, Info } from '../../../components/ui/icons';
 import { Callout, Card, IconTile, Skeleton } from '../../../components/ui';
 import { fmt } from '../../../utils/fmt';
-import type { AudioSettingsProps } from './audioSettingsProps';
+import type { Translations } from '../../../i18n';
+import type { AudioOutputs } from '../../../types/audioDevices';
 import { bitDepthLabel, currentSink, findSink, isChoiceMissing, routedThrough, sampleRateLabel } from './outputModel';
 import { SINK_ICONS } from './sinkIcons';
 
-export type PlayingThroughCardProps = Pick<AudioSettingsProps, 'loc' | 'outputs'>;
+export interface PlayingThroughCardProps {
+  loc: Translations;
+  /** Output devices; `null` until first read. */
+  outputs: AudioOutputs | null;
+}
 
 /** The answer to "what am I hearing this on?": the device in use, its mode and format. */
 export const PlayingThroughCard: React.FC<PlayingThroughCardProps> = ({ loc, outputs }) => {

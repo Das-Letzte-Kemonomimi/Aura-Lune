@@ -41,10 +41,10 @@ function makeProps(overrides: Partial<UseHotkeysManagerProps> = {}) {
     handleIncreaseScale: vi.fn(),
     handleDecreaseScale: vi.fn(),
     handleResetScale: vi.fn(),
-    formatTime: (ms: number) => `${ms}ms`,
     formatVolumeValue: (vol: number) => `${Math.round(vol * 100)}%`,
     showMessage: vi.fn(),
-    t: getTranslations('en'),
+    loc: getTranslations('en'),
+    librarySearchInputRef: { current: null },
     ...overrides,
   } satisfies UseHotkeysManagerProps;
 }
@@ -102,7 +102,7 @@ describe('useHotkeysManager', () => {
         handleVolumeChange: latestVolumeChange,
         formatVolumeValue: (vol: number) => `${(20 * Math.log10(vol)).toFixed(1)} dB`,
         showMessage: latestNotify,
-        t: pl,
+        loc: pl,
       }),
     );
 
@@ -139,7 +139,7 @@ describe('useHotkeysManager', () => {
     press('KeyM', 'm');
     expect(props.handleToggleMute).toHaveBeenCalledTimes(1);
     expect(props.handleVolumeChange).not.toHaveBeenCalled();
-    expect(props.showMessage).toHaveBeenCalledWith(props.t.notifications.unmutedMsg);
+    expect(props.showMessage).toHaveBeenCalledWith(props.loc.notifications.unmutedMsg);
   });
 
   it('does not hijack modifier chords or <select> elements for bare hotkeys', () => {
@@ -174,16 +174,16 @@ describe('useHotkeysManager', () => {
       const pl = await loadLocale('pl');
       const { props } = renderHotkeys({
         statusRef: { current: { ...DEFAULT_PLAYBACK_STATUS, position_ms: 10_000, duration_ms: 60_000 } },
-        t: pl,
+        loc: pl,
       });
 
       press('ArrowRight', 'ArrowRight');
       expect(props.handleSeek).toHaveBeenLastCalledWith(15_000);
-      expect(props.showMessage).toHaveBeenLastCalledWith(pl.notifications.seekForwardMsg.replace('{0}', '15000ms'));
+      expect(props.showMessage).toHaveBeenLastCalledWith(pl.notifications.seekForwardMsg.replace('{0}', '0:15'));
 
       press('ArrowLeft', 'ArrowLeft');
       expect(props.handleSeek).toHaveBeenLastCalledWith(5_000);
-      expect(props.showMessage).toHaveBeenLastCalledWith(pl.notifications.seekBackMsg.replace('{0}', '5000ms'));
+      expect(props.showMessage).toHaveBeenLastCalledWith(pl.notifications.seekBackMsg.replace('{0}', '0:05'));
     });
 
     it('stays inside the track', () => {
@@ -253,6 +253,12 @@ describe('useHotkeysManager', () => {
       expect(props.setIsBigScreen).toHaveBeenCalledWith(false);
       expect(props.setIsSettingsOpen).toHaveBeenCalledWith(false);
       expect(props.setIsShortcutsModalOpen).toHaveBeenCalledWith(false);
+    });
+
+    it('leaves Escape to an input method that is composing text', () => {
+      const { props } = renderHotkeys();
+      press('Escape', 'Escape', { isComposing: true });
+      expect(props.setIsSettingsOpen).not.toHaveBeenCalled();
     });
 
     it('ignores bare keys while typing in a text field', () => {

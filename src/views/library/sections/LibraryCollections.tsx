@@ -17,7 +17,7 @@ const builtInCollections = (loc: LibraryViewProps['loc']): { id: SmartPlaylistFi
   { id: 'downloaded', label: loc.library.smartDownloaded, icon: Download },
 ];
 
-export type LibraryCollectionsProps = Pick<
+type LibraryCollectionsProps = Pick<
   LibraryViewProps,
   'loc' | 'smartPlaylistFilter' | 'setSmartPlaylistFilter' | 'smartPlaylists' | 'selectSmartPlaylist'
 >;

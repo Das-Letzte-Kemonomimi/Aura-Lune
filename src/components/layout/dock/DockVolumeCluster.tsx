@@ -21,12 +21,13 @@ export const DockVolumeCluster: React.FC<{
 }) => {
   const volume = useLiveVolume(volumeFallback);
   const titled = useShortcutTitle(loc);
+  const muteTitle = volume === 0 ? loc.bottomDock.mutedTooltip : loc.bottomDock.volumeTooltip;
   return (
     <ToolGroup className="flex items-center gap-1">
       <IconButton
         size="toolbar"
-        label={volume === 0 ? loc.bottomDock.mutedTooltip : loc.bottomDock.volumeTooltip}
-        title={titled('mute', volume === 0 ? loc.bottomDock.mutedTooltip : loc.bottomDock.volumeTooltip)}
+        label={muteTitle}
+        title={titled('mute', muteTitle)}
         onClick={onToggleMute}
       >
         <VolumeIcon gain={volume} />

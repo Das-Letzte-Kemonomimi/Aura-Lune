@@ -10,7 +10,6 @@ const loc = getTranslations('en');
 function renderMini(overrides: Partial<MiniPlayerWidgetProps> = {}) {
   const props: MiniPlayerWidgetProps = {
     loc,
-    language: 'en',
     title: 'Rain and Cappuccino',
     artist: 'Yorushika',
     album: 'Elma',
@@ -20,7 +19,6 @@ function renderMini(overrides: Partial<MiniPlayerWidgetProps> = {}) {
     onPlayPause: vi.fn(),
     onPrev: vi.fn(),
     onNext: vi.fn(),
-    onSeek: vi.fn(),
     onSeekPreview: vi.fn(),
     onSeekCommit: vi.fn(),
     onSeekCancel: vi.fn(),

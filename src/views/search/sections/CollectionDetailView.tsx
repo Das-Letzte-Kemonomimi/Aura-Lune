@@ -13,28 +13,27 @@ import { ServerPlaylistActions } from './ServerPlaylistActions';
 
 interface CollectionDetailViewProps {
   loc: Translations;
+  /** `null` while it loads. */
   collection: CollectionDetail | null;
-  isLoading: boolean;
   /** The addresses of the playing song, see `usePlayingCatalogUris`. */
-  playingUris?: readonly string[];
+  playingUris: readonly string[];
   /** Id of the track whose playback is being prepared. */
-  startingItemId?: string | null;
+  startingItemId: string | null;
   onBack: () => void;
   /** `wholeList` marks Play all and Shuffle, as opposed to playing one track of the list. */
   onPlayTracks: (tracks: CatalogItem[], startIndex?: number, wholeList?: boolean) => void;
   onQueueTracks: (tracks: CatalogItem[], mode: QueueInsertMode) => void;
   /** A server playlist was renamed or lost a track: load it again. */
-  onPlaylistChanged?: () => void;
-  onPlaylistDeleted?: () => void;
+  onPlaylistChanged: () => void;
+  onPlaylistDeleted: () => void;
   /** Queues a track, or the whole album or playlist, for download. */
-  onDownload?: (target: DownloadTarget) => void;
-  showMessage?: (msg: string, isError?: boolean) => void;
+  onDownload: (target: DownloadTarget) => void;
+  showMessage: (msg: string, isError?: boolean) => void;
 }
 
-export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.memo(({
+export const CollectionDetailView: React.FC<CollectionDetailViewProps> = ({
   loc,
   collection,
-  isLoading,
   playingUris,
   startingItemId,
   onBack,
@@ -46,7 +45,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   showMessage,
 }) => {
   const copy = resolveSearchCopy(loc);
-  if (isLoading || !collection) {
+  if (!collection) {
     return (
       <div className="flex flex-col gap-5">
         <Card variant="panel" padding="md" className="@container">
@@ -82,14 +81,12 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
     collection.provider_id === 'youtube' && (collection.kind === 'album' || collection.kind === 'playlist')
       ? collection.kind
       : null;
-  const changed = () => onPlaylistChanged?.();
   // A total that skips unknown lengths would be wrong, so it shows only when every track has one.
   const totalMs = playable.every((t) => t.duration_ms)
     ? playable.reduce((sum, t) => sum + (t.duration_ms ?? 0), 0)
     : 0;
 
   const handleShufflePlay = () => {
-    if (playable.length === 0) return;
     const shuffled = [...playable];
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -154,7 +151,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
                 </Button>
               </>
             )}
-            {downloadKind && onDownload && (
+            {downloadKind && (
               <CollectionDownloadButton
                 loc={loc}
                 collection={{ kind: downloadKind, id: collection.id, title: collection.title }}
@@ -165,8 +162,8 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
               <ServerPlaylistActions
                 loc={loc}
                 playlist={collection}
-                onRenamed={changed}
-                onDeleted={() => onPlaylistDeleted?.()}
+                onRenamed={onPlaylistChanged}
+                onDeleted={onPlaylistDeleted}
                 showMessage={showMessage}
               />
             )}
@@ -185,7 +182,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
           tracks={playable}
           playingUris={playingUris}
           startingItemId={startingItemId}
-          playlist={isServerPlaylist ? { id: collection.id, onChanged: changed } : undefined}
+          playlist={isServerPlaylist ? { id: collection.id, onChanged: onPlaylistChanged } : undefined}
           onPlay={(index) => onPlayTracks(playable, index)}
           onQueue={(track, mode) => onQueueTracks([track], mode)}
           onDownload={onDownload}
@@ -193,4 +190,4 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
       )}
     </div>
   );
-});
+};

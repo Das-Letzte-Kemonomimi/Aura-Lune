@@ -8,7 +8,7 @@ import type { SlideProps } from './slideProps';
 /** The listening style and the hours of the day behind it. */
 export const RhythmSlide = React.memo(function RhythmSlide({ recap, loc, format }: SlideProps) {
   const { rhythm } = recap;
-  const persona = derivePersonas(recap)[0];
+  const persona = derivePersonas(recap).at(0);
   const topHour = busiestHour(rhythm.by_hour);
 
   return (

@@ -8,7 +8,7 @@ import { invokeMock } from '../../test/ipcMock';
 import { fmt } from '../../utils/fmt';
 
 const t = getTranslations('en').healthCheck;
-const show = () => render(<AudioHealthCheckModal isOpen onClose={vi.fn()} currentLang="en" />);
+const show = () => render(<AudioHealthCheckModal onClose={vi.fn()} currentLang="en" />);
 
 describe('AudioHealthCheckModal', () => {
   afterEach(() => {

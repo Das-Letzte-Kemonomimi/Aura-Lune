@@ -12,7 +12,7 @@ interface ServerPlaylistActionsProps {
   playlist: CollectionDetail;
   onRenamed: () => void;
   onDeleted: () => void;
-  showMessage?: (msg: string, isError?: boolean) => void;
+  showMessage: (msg: string, isError?: boolean) => void;
 }
 
 /** Rename and delete for a playlist that lives on the user's own server. */

@@ -2,12 +2,12 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invokeMock } from '../test/ipcMock';
 import { downloadJobsStore } from '../state/volatileStores';
-import type { YtDlpJobDto, YtDlpJobItemDto, YtDlpProbeResultDto } from '../types/downloads';
+import type { YtDlpJobDto, YtDlpProbeResultDto } from '../types/downloads';
 import {
   upsertDownloadJob,
   useDownloadsManager,
-  YTDLP_ITEM_DONE_EVENT,
   YTDLP_PROGRESS_EVENT,
+  type DownloadPlaybackActions,
 } from './useDownloadsManager';
 
 type Listener = (event: { payload: unknown }) => void;
@@ -46,24 +46,13 @@ function makeJob(overrides: Partial<YtDlpJobDto> = {}): YtDlpJobDto {
   };
 }
 
-function makeItem(overrides: Partial<YtDlpJobItemDto> = {}): YtDlpJobItemDto {
-  return {
-    id: 'ytdlp-1-item-1',
-    external_id: null,
-    title: 'Sample Song',
-    state: 'Completed',
-    percent: 100,
-    downloaded_bytes: 1024,
-    total_bytes: 1024,
-    speed_bytes_per_sec: null,
-    eta_seconds: 0,
-    file_path: '/home/user/Music/Auralune/Sample Song.opus',
-    format: 'OPUS',
-    track: null,
-    error: null,
-    ...overrides,
-  };
-}
+const ACTIONS: DownloadPlaybackActions = {
+  onPlayTrack: vi.fn(),
+  onPlayPath: vi.fn(),
+  onAddToQueue: vi.fn(),
+  onAddTrackNext: vi.fn(),
+  onAddUriToQueue: vi.fn(),
+};
 
 describe('upsertDownloadJob', () => {
   it('appends new jobs and updates existing jobs in place', () => {
@@ -114,7 +103,7 @@ describe('useDownloadsManager', () => {
   });
 
   it('retries a list with the same limit and chosen songs', async () => {
-    const { result } = renderHook(() => useDownloadsManager());
+    const { result } = renderHook(() => useDownloadsManager(ACTIONS));
 
     await act(async () => {
       await result.current.retryJob(makeJob({ is_playlist: true, max_items: 5, selected_indices: [1, 3] }));
@@ -144,7 +133,7 @@ describe('useDownloadsManager', () => {
     });
 
     it('ignores the late answer and stays busy until the newest check ends', async () => {
-      const { result } = renderHook(() => useDownloadsManager());
+      const { result } = renderHook(() => useDownloadsManager(ACTIONS));
       act(() => void result.current.probeUrl('https://a.test'));
       act(() => void result.current.probeUrl('https://b.test'));
 
@@ -158,7 +147,7 @@ describe('useDownloadsManager', () => {
     });
 
     it('is free at once after clearing and drops a late result or error', async () => {
-      const { result } = renderHook(() => useDownloadsManager());
+      const { result } = renderHook(() => useDownloadsManager(ACTIONS));
       act(() => void result.current.probeUrl('https://a.test'));
       act(() => result.current.clearProbe());
       expect(result.current.isProbing).toBe(false);
@@ -173,7 +162,7 @@ describe('useDownloadsManager', () => {
   });
 
   it('probes URLs, enqueues, cancels, and reduces progress events', async () => {
-    const { result } = renderHook(() => useDownloadsManager());
+    const { result } = renderHook(() => useDownloadsManager(ACTIONS));
     await waitFor(() => expect(result.current.defaultDir).toBe('/home/user/Music/Auralune'));
 
     await act(async () => {
@@ -205,86 +194,6 @@ describe('useDownloadsManager', () => {
     });
     expect(downloadJobsStore.get()).toEqual([]);
   });
-
-  it('plays the first item and queues subsequent items when toggles are enabled', async () => {
-    const onLibraryUpdated = vi.fn();
-    const onPlayPath = vi.fn();
-    const onAddUriToQueue = vi.fn();
-
-    const { result } = renderHook(() =>
-      useDownloadsManager({ onLibraryUpdated, onPlayPath, onAddUriToQueue }),
-    );
-    await waitFor(() => expect(listeners.has(YTDLP_ITEM_DONE_EVENT)).toBe(true));
-
-    act(() => {
-      result.current.setAutoPlayFirst(true);
-      result.current.setAutoQueue(true);
-    });
-
-    act(() => {
-      listeners.get(YTDLP_ITEM_DONE_EVENT)?.({
-        payload: {
-          job_id: 'ytdlp-1',
-          item: makeItem({ id: 'i1', file_path: '/music/1.opus' }),
-        },
-      });
-      listeners.get(YTDLP_ITEM_DONE_EVENT)?.({
-        payload: {
-          job_id: 'ytdlp-1',
-          item: makeItem({ id: 'i2', file_path: '/music/2.opus' }),
-        },
-      });
-    });
-
-    expect(onLibraryUpdated).toHaveBeenCalledTimes(2);
-    expect(onPlayPath).toHaveBeenCalledTimes(1);
-    expect(onPlayPath).toHaveBeenCalledWith('/music/1.opus');
-    expect(onAddUriToQueue).toHaveBeenCalledTimes(1);
-    expect(onAddUriToQueue).toHaveBeenCalledWith('/music/2.opus');
-  });
-
-  describe('a second download of the same address', () => {
-    const delivered = makeItem({ id: 'old', file_path: '/music/1.opus' });
-
-    async function deliver(earlier: Partial<YtDlpJobDto>, paths: string[]) {
-      const onPlayPath = vi.fn();
-      const onAddUriToQueue = vi.fn();
-      const { result } = renderHook(() => useDownloadsManager({ onPlayPath, onAddUriToQueue }));
-      await waitFor(() => expect(listeners.has(YTDLP_ITEM_DONE_EVENT)).toBe(true));
-      act(() => {
-        result.current.setAutoPlayFirst(true);
-        result.current.setAutoQueue(true);
-        downloadJobsStore.set([
-          makeJob({ id: 'first', is_playlist: true, state: 'Completed', items: [delivered], ...earlier }),
-          makeJob({ id: 'second', is_playlist: true, state: 'Downloading' }),
-        ]);
-      });
-      act(() => {
-        for (const file_path of paths) {
-          listeners.get(YTDLP_ITEM_DONE_EVENT)?.({
-            payload: { job_id: 'second', item: makeItem({ id: file_path, file_path }) },
-          });
-        }
-      });
-      return { onPlayPath, onAddUriToQueue };
-    }
-
-    it('a retry neither plays nor queues the songs already delivered', async () => {
-      const { onPlayPath, onAddUriToQueue } = await deliver(
-        { completed_items: 1, total_items: 3 },
-        ['/music/1.opus', '/music/2.opus', '/music/3.opus'],
-      );
-
-      expect(onPlayPath.mock.calls).toEqual([['/music/2.opus']]);
-      expect(onAddUriToQueue.mock.calls).toEqual([['/music/3.opus']]);
-    });
-
-    it('plays again when the first download was complete', async () => {
-      const { onPlayPath } = await deliver({ completed_items: 1, total_items: 1 }, ['/music/1.opus']);
-
-      expect(onPlayPath.mock.calls).toEqual([['/music/1.opus']]);
-    });
-  });
 });
 
 describe('downloads at once', () => {
@@ -295,7 +204,7 @@ describe('downloads at once', () => {
 
   it('loads the saved number and saves a new one', async () => {
     storedAs('2');
-    const { result } = renderHook(() => useDownloadsManager({ visible: false }));
+    const { result } = renderHook(() => useDownloadsManager({ ...ACTIONS, visible: false }));
     await waitFor(() => expect(result.current.maxConcurrency).toBe(2));
 
     act(() => result.current.setMaxConcurrency(3));
@@ -306,7 +215,7 @@ describe('downloads at once', () => {
 
   it('keeps one at a time when the stored value is broken', async () => {
     storedAs('9');
-    const { result } = renderHook(() => useDownloadsManager({ visible: false }));
+    const { result } = renderHook(() => useDownloadsManager({ ...ACTIONS, visible: false }));
     await act(async () => {});
 
     expect(result.current.maxConcurrency).toBe(1);

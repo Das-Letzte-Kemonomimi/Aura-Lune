@@ -7,7 +7,7 @@ import { VOLUME_CURVE_STORAGE_KEY } from '../../hooks/useVolumeCurve';
 function renderSlider(gain: number) {
   const onGainChange = vi.fn();
   render(<VolumeSlider ariaLabel="Volume" gain={gain} onGainChange={onGainChange} />);
-  return { onGainChange, slider: screen.getByRole('slider', { name: 'Volume' }) as HTMLInputElement };
+  return { onGainChange, slider: screen.getByRole<HTMLInputElement>('slider', { name: 'Volume' }) };
 }
 
 function wheel(el: HTMLElement, deltaY: number, mods: { shiftKey?: boolean; ctrlKey?: boolean } = {}) {

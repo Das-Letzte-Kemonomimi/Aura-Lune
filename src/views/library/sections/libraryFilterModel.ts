@@ -32,7 +32,7 @@ export interface TrackFilters {
 export const NO_TRACK_FILTERS: TrackFilters = { genre: null, decade: null, minRating: null, tempo: null, key: null };
 
 /** First year of the decade of `year`; `null` when the year is unknown. */
-export const decadeOf = (year: number | null | undefined): number | null => (year && year > 0 ? Math.floor(year / 10) * 10 : null);
+const decadeOf = (year: number | null | undefined): number | null => (year && year > 0 ? Math.floor(year / 10) * 10 : null);
 
 export const decadeLabel = (decade: number): string => `${decade}–${decade + 9}`;
 

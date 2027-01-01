@@ -15,13 +15,13 @@ export interface RangePickerProps {
   className?: string;
 }
 
-const PRESET_LABELS: Record<RangePreset, (loc: Translations) => string> = {
-  last_7_days: (loc) => loc.stats.range7d,
-  last_30_days: (loc) => loc.stats.range30d,
-  last_90_days: (loc) => loc.stats.range90d,
-  month: (loc) => loc.stats.rangeMonth,
-  year: (loc) => loc.stats.rangeYear,
-  all_time: (loc) => loc.stats.rangeAll,
+const PRESET_LABELS: Record<RangePreset, keyof Translations['stats']> = {
+  last_7_days: 'range7d',
+  last_30_days: 'range30d',
+  last_90_days: 'range90d',
+  month: 'rangeMonth',
+  year: 'rangeYear',
+  all_time: 'rangeAll',
 };
 
 /** The range selector shared by the Stats tab and the Recap story: presets plus month and year pickers. */
@@ -42,7 +42,7 @@ export const RangePicker = React.memo(function RangePicker({
       <SegmentedControl
         size="sm"
         label={loc.stats.rangeLabel}
-        items={RANGE_PRESETS.map((preset) => ({ value: preset, label: PRESET_LABELS[preset](loc) }))}
+        items={RANGE_PRESETS.map((preset) => ({ value: preset, label: loc.stats[PRESET_LABELS[preset]] }))}
         value={selection.preset}
         onChange={(preset) => onSelectionChange({ ...selection, preset })}
       />

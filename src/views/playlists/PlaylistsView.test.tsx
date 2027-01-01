@@ -61,7 +61,6 @@ function buildProps(overrides: Partial<PlaylistsViewProps> = {}): PlaylistsViewP
     makeAlbum(4, 'Album 4', '/c4.jpg'),
   ];
   return {
-    layoutMaxWidth: 'max-w-7xl',
     loc,
     playlists: [
       makePlaylist({ id: 1, name: 'Pinned Night', pinned: true, description: 'Midnight vibes' }),
@@ -89,14 +88,13 @@ function buildProps(overrides: Partial<PlaylistsViewProps> = {}): PlaylistsViewP
     onAddPlaylistToQueue: vi.fn(),
     onPlayLibraryTrack: vi.fn(),
     onShuffleAll: vi.fn(),
-    refreshQueue: vi.fn().mockResolvedValue(undefined),
-    showMessage: vi.fn(),
-    formatTime: (ms) => `${Math.floor(ms / 60000)}:00`,
     onAddTrackToQueue: vi.fn(),
     onAddTrackNextToQueue: vi.fn(),
+    onAddUrisToQueue: vi.fn().mockResolvedValue(undefined),
     onToggleFavorite: vi.fn(),
     onSetTrackRating: vi.fn(),
     onShowTrackStats: vi.fn(),
+    smartPlaylists: { draft: null, openNew: vi.fn() } as unknown as PlaylistsViewProps['smartPlaylists'],
     onCreatePlaylistWithTracks: vi.fn().mockResolvedValue(undefined),
     onAddTracksToPlaylist: vi.fn().mockResolvedValue(true),
     onRemoveTrackFromPlaylist: vi.fn(),
@@ -187,12 +185,25 @@ describe('PlaylistsView', () => {
     expect(props.onReplacePlaylistTracks).toHaveBeenCalledWith(1, [11, 10, 10], loc.notifications.playlistOrderSavedMsg, true);
   });
 
+  it('offers to move a song only while the playlist is in its own order', () => {
+    render(<PlaylistsView {...openNight()} />);
+    const openRowMenu = () => fireEvent.click(screen.getAllByRole('button', { name: loc.library.moreActions }).at(-1)!);
+    openRowMenu();
+    expect(screen.getByRole('menuitem', { name: loc.queue.moveUp })).toBeTruthy();
+    openRowMenu();
+
+    sortByTitle();
+    openRowMenu();
+    expect(screen.getByRole('menu')).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: loc.queue.moveUp })).toBeNull();
+  });
+
   it('never saves an order while a search hides songs', () => {
     render(<PlaylistsView {...openNight()} />);
     sortByTitle();
     fireEvent.change(screen.getByRole('textbox', { name: loc.playlists.searchTracks }), { target: { value: 'alpha' } });
     expect(rows()).toHaveLength(1);
-    expect((screen.getByRole('button', { name: loc.playlists.saveOrder }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: loc.playlists.saveOrder }).disabled).toBe(true);
   });
 
   it('moves a song with Alt and an arrow key, only in the playlist order', () => {
@@ -306,7 +317,7 @@ describe('PlaylistsView', () => {
       openPlaylistMenu();
       fireEvent.click(screen.getByRole('menuitem', { name: loc.playlists.editDetails }));
     };
-    const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+    const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
     openEditor();
     fireEvent.change(field(loc.playlists.nameLabel), { target: { value: 'Typed name' } });
     fireEvent.change(field(loc.playlists.descriptionLabel), { target: { value: 'Typed text' } });
@@ -324,9 +335,10 @@ describe('PlaylistsView', () => {
   });
 
   it('adds a whole album through the Add songs dialog', async () => {
-    invokeMock.mockImplementation(async (cmd: string) =>
-      cmd === 'get_album_tracks' ? [makeTrack(20, 'One', 1), makeTrack(21, 'Two', 1)] : undefined,
-    );
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'query_library_tracks') return { tracks: [], total: 0 };
+      return cmd === 'get_album_tracks' ? [makeTrack(20, 'One', 1), makeTrack(21, 'Two', 1)] : undefined;
+    });
     const props = openNight();
     render(<PlaylistsView {...props} />);
     fireEvent.click(screen.getByRole('button', { name: loc.playlists.addTracks }));
@@ -374,7 +386,7 @@ describe('a long playlist', () => {
         <PlaylistsView {...props} />
       </main>,
     );
-    return { props, main: view.container.querySelector('main') as HTMLElement };
+    return { props, main: view.container.querySelector('main')! };
   };
 
   it('renders only the rows around the visible ones', () => {
@@ -398,7 +410,7 @@ describe('a long playlist', () => {
     fireEvent.scroll(main);
     expect(position(document.activeElement)).toBe(LENGTH - 1);
     expect(screen.getByRole('button', { name: loc.playlists.removeSelected })).toBeTruthy();
-    expect(longRows().every((row) => (within(row).getByRole('checkbox') as HTMLInputElement).checked)).toBe(true);
+    expect(longRows().every((row) => within(row).getByRole<HTMLInputElement>('checkbox').checked)).toBe(true);
   });
 
   it('drops a dragged song at its place in the playlist, not in the rendered rows', () => {
@@ -409,7 +421,7 @@ describe('a long playlist', () => {
       const top = (position(row) - 500) * 46;
       row.getBoundingClientRect = () => ({ top, height: 44 }) as DOMRect;
     }
-    const row = longRows().find((candidate) => position(candidate) === 500) as HTMLElement;
+    const row = longRows().find((candidate) => position(candidate) === 500)!;
     fireEvent.pointerDown(within(row).getByTitle(loc.queue.dragHandle), { button: 0, pointerId: 1, clientX: 0, clientY: 10 });
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 5 * 46 + 1 });
     fireEvent.pointerUp(window, { pointerId: 1 });

@@ -1,5 +1,7 @@
 /** Oscilloscope: the waveform of both channels on a graticule, with phosphor afterglow. */
-import type { Drawer } from '../drawState';
+import { createLayer } from '../../canvasArt';
+import type { CreateDrawer } from '../visualizer';
+import { createBackdrop } from './shared';
 
 /** Share of the height that a full-scale sample reaches from the middle line. */
 const FULL_SCALE = 0.46;
@@ -37,52 +39,46 @@ function drawGraticule(g: CanvasRenderingContext2D, width: number, height: numbe
   g.stroke();
 }
 
-function traceBeam(c: CanvasRenderingContext2D, samples: ArrayLike<number>, width: number, height: number): void {
-  const step = width / (samples.length - 1);
-  c.beginPath();
-  c.moveTo(0, height / 2 - samples[0] * height * FULL_SCALE);
-  for (let i = 1; i < samples.length; i++) c.lineTo(i * step, height / 2 - samples[i] * height * FULL_SCALE);
-}
+export const createOscilloscope: CreateDrawer = (stage) => {
+  const { ctx, width, height, dpr } = stage;
+  const drawGrid = createBackdrop(stage, (g) => drawGraticule(g, width, height));
+  const glass = createLayer(width * dpr, height * dpr);
+  glass.scale(dpr, dpr);
+  glass.lineWidth = 3;
 
-export const drawOscilloscope: Drawer = ({ ctx, width, height, dpr, dt, scope, isPlaying, rt }) => {
-  const w = Math.round(width * dpr);
-  const h = Math.round(height * dpr);
-  const grid = rt.layer('scope:grid', w, h, (g) => {
-    g.scale(dpr, dpr);
-    drawGraticule(g, width, height);
-  });
-  if (grid) ctx.drawImage(grid, 0, 0, width, height);
+  const traceBeam = (target: CanvasRenderingContext2D, samples: Float32Array) => {
+    const step = width / (samples.length - 1);
+    target.beginPath();
+    for (let i = 0; i < samples.length; i++) target.lineTo(i * step, height / 2 - samples[i] * height * FULL_SCALE);
+  };
 
-  const glass = rt.layer('scope:glass', w, h);
-  const g = glass?.getContext('2d');
-  if (glass && g) {
+  return ({ scope, isPlaying, dt }) => {
+    drawGrid();
     if (isPlaying) {
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.globalCompositeOperation = 'destination-out';
-      g.fillStyle = `rgba(0, 0, 0, ${(1 - Math.exp(-dt * AFTERGLOW_DECAY)).toFixed(3)})`;
-      g.fillRect(0, 0, width, height);
-      g.globalCompositeOperation = 'lighter';
-      g.lineWidth = 3;
+      glass.globalCompositeOperation = 'destination-out';
+      glass.fillStyle = `rgba(0, 0, 0, ${(1 - Math.exp(-dt * AFTERGLOW_DECAY)).toFixed(3)})`;
+      glass.fillRect(0, 0, width, height);
+      glass.globalCompositeOperation = 'lighter';
       for (const { channel, afterglow } of BEAMS) {
-        traceBeam(g, scope[channel], width, height);
-        g.strokeStyle = afterglow;
-        g.stroke();
+        traceBeam(glass, scope[channel]);
+        glass.strokeStyle = afterglow;
+        glass.stroke();
       }
-      g.globalCompositeOperation = 'source-over';
     }
-    ctx.drawImage(glass, 0, 0, width, height);
-  }
+    ctx.drawImage(glass.canvas, 0, 0, width, height);
 
-  ctx.save();
-  ctx.lineJoin = 'round';
-  for (const { channel, halo, core } of BEAMS) {
-    traceBeam(ctx, scope[channel], width, height);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = halo;
-    ctx.stroke();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = core;
-    ctx.stroke();
-  }
-  ctx.restore();
+    ctx.save();
+    ctx.lineJoin = 'round';
+    for (const { channel, halo, core } of BEAMS) {
+      traceBeam(ctx, scope[channel]);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = halo;
+      ctx.stroke();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = core;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return false;
+  };
 };

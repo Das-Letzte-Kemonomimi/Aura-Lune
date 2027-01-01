@@ -65,34 +65,84 @@ const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'].f
 /** Listening by hour of the day: quiet nights, a small morning peak, long evenings. */
 const HOUR_WEIGHTS = [2, 1, 0, 0, 0, 0, 1, 3, 5, 5, 4, 4, 5, 5, 5, 6, 8, 10, 12, 14, 16, 16, 12, 6];
 
+/** When each track joined the library and how it sounds. Albums join whole, most before the history starts. */
+function inventDetails(random, albums, now) {
+  return albums.flatMap((album) => {
+    const daysAgo = random.chance(0.35) ? random.int(HISTORY_DAYS, HISTORY_DAYS + 120) : random.int(4, HISTORY_DAYS);
+    const tempo = random.int(82, 148);
+    return album.map((track) => ({
+      id: track.id,
+      added_at: now - daysAgo * DAY,
+      bpm: Math.min(196, Math.max(58, tempo + random.int(-26, 26))),
+      initial_key: KEYS[random.weighted(KEYS.map((_, i) => 1 + ((i * 7) % 11)))],
+      is_favorite: Number(random.chance(0.08)),
+      rating: random.chance(0.15) ? random.int(3, 5) : 0,
+    }));
+  });
+}
+
+/** What plays in one sitting, and the settings every event of it shares. */
+function inventSession(random, { albums, albumWeights, tracks, trackWeights }) {
+  const album = random.chance(0.45) ? albums[random.weighted(albumWeights)] : null;
+  const shuffle = album === null && random.chance(0.7);
+  const sped = random.chance(0.25);
+  const settings = {
+    shuffle: Number(shuffle),
+    loop_mode: 'none',
+    dsp_engine: sped ? 'RubberBand' : 'Bypass',
+    tempo_ratio: sped ? 1.15 : 1,
+    pitch_semitones: 0,
+    eq_enabled: Number(random.chance(0.3)),
+    source_kind: 'queue',
+  };
+  const playlist = album
+    ? album.slice(0, random.int(4, 16))
+    : Array.from({ length: random.int(4, 14) }, () => tracks[random.weighted(trackWeights)]);
+  return { settings, playlist };
+}
+
 /** Invents what the user's own data would reveal or lacks. Same tracks, day and seed: same result. */
 export function generateHistory(tracks, { now, utcOffsetMin, seed = 20 }) {
   if (tracks.length === 0) return { details: [], events: [] };
   const random = createRandom(seed);
   const today = Math.floor((now + utcOffsetMin * 60) / DAY);
-
-  // Whole albums join the library together, most of them before the history starts.
   const albums = [...Map.groupBy(tracks, (track) => track.album_id ?? `track-${track.id}`).values()];
-  const details = new Map();
-  for (const album of albums) {
-    const daysAgo = random.chance(0.35) ? random.int(HISTORY_DAYS, HISTORY_DAYS + 120) : random.int(4, HISTORY_DAYS);
-    const tempo = random.int(82, 148);
-    for (const track of album) {
-      details.set(track.id, {
-        id: track.id,
-        added_at: now - daysAgo * DAY,
-        bpm: Math.min(196, Math.max(58, tempo + random.int(-26, 26))),
-        initial_key: KEYS[random.weighted(KEYS.map((_, i) => 1 + ((i * 7) % 11)))],
-        is_favorite: random.chance(0.08) ? 1 : 0,
-        rating: random.chance(0.15) ? random.int(3, 5) : 0,
-      });
-    }
-  }
-
+  const details = inventDetails(random, albums, now);
+  const addedAt = new Map(details.map((track) => [track.id, track.added_at]));
   // A few favourite albums and tracks get most of the plays, as in real listening.
   const albumWeights = albums.map(() => 1 / (random.int(1, albums.length) + 2));
   const trackWeights = tracks.map(() => 1 / (random.int(1, tracks.length) + 12));
+  const library = { albums, albumWeights, tracks, trackWeights };
   const events = [];
+
+  /** Plays one session from `clock` on and returns when it ends. */
+  const play = (clock) => {
+    const { settings, playlist } = inventSession(random, library);
+    for (const track of playlist) {
+      const skipped = random.chance(0.13);
+      const listened = Math.round(track.duration_ms * (skipped ? 0.05 + random.next() * 0.3 : 1));
+      const endedAt = clock + Math.max(1, Math.round(listened / 1000 / settings.tempo_ratio));
+      if (endedAt > now) break;
+      if (addedAt.get(track.id) <= clock) {
+        events.push({
+          play_key: `demo-${events.length}`,
+          track_id: track.id,
+          started_at: clock,
+          ended_at: endedAt,
+          utc_offset_min: utcOffsetMin,
+          listened_ms: listened,
+          track_duration_ms: track.duration_ms,
+          end_position_ms: listened,
+          end_reason: skipped ? 'skipped' : 'completed',
+          counted: Number(!skipped),
+          ...settings,
+        });
+      }
+      clock = endedAt + random.int(1, 4);
+    }
+    return clock;
+  };
+
   for (let daysAgo = HISTORY_DAYS; daysAgo >= 0; daysAgo -= 1) {
     const day = today - daysAgo;
     const weekend = [2, 3].includes(((day % 7) + 7) % 7); // Day 0, 1 January 1970, was a Thursday.
@@ -101,46 +151,10 @@ export function generateHistory(tracks, { now, utcOffsetMin, seed = 20 }) {
     const starts = Array.from({ length: random.int(1, weekend ? 3 : 2) }, () => random.weighted(HOUR_WEIGHTS));
     let clock = 0;
     for (const hour of starts.toSorted((a, b) => a - b)) {
-      clock = Math.max(clock + 45 * 60, day * DAY - utcOffsetMin * 60 + hour * 3600 + random.int(0, 3000));
-      const album = random.chance(0.45) ? albums[random.weighted(albumWeights)] : null;
-      const shuffle = album === null && random.chance(0.7);
-      const engine = random.chance(0.25) ? 'RubberBand' : 'Bypass';
-      const tempo = engine === 'RubberBand' ? 1.15 : 1;
-      const eq = random.chance(0.3) ? 1 : 0;
-      const session = album
-        ? album.slice(0, random.int(4, 16))
-        : Array.from({ length: random.int(4, 14) }, () => tracks[random.weighted(trackWeights)]);
-      for (const track of session) {
-        const skipped = random.chance(0.13);
-        const listened = Math.round(track.duration_ms * (skipped ? 0.05 + random.next() * 0.3 : 1));
-        const endedAt = clock + Math.max(1, Math.round(listened / 1000 / tempo));
-        if (endedAt > now) break;
-        if (details.get(track.id).added_at <= clock) {
-          events.push({
-            play_key: `demo-${events.length}`,
-            track_id: track.id,
-            started_at: clock,
-            ended_at: endedAt,
-            utc_offset_min: utcOffsetMin,
-            listened_ms: listened,
-            track_duration_ms: track.duration_ms,
-            end_position_ms: listened,
-            end_reason: skipped ? 'skipped' : 'completed',
-            counted: skipped ? 0 : 1,
-            shuffle: shuffle ? 1 : 0,
-            loop_mode: 'none',
-            dsp_engine: engine,
-            tempo_ratio: tempo,
-            pitch_semitones: 0,
-            eq_enabled: eq,
-            source_kind: 'queue',
-          });
-        }
-        clock = endedAt + random.int(1, 4);
-      }
+      clock = play(Math.max(clock + 45 * 60, day * DAY - utcOffsetMin * 60 + hour * 3600 + random.int(0, 3000)));
     }
   }
-  return { details: [...details.values()], events };
+  return { details, events };
 }
 
 function insertAll(db, table, rows) {

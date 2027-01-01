@@ -25,7 +25,7 @@ function MarkerFace({ marker }: { marker: WaveformMarker }) {
   }
 }
 
-export interface WaveformMarkerLaneProps {
+interface WaveformMarkerLaneProps {
   markers: readonly WaveformMarker[];
   durationMs: number;
   onJump: (marker: WaveformMarker) => void;

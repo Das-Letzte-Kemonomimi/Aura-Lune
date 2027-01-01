@@ -1,6 +1,7 @@
+import { rgba, withStops, type Rgb } from '../canvasArt';
 import { DEPTH_LAYERS } from './motion';
 import { rainfallScene, type RainSprites } from './rainfall';
-import { bakeSprite, createSprites, type Rgb } from './sprites';
+import { bakeSprite, createSprites } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 const COLORS: readonly Rgb[] = [
@@ -13,17 +14,16 @@ const STREAK_LENGTH = 60;
 const SPLASH_WIDTH = 26;
 const SPLASH_HEIGHT = 9;
 
-const rgba = ([red, green, blue]: Rgb, alpha: number) => `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-
 /** A streak with a fading tail above and a bright head below. */
 function paintStreak(ctx: CanvasRenderingContext2D, color: Rgb, width: number, resolution: number) {
   const top = -STREAK_LENGTH / 2;
   const head = STREAK_LENGTH / 2 - width;
-  const gradient = ctx.createLinearGradient(0, top, 0, head);
-  gradient.addColorStop(0, rgba(color, 0));
-  gradient.addColorStop(0.7, rgba(color, 0.65));
-  gradient.addColorStop(0.93, rgba(color, 1));
-  gradient.addColorStop(1, '#ffffff');
+  const gradient = withStops(ctx.createLinearGradient(0, top, 0, head), [
+    [0, rgba(color, 0)],
+    [0.7, rgba(color, 0.65)],
+    [0.93, rgba(color, 1)],
+    [1, '#ffffff'],
+  ]);
   ctx.fillStyle = gradient;
   ctx.shadowColor = rgba(color, 0.9);
   ctx.shadowBlur = 5 * resolution;

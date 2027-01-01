@@ -24,4 +24,23 @@ describe('useColumnDrag', () => {
 
     expect(result.current.drag).toBeNull();
   });
+
+  it('swallows the click that ends a drag, which the browser fires after the microtasks', async () => {
+    document.elementFromPoint = () => null;
+    const { result } = renderHook(() => useColumnDrag(vi.fn()));
+    const click = () => ({ preventDefault: vi.fn(), stopPropagation: vi.fn() }) as unknown as React.MouseEvent;
+
+    act(() => result.current.handlers('artist').onPointerDown(pointer(100, 1)));
+    act(() => result.current.handlers('artist').onPointerMove(pointer(140, 1)));
+    act(() => result.current.handlers('artist').onPointerUp());
+    await Promise.resolve();
+    const dragClick = click();
+    result.current.handlers('artist').onClickCapture(dragClick);
+    expect(dragClick.stopPropagation).toHaveBeenCalled();
+
+    await new Promise((resolve) => setTimeout(resolve));
+    const nextClick = click();
+    result.current.handlers('artist').onClickCapture(nextClick);
+    expect(nextClick.stopPropagation).not.toHaveBeenCalled();
+  });
 });

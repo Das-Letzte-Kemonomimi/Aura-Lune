@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '../api/ipc';
-import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
-import { albumsById, albumsByName, findAlbum } from '../utils/albumLookup';
-import { isProviderUri } from '../utils/providerUri';
 import { subscribeTrackUpdates } from '../state/trackUpdates';
+import type { AlbumRecord, TrackRecord } from '../types/library';
+import type { PlaybackStatus } from '../types/playback';
+import { albumsById, albumsByName, findAlbum } from '../utils/albumLookup';
+import { isRemoteUri } from '../utils/providerUri';
+import { useLoad } from './useLoad';
 
 export interface UseTrackResolutionOptions {
   albums: AlbumRecord[];
@@ -17,54 +19,36 @@ export interface UseTrackResolutionOptions {
 export function useTrackResolution({ albums, status, filePath, activeTrackId, libraryVersion }: UseTrackResolutionOptions) {
   // The library track that is playing, or else the selected one; none for radio and streams
   const [libraryTrack, setLibraryTrack] = useState<TrackRecord | null>(null);
+  const playing = status.current_track;
 
   // A playing file without an id is looked up by its path: the selected id may be an earlier song's.
-  const trackId = (status.current_track ? status.current_track.track_id : activeTrackId) ?? null;
-  const trackUri = status.current_track?.uri || filePath || '';
-  useEffect(() => {
-    const isRemote = isProviderUri(trackUri) || trackUri.startsWith('http://') || trackUri.startsWith('https://');
-    if (isRemote || (!trackId && !trackUri)) {
-      setLibraryTrack(null);
-      return;
-    }
-    let cancelled = false;
-    invoke<TrackRecord | null>('get_library_track', { trackId, path: trackUri || null })
-      .then((res) => {
-        if (!cancelled) setLibraryTrack(res ?? null);
-      })
-      .catch(() => {
-        if (!cancelled) setLibraryTrack(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [trackId, trackUri, libraryVersion]);
+  const trackId = playing ? playing.track_id : activeTrackId;
+  const path = playing?.uri || filePath || null;
+  useLoad(
+    [trackId, libraryVersion, path].join('|'),
+    async () =>
+      isRemoteUri(path) || (!trackId && !path)
+        ? null
+        : invoke<TrackRecord | null>('get_library_track', { trackId, path }),
+    setLibraryTrack,
+    () => setLibraryTrack(null),
+  );
 
   useEffect(
     () =>
       subscribeTrackUpdates((updater) => {
-        setLibraryTrack((prev) => (prev ? (updater([prev])[0] ?? prev) : prev));
+        setLibraryTrack((prev) => (prev ? (updater([prev]).at(0) ?? prev) : prev));
       }),
     [],
   );
 
-  // Resolve matching AlbumRecord (O(1) by ID; never fall back to title-only matching across different artists)
+  // By id first; by name only together with the artist, as different artists share album titles.
   const currentAlbum = useMemo(() => {
-    if (libraryTrack?.album_id) {
-      const found = albumsById(albums).get(libraryTrack.album_id);
-      if (found) return found;
-    }
-    return findAlbum(
-      albumsByName(albums),
-      status.current_track?.album,
-      libraryTrack?.album_artist || libraryTrack?.artist || status.current_track?.artist,
-    );
-  }, [
-    albums,
-    libraryTrack,
-    status.current_track?.album,
-    status.current_track?.artist,
-  ]);
+    const ownAlbum = libraryTrack?.album_id ? albumsById(albums).get(libraryTrack.album_id) : undefined;
+    if (ownAlbum) return ownAlbum;
+    const artist = libraryTrack?.album_artist || libraryTrack?.artist || playing?.artist;
+    return findAlbum(albumsByName(albums), playing?.album, artist);
+  }, [albums, libraryTrack, playing?.album, playing?.artist]);
 
   return { currentPlayingTrack: libraryTrack, currentAlbum };
 }

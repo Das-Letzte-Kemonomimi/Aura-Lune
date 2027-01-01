@@ -3,7 +3,7 @@ import { Button, FieldLabel, TextField } from '../../../components/ui';
 import type { ProviderStatus } from '../../../types/integrations';
 import type { SearchCopy } from '../searchCopy';
 
-export interface SelfHostedAuthFormProps {
+interface SelfHostedAuthFormProps {
   provider: ProviderStatus;
   copy: SearchCopy;
   isSubmitting: boolean;
@@ -43,11 +43,7 @@ export const SelfHostedAuthForm: React.FC<SelfHostedAuthFormProps> = ({
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        const ok = await onSubmit(serverUrl, serverUser, serverPass);
-        if (ok) {
-          setServerPass('');
-          onSuccess();
-        }
+        if (await onSubmit(serverUrl, serverUser, serverPass)) onSuccess();
       }}
       className="flex flex-col gap-2.5 border-t border-line pt-3"
     >

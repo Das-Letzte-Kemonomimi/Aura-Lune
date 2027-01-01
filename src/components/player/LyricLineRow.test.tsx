@@ -14,8 +14,7 @@ const baseProps = (overrides: Partial<LyricLineRowProps> = {}): LyricLineRowProp
   distance: 1,
   browsing: false,
   isTarget: false,
-  isSyncMode: false,
-  timeLabel: '',
+  timeLabel: null,
   syncActionLabel: 'Sync',
   syncTooltip: 'Set time',
   onLineClick: vi.fn(),
@@ -41,7 +40,7 @@ describe('LyricLineRow', () => {
   });
 
   it('is a button for the line, marked while it is sung, with the sync action beside it', () => {
-    const props = baseProps({ isSyncMode: true, isActive: true, timeLabel: '[00:12.34]' });
+    const props = baseProps({ isActive: true, timeLabel: '[00:12.34]' });
     render(<LyricLineRow {...props} />);
     fireEvent.click(screen.getByRole('button', { name: /Sync/ }));
     expect(props.onSetLineTime).toHaveBeenCalledWith(3);

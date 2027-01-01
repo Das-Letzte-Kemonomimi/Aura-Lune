@@ -26,7 +26,7 @@ describe('Drawer', () => {
         content
       </ModalShell>
     );
-    const { rerender } = render(<>{dialog}</>);
+    const { rerender } = render([dialog]);
     rerender(
       <>
         {dialog}

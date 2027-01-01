@@ -4,7 +4,7 @@ import { Button } from './Button';
 import { Card } from './Card';
 import { ArrowLeft } from './icons';
 
-export interface DetailHeroProps {
+interface DetailHeroProps {
   onBack: () => void;
   backLabel: string;
   title: React.ReactNode;

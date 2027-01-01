@@ -15,15 +15,15 @@ function PointIcon({ id, sinkKind }: PathPoint) {
   return <SinkIcon />;
 }
 
-export interface AudioPathNodeProps {
+interface AudioPathNodeProps {
   node: PathPoint | PathStage;
   /** The line runs on to the next node. */
   isLast: boolean;
   loc: Translations;
-  /** The stage is being switched off right now. */
-  busy?: boolean;
-  onTurnOff?: (stage: ProcessingStage) => void;
-  onOpen?: (target: StageTarget) => void;
+  /** A stage is being switched off right now. */
+  busy: boolean;
+  onTurnOff: (stage: ProcessingStage) => void;
+  onOpen: (target: StageTarget) => void;
 }
 
 /** One step of the signal path: a marker on the line, what it is, and what can be done about it. */
@@ -65,7 +65,7 @@ export const AudioPathNode: React.FC<AudioPathNodeProps> = ({ node, isLast, loc,
         </div>
         {isStage && (
           <div className="flex shrink-0 items-center gap-1.5">
-            {node.canTurnOff && onTurnOff && (
+            {node.canTurnOff && (
               <Button
                 size="sm"
                 disabled={busy}
@@ -75,7 +75,7 @@ export const AudioPathNode: React.FC<AudioPathNodeProps> = ({ node, isLast, loc,
                 {t.turnOff}
               </Button>
             )}
-            {target && onOpen && (
+            {target && (
               <Button size="sm" variant="ghost" aria-label={fmt(t.openStage, node.label)} onClick={() => onOpen(target)}>
                 {t.open}
               </Button>

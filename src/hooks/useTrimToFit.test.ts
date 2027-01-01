@@ -30,7 +30,7 @@ function makeBar(availableWidth: () => number) {
 describe('useTrimToFit', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', FakeResizeObserver);
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0) as unknown as number);
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0));
     vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
     vi.useFakeTimers();
   });

@@ -1,41 +1,30 @@
 import React, { useEffect, useState } from 'react';
-import type { Translations } from '../../i18n';
-import type { TrackRecord } from '../../types/library';
-import { SONG_CREDITS_EVENT, SONG_RADIO_EVENT } from '../../state/songActions';
-import { SOUND_MODEL_ID, openModelSettings } from '../../state/modelSettings';
-import type { ToastAction } from '../../hooks/useToasts';
 import { errorMessage, invoke } from '../../api/ipc';
+import { useLibraryActions, usePreferencesActions, usePreferencesState } from '../../contexts/appContexts';
+import { SOUND_MODEL_ID, openModelSettings } from '../../state/modelSettings';
+import { listenToSongActions } from '../../state/songActions';
 import type { SongRadio } from '../../types/discovery';
+import type { TrackRecord } from '../../types/library';
 import { fmt } from '../../utils/fmt';
 
 const SongCreditsModal = React.lazy(() => import('./SongCreditsModal').then((m) => ({ default: m.SongCreditsModal })));
 
-export interface SongActionsHostProps {
-  loc: Translations;
-  onPlay: (track: TrackRecord) => void;
-  showMessage: (message: string, isError?: boolean, action?: ToastAction) => void;
-}
-
-/** Listens for the actions of `state/songActions` and shows what they open. */
-export const SongActionsHost: React.FC<SongActionsHostProps> = ({ loc, onPlay, showMessage }) => {
+/** Answers the track menus that ask through `state/songActions`: always listening. */
+export function SongActionsHost() {
+  const { loc } = usePreferencesState();
+  const { showMessage } = usePreferencesActions();
+  const { handlePlayLibraryTrack } = useLibraryActions();
   const [creditsTrack, setCreditsTrack] = useState<TrackRecord | null>(null);
 
   useEffect(() => {
-    const openCredits = async (event: Event) => {
-      const trackId = (event as CustomEvent<number>).detail;
+    const openCredits = async (trackId: number) => {
       try {
         setCreditsTrack(await invoke<TrackRecord | null>('get_library_track', { trackId, path: null }));
       } catch (e: unknown) {
         showMessage(errorMessage(e), true);
       }
     };
-    window.addEventListener(SONG_CREDITS_EVENT, openCredits);
-    return () => window.removeEventListener(SONG_CREDITS_EVENT, openCredits);
-  }, [showMessage]);
-
-  useEffect(() => {
-    const startRadio = async (event: Event) => {
-      const trackId = (event as CustomEvent<number>).detail;
+    const startRadio = async (trackId: number) => {
       try {
         const radio = await invoke<SongRadio>('start_song_radio', { trackId });
         if (radio.model_missing) {
@@ -51,8 +40,10 @@ export const SongActionsHost: React.FC<SongActionsHostProps> = ({ loc, onPlay, s
         showMessage(fmt(loc.discovery.radioError, errorMessage(e)), true);
       }
     };
-    window.addEventListener(SONG_RADIO_EVENT, startRadio);
-    return () => window.removeEventListener(SONG_RADIO_EVENT, startRadio);
+    return listenToSongActions(
+      (trackId) => void openCredits(trackId),
+      (trackId) => void startRadio(trackId),
+    );
   }, [loc, showMessage]);
 
   if (!creditsTrack) return null;
@@ -63,9 +54,9 @@ export const SongActionsHost: React.FC<SongActionsHostProps> = ({ loc, onPlay, s
         key={creditsTrack.id}
         track={creditsTrack}
         loc={loc}
-        onPlay={onPlay}
+        onPlay={(track) => void handlePlayLibraryTrack(track)}
         onClose={() => setCreditsTrack(null)}
       />
     </React.Suspense>
   );
-};
+}

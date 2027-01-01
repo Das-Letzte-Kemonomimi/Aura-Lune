@@ -12,9 +12,8 @@ export interface LyricLineRowProps extends LyricLineProps {
   /** The listener is scrolling through the lyrics, so all of them should be easy to read. */
   browsing: boolean;
   isTarget: boolean;
-  isSyncMode: boolean;
-  /** Timestamp shown in sync mode. */
-  timeLabel: string;
+  /** Time of the line, shown with the button that sets it; `null` outside sync mode. */
+  timeLabel: string | null;
   syncActionLabel: string;
   syncTooltip: string;
   /** Stable handlers (receive the line index). */
@@ -37,7 +36,6 @@ export const LyricLineRow = React.memo(function LyricLineRow({
   distance,
   browsing,
   isTarget,
-  isSyncMode,
   timeLabel,
   syncActionLabel,
   syncTooltip,
@@ -47,8 +45,7 @@ export const LyricLineRow = React.memo(function LyricLineRow({
 }: LyricLineRowProps) {
   return (
     <div className={cn('flex max-w-full min-w-0 items-center gap-2.5 rounded-xl', isTarget && 'bg-accent-pink/20')}>
-      {/* Timestamp in sync mode */}
-      {isSyncMode && (
+      {timeLabel !== null && (
         <div className="flex shrink-0 items-center gap-1.5 pl-2">
           <Badge mono>{timeLabel}</Badge>
           <Button variant="secondary" size="sm" onClick={() => onSetLineTime(index)} title={syncTooltip} className="text-xxs">

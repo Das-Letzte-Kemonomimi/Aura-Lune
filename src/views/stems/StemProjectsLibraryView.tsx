@@ -1,18 +1,22 @@
 import React, { useState } from 'react';
-import {
-  Layers,
-  Play,
-  Trash2,
-  Edit3,
-  HardDrive,
-  Sparkles,
-} from '../../components/ui/icons';
+import { Layers, Play, Trash2, Edit3, HardDrive, Sparkles } from '../../components/ui/icons';
 import type { StemProject } from '../../types/analysis';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { getTranslations, type Language } from '../../i18n';
 import { useStemProjects } from '../../hooks/useStemProjects';
 import { fmt } from '../../utils/fmt';
-import { Badge, Button, Callout, Card, EmptyState, IconButton, PageHeader, TextField, ViewPage, ConfirmDialog } from '../../components/ui';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  IconButton,
+  PageHeader,
+  TextField,
+  ViewPage,
+} from '../../components/ui';
 import { StemProjectsCardSkeleton } from '../../components/layout/skeletons/MediaViewsSkeleton';
 
 interface StemProjectsLibraryViewProps {
@@ -29,7 +33,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
   const t = getTranslations(currentLang);
   const { projects, loading, error, deleteProject, renameProject } = useStemProjects(t);
   const [editingProjectId, setEditingProjectId] = useState<number | null>(null);
-  const [editingTitle, setEditingTitle] = useState<string>('');
+  const [editingTitle, setEditingTitle] = useState('');
   const [pendingDelete, setPendingDelete] = useState<{ id: number; title: string } | null>(null);
 
   const handleConfirmDelete = async () => {
@@ -58,7 +62,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
         return (
           <Badge tone="cyan" className="font-bold">
             <Sparkles size={10} className="motion-safe:animate-spin" />
-            {fmt(t.stems.statusSeparating, String(Math.round(project.progress * 100)))}
+            {fmt(t.stems.statusSeparating, Math.round(project.progress * 100))}
           </Badge>
         );
       case 'failed':
@@ -88,9 +92,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       </Card>
 
       {error && (
-        <Callout tone="danger">
-          {error}
-        </Callout>
+        <Callout tone="danger">{error}</Callout>
       )}
 
       {loading && projects.length === 0 ? (
@@ -114,7 +116,12 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
                         onChange={(e) => setEditingTitle(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') void handleSaveRename(project.id);
-                          if (e.key === 'Escape') setEditingProjectId(null);
+                          if (e.key === 'Escape') {
+                            // Only the edit ends, not the dialog around the list.
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setEditingProjectId(null);
+                          }
                         }}
                         className="flex-1"
                         autoFocus
@@ -142,7 +149,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
               {/* Technical info */}
               <div className="flex items-center gap-3.5 border-t border-line pt-2 text-xs text-fg-muted">
                 <span className="flex items-center gap-1">
-                  <Layers size={13} /> {fmt(t.stems.tracksCount, String(project.channels.length))}
+                  <Layers size={13} /> {fmt(t.stems.tracksCount, project.channels.length)}
                 </span>
                 <span className="flex items-center gap-1">
                   <HardDrive size={13} /> {formatBytes(project.disk_size_bytes)}

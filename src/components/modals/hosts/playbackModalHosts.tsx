@@ -14,7 +14,6 @@ import { useSnapshot } from '../../../state/snapshotStore';
 import { sleepCountdownStore } from '../../../state/volatileStores';
 import { fmt } from '../../../utils/fmt';
 import { formatTimeMs } from '../../../utils/timeFormat';
-import { buildExportFormProps } from '../exportModalProps';
 
 const DesktopLyricsOverlay = React.lazy(() => import('../../player/DesktopLyricsOverlay').then((m) => ({ default: m.DesktopLyricsOverlay })));
 const SleepTimerModal = React.lazy(() => import('../SleepTimerModal').then((m) => ({ default: m.SleepTimerModal })));
@@ -34,7 +33,6 @@ export function DesktopLyricsHost() {
 
   return (
     <DesktopLyricsOverlay
-      isOpen
       onClose={() => setShowDesktopLyrics(false)}
       trackTitle={playback.effectiveDisplayTitle}
       trackArtist={playback.effectiveDisplayArtist}
@@ -64,7 +62,6 @@ export function SleepTimerModalHost() {
 
   return (
     <SleepTimerModal
-      isOpen
       onClose={() => setIsSleepTimerOpen(false)}
       currentLang={language}
       remainingSec={sleepTimerRemainingSec}
@@ -76,40 +73,35 @@ export function SleepTimerModalHost() {
   );
 }
 
-/** Exports or converts a track. The form's props are built only while it is open. */
+/** Exports or converts a track. */
 export function ExportModalHost() {
-  const { language, loc } = usePreferencesState();
+  const { loc } = usePreferencesState();
   const { showMessage } = usePreferencesActions();
   const playback = usePlaybackState();
   const { setFilePath, addTrackToQueue } = usePlaybackActions();
   const { reverbEnabled, reverbLevel } = useDspState();
   const { handlePlayLibraryTrack, handleOpenContainingFolder } = useLibraryActions();
   const { setIsExportOpen, openAddToPlaylist } = useModalActions();
-  const close = () => setIsExportOpen(false);
 
   return (
     <ExportModal
-      onClose={close}
-      form={buildExportFormProps({
-        language,
-        loc,
-        transcode: playback.transcode,
-        currentPlayingTrack: playback.currentPlayingTrack,
-        status: playback.status,
-        filePath: playback.filePath,
-        setFilePath,
-        reverbEnabled,
-        reverbLevel,
-        loopPointA: playback.loopPointA,
-        loopPointB: playback.loopPointB,
-        currentTrackBookmarks: playback.currentTrackBookmarks,
-        onPlayLibraryTrack: handlePlayLibraryTrack,
-        onAddTrackToQueue: addTrackToQueue,
-        onAddToPlaylist: openAddToPlaylist,
-        onOpenContainingFolder: handleOpenContainingFolder,
-        onShowMessage: showMessage,
-        onClose: close,
-      })}
+      loc={loc}
+      transcode={playback.transcode}
+      currentPlayingTrack={playback.currentPlayingTrack}
+      status={playback.status}
+      filePath={playback.filePath}
+      onFilePathChange={setFilePath}
+      reverbEnabled={reverbEnabled}
+      reverbLevel={reverbLevel}
+      loopPointA={playback.loopPointA}
+      loopPointB={playback.loopPointB}
+      currentTrackBookmarks={playback.currentTrackBookmarks}
+      onPlayLibraryTrack={handlePlayLibraryTrack}
+      onAddTrackToQueue={addTrackToQueue}
+      onAddToPlaylist={openAddToPlaylist}
+      onOpenContainingFolder={handleOpenContainingFolder}
+      onShowMessage={showMessage}
+      onClose={() => setIsExportOpen(false)}
     />
   );
 }
@@ -124,7 +116,6 @@ export function LoopEditorModalHost() {
 
   return (
     <LoopEditorModal
-      isOpen
       onClose={() => setIsLoopEditorOpen(false)}
       loopPointA={loopPointA}
       loopPointB={loopPointB}
@@ -178,14 +169,13 @@ export function KeyBpmModalHost() {
 
   return (
     <KeyBpmModal
-      isOpen
       onClose={() => setIsKeyBpmModalOpen(false)}
       currentTrackTitle={currentPlayingTrack?.title || status.current_track?.title || undefined}
       currentTrackId={currentPlayingTrack?.id || activeTrackId || status.current_track?.track_id || undefined}
       currentTrackPath={currentPlayingTrack?.path || status.current_track?.uri || filePath || undefined}
-      pitchSemitones={status.pitch_semitones ?? 0}
-      tempoRatio={status.tempo_ratio ?? 1}
-      rateRatio={status.rate_ratio ?? 1}
+      pitchSemitones={status.pitch_semitones}
+      tempoRatio={status.tempo_ratio}
+      rateRatio={status.rate_ratio}
       onPitchChange={handlePitchChange}
       onTempoChange={handleTempoChange}
       onTrackKeyBpmUpdated={handleTrackKeyBpmUpdated}
@@ -212,9 +202,7 @@ export function TrackBookmarksModalHost() {
       onSeek={handleSeek}
       onClose={() => setIsBookmarksModalOpen(false)}
       onBookmarksUpdated={refreshTrackBookmarks}
-      onExportRange={(startMs, endMs) => {
-        if (startMs !== null && endMs !== null) transcode.handleExportLoopFromModal(startMs, endMs);
-      }}
+      onExportRange={transcode.handleExportLoopFromModal}
       onSetAsLoop={(startMs, endMs) => {
         if (startMs !== null) setLoopPointA(startMs);
         if (endMs !== null) setLoopPointB(endMs);

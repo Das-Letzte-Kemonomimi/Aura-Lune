@@ -1,40 +1,80 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import type { Translations } from '../../../i18n';
-import type { PointerEvent } from 'react';
-import { AlertTriangle, Check } from '../../ui/icons';
-import { freqToNormX, gainToNormY, PEQ_BAND_COLORS, type ParametricEqStateDto } from '../../../utils/parametricEqMath';
-import type { RefObject } from 'react';
 import { cn } from '../../../utils/cn';
+import {
+  PEQ_BAND_COLORS,
+  freqToNormX,
+  gainToNormY,
+  generateFrequencyResponseCurve,
+  normXToFreq,
+  normYToGain,
+  type ParametricBandDto,
+  type ParametricEqStateDto,
+} from '../../../utils/parametricEqMath';
+import { AlertTriangle, Check } from '../../ui/icons';
 
 /** Chart grid lines: frequencies (Hz) and gains (dB). */
 const FREQ_GRID_LINES = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
 const GAIN_GRID_LINES = [12, 6, 0, -6, -12, -18, -24];
 
-export type PeqResponseChartProps = {} & {
-  state: ParametricEqStateDto;
-  loc: Translations;
-  svgRef: RefObject<SVGSVGElement | null>;
-  draggingBandId: string | null;
-  handlePointerMove: (e: PointerEvent) => void;
-  handlePointerUp: (e: PointerEvent) => void;
-  svgAreaD: string;
-  svgPathD: string;
-  selectedBandId: string | null;
-  handlePointerDown: (bandId: string, e: PointerEvent) => void;
-};
+const CURVE_POINTS = 160;
+/** The chart's own units. It spans 20 Hz to 20 kHz and -24 to +12 dB. */
+const WIDTH = 1000;
+const HEIGHT = 360;
+const xOf = (freq: number) => freqToNormX(freq) * WIDTH;
+const yOf = (gainDb: number) => gainToNormY(gainDb) * HEIGHT;
 
+interface PeqResponseChartProps {
+  loc: Translations;
+  state: ParametricEqStateDto;
+  selectedBandId: string | null;
+  onSelectBand: (id: string) => void;
+  onDragBand: (id: string, patch: Pick<ParametricBandDto, 'freq' | 'gain_db'>) => void;
+  onDragEnd: () => void;
+}
+
+/** The response curve, with a node to drag for every band. */
 export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
-  draggingBandId,
-  handlePointerDown,
-  handlePointerMove,
-  handlePointerUp,
   loc,
-  selectedBandId,
   state,
-  svgAreaD,
-  svgPathD,
-  svgRef,
-}) => (
+  selectedBandId,
+  onSelectBand,
+  onDragBand,
+  onDragEnd,
+}) => {
+  const [draggingBandId, setDraggingBandId] = useState<string | null>(null);
+
+  const curve = useMemo(() => {
+    const points = generateFrequencyResponseCurve(state.bands, state.preamp_db, state.enabled, CURVE_POINTS);
+    return `M ${points.map(({ freq, db }) => `${xOf(freq).toFixed(1)},${yOf(db).toFixed(1)}`).join(' L ')}`;
+  }, [state]);
+
+  const handlePointerDown = (bandId: string, e: React.PointerEvent<SVGGElement>) => {
+    e.stopPropagation();
+    setDraggingBandId(bandId);
+    onSelectBand(bandId);
+    try {
+      e.currentTarget.ownerSVGElement?.setPointerCapture(e.pointerId);
+    } catch {
+      // Pointer capture may throw if the pointer is already released or synthetic.
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!draggingBandId) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    onDragBand(draggingBandId, {
+      freq: Math.round(normXToFreq((e.clientX - rect.left) / rect.width)),
+      gain_db: Math.round(normYToGain((e.clientY - rect.top) / rect.height) * 10) / 10,
+    });
+  };
+
+  const endDrag = () => {
+    setDraggingBandId(null);
+    onDragEnd();
+  };
+
+  return (
     <div className="relative h-60 overflow-hidden border-b border-line bg-modal">
       {/* Activity state indicator (Bypass vs active) */}
       <div
@@ -57,12 +97,12 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
       </div>
 
       <svg
-        ref={svgRef}
-        viewBox="0 0 1000 360"
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         preserveAspectRatio="none"
         className={cn('block size-full', draggingBandId ? 'cursor-grabbing' : 'cursor-default')}
         onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
       >
         <defs>
           <linearGradient id="peqAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -74,14 +114,14 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
 
         {/* Vertical grid (logarithmic frequencies) */}
         {FREQ_GRID_LINES.map((freq) => {
-          const x = freqToNormX(freq) * 1000;
+          const x = xOf(freq);
           return (
             <g key={`freq-${freq}`}>
               <line
                 x1={x}
                 y1={0}
                 x2={x}
-                y2={360}
+                y2={HEIGHT}
                 stroke="rgba(255, 255, 255, 0.06)"
                 strokeWidth="1"
                 strokeDasharray={freq === 1000 ? 'none' : '2,3'}
@@ -101,14 +141,14 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
 
         {/* Horizontal grid (gain in dB: -24 dB to +12 dB) */}
         {GAIN_GRID_LINES.map((db) => {
-          const y = gainToNormY(db, -24, 12) * 360;
+          const y = yOf(db);
           const isZero = db === 0;
           return (
             <g key={`gain-${db}`}>
               <line
                 x1={0}
                 y1={y}
-                x2={1000}
+                x2={WIDTH}
                 y2={y}
                 stroke={isZero ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.06)'}
                 strokeWidth={isZero ? '1.5' : '1'}
@@ -128,36 +168,28 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
         })}
 
         {/* Fill below the curve */}
-        {svgAreaD && <path d={svgAreaD} fill="url(#peqAreaGrad)" />}
+        <path d={`${curve} L ${WIDTH},${yOf(0)} L 0,${yOf(0)} Z`} fill="url(#peqAreaGrad)" />
 
         {/* Main frequency response curve */}
-        {svgPathD && (
-          <path
-            d={svgPathD}
-            fill="none"
-            stroke={state.enabled ? '#38bdf8' : 'rgba(255, 255, 255, 0.4)'}
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{
-              filter: state.enabled ? 'drop-shadow(0 0 6px rgba(56, 189, 248, 0.6))' : 'none',
-            }}
-          />
-        )}
+        <path
+          d={curve}
+          fill="none"
+          stroke={state.enabled ? '#38bdf8' : 'rgba(255, 255, 255, 0.4)'}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ filter: state.enabled ? 'drop-shadow(0 0 6px rgba(56, 189, 248, 0.6))' : 'none' }}
+        />
 
         {/* Band nodes (interactive drag points) */}
         {state.bands.map((band, idx) => {
-          const cx = freqToNormX(band.freq) * 1000;
-          const cy = gainToNormY(band.gain_db, -24, 12) * 360;
+          const cx = xOf(band.freq);
+          const cy = yOf(band.gain_db);
           const color = PEQ_BAND_COLORS[idx % PEQ_BAND_COLORS.length];
           const isSelected = band.id === selectedBandId;
 
           return (
-            <g
-              key={band.id}
-              className="cursor-pointer"
-              onPointerDown={(e) => handlePointerDown(band.id, e)}
-            >
+            <g key={band.id} className="cursor-pointer" onPointerDown={(e) => handlePointerDown(band.id, e)}>
               {/* Q factor range as a halo */}
               {isSelected && (
                 <circle
@@ -200,3 +232,4 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
       </svg>
     </div>
 );
+};

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   HOOK_MARKER,
   checkRepoHygiene,
+  collectChangedFiles,
   manageHooks,
   planAutoFixers,
   planDevChecks,
@@ -46,6 +47,14 @@ describe('validateCommitMessage', () => {
   });
 });
 
+describe('collectChangedFiles', () => {
+  it('lists the files of a new folder, not only the folder', () => {
+    spawnSync('git', ['init'], { cwd: root });
+    writeFile('crates/new/src/lib.rs', 'mod tests {}\n');
+    expect(collectChangedFiles(root)).toEqual(['crates/new/src/lib.rs']);
+  });
+});
+
 describe('checkRepoHygiene', () => {
   it('flags host #[cfg], inline mod tests, format!("file://"), and warns over 500 lines', () => {
     writeFile('src-tauri/src/commands/bad.rs', '#[cfg(target_os = "linux")]\npub fn x() {}\nmod tests {}\n');
@@ -77,6 +86,7 @@ describe('checkRepoHygiene', () => {
 describe('planDevChecks & planAutoFixers', () => {
   it('adds i18n/ipc checks and filters heavy steps in fast mode', () => {
     const files = ['src/locales/en.json', 'src-tauri/src/lib.rs', 'crates/domain/src/lib.rs', 'install.sh'];
+    writeFile('install.sh', 'true\n');
     const fullLabels = planDevChecks(files, root, { fast: false }).map((c) => c.label);
     expect(fullLabels).toContain('cargo clippy');
     expect(fullLabels).toContain('vitest run');
@@ -93,6 +103,10 @@ describe('planDevChecks & planAutoFixers', () => {
     expect(fastLabels).not.toContain('cargo clippy');
     expect(fastLabels).not.toContain('vitest run');
     expect(fastLabels.some((l) => l.startsWith('cargo test '))).toBe(false);
+
+    expect(planDevChecks(['src/data/changelog/unreleased.json'], root, { fast: true }).map((c) => c.label)).toContain(
+      'changelog:validate',
+    );
 
     expect(planAutoFixers(['src-tauri/src/lib.rs', 'skills/a/SKILL.md']).map((f) => f.label)).toEqual([
       'cargo fmt --all',

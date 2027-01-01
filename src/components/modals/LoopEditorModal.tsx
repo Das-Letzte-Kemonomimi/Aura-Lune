@@ -1,7 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { Play, RotateCcw, Clock, Check, AlertCircle, Scissors, Bookmark } from '../ui/icons';
-import { type Language, type Translations, getTranslations } from '../../i18n';
-
+import type { Translations } from '../../i18n';
 import { formatTimeMs } from '../../utils/timeFormat';
 import { currentPositionMs, useLivePositionMs, useLiveSelector } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
@@ -9,7 +8,6 @@ import { Button, Card, ModalBody, ModalFooter, ModalHeader, ModalShell, NudgeBut
 import { loopPointInputText, validateLoopInputs } from './loopEditorModel';
 
 export interface LoopEditorModalProps {
-  isOpen: boolean;
   onClose: () => void;
   loopPointA: number | null;
   loopPointB: number | null;
@@ -17,18 +15,12 @@ export interface LoopEditorModalProps {
   durationMs: number | null;
   onApplyLoop: (a: number | null, b: number | null) => void;
   onSeek: (positionMs: number) => void;
-  onExportLoop?: (a: number | null, b: number | null) => void;
-  onSaveAsTrackBookmarks?: (a: number | null, b: number | null) => void;
-  loc?: Translations;
-  currentLang?: Language;
+  onExportLoop: (a: number | null, b: number | null) => void;
+  onSaveAsTrackBookmarks: (a: number | null, b: number | null) => void;
+  loc: Translations;
 }
 
-export const LoopEditorModal: React.FC<LoopEditorModalProps> = (props) => {
-  if (!props.isOpen) return null;
-  return <LoopEditorModalInner {...props} />;
-};
-
-const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
+export const LoopEditorModal: React.FC<LoopEditorModalProps> = ({
   onClose,
   loopPointA,
   loopPointB,
@@ -38,15 +30,13 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
   onSeek,
   onExportLoop,
   onSaveAsTrackBookmarks,
-  loc: propLoc,
-  currentLang = 'pl',
+  loc,
 }) => {
-  const loc = propLoc || getTranslations(currentLang);
-  const [inputA, setInputA] = useState('');
-  const [inputB, setInputB] = useState('');
+  const [inputA, setInputA] = useState(() => loopPointInputText(loopPointA));
+  const [inputB, setInputB] = useState(() => loopPointInputText(loopPointB));
   const titleId = useId();
 
-  // Sync when loop bounds change while open
+  // The A and B shortcuts move the points while the editor is open.
   useEffect(() => {
     setInputA(loopPointInputText(loopPointA));
     setInputB(loopPointInputText(loopPointB));
@@ -56,21 +46,22 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
     validateLoopInputs(inputA, inputB, durationMs);
 
   const handleApply = () => {
-    if (!canApply) return;
     onApplyLoop(parsedA, parsedB);
     onClose();
   };
 
   const handleClear = () => {
     onApplyLoop(null, null);
-    setInputA('');
-    setInputB('');
     onClose();
   };
 
-  const invalidRange = !canApply;
-  const nothingSet = parsedA === null && parsedB === null;
-  const maxMs = durationMs ?? Number.MAX_SAFE_INTEGER;
+  const hasRange = canApply && (parsedA !== null || parsedB !== null);
+  const shared = { givenPositionMs, maxMs: durationMs ?? Number.MAX_SAFE_INTEGER, onSeek, loc };
+  const problems = [
+    !isOrderValid && loc.player.loopBMustBeGreaterThanA,
+    !isWithinTrack && loc.player.loopPointBeyondTrack,
+    !(isAValid && isBValid) && loc.player.invalidTimeFormat,
+  ].filter((problem) => problem !== false);
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="md" labelledBy={titleId}>
@@ -92,33 +83,21 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
 
         <LoopPointCard
           label={loc.player.loopPointA}
+          jumpLabel={loc.player.jumpToA}
           input={inputA}
           onInput={setInputA}
           parsed={parsedA}
           valid={isAValid}
-          placeholder="m:ss.mmm"
-          givenPositionMs={givenPositionMs}
-          maxMs={maxMs}
-          setNowLabel={loc.player.useCurrentPos}
-          jumpLabel={loc.player.jumpToA}
-          nudgeLabel={loc.loopEditor.nudgeLabel}
-          onSetNow={() => setInputA(loopPointInputText(currentPositionMs(givenPositionMs)))}
-          onSeek={onSeek}
+          {...shared}
         />
         <LoopPointCard
           label={loc.player.loopPointB}
+          jumpLabel={loc.player.jumpToB}
           input={inputB}
           onInput={setInputB}
           parsed={parsedB}
           valid={isBValid}
-          placeholder="m:ss.mmm"
-          givenPositionMs={givenPositionMs}
-          maxMs={maxMs}
-          setNowLabel={loc.player.useCurrentPos}
-          jumpLabel={loc.player.jumpToB}
-          nudgeLabel={loc.loopEditor.nudgeLabel}
-          onSetNow={() => setInputB(loopPointInputText(currentPositionMs(givenPositionMs)))}
-          onSeek={onSeek}
+          {...shared}
         />
 
         {/* Loop summary / validation */}
@@ -129,53 +108,37 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
               {loopDuration !== null ? `${loopDuration} ms (${(loopDuration / 1000).toFixed(3)} s)` : '--'}
             </span>
           </div>
-          {!isOrderValid && (
-            <div className="flex items-center gap-1.5 text-fg-secondary">
+          {problems.map((problem) => (
+            <div key={problem} className="flex items-center gap-1.5 text-fg-secondary">
               <AlertCircle size={14} />
-              <span>{loc.player.loopBMustBeGreaterThanA}</span>
+              <span>{problem}</span>
             </div>
-          )}
-          {!isWithinTrack && (
-            <div className="flex items-center gap-1.5 text-fg-secondary">
-              <AlertCircle size={14} />
-              <span>{loc.player.loopPointBeyondTrack}</span>
-            </div>
-          )}
-          {(!isAValid || !isBValid) && (
-            <div className="flex items-center gap-1.5 text-fg-secondary">
-              <AlertCircle size={14} />
-              <span>{loc.player.invalidTimeFormat}</span>
-            </div>
-          )}
+          ))}
         </Card>
       </ModalBody>
 
       <ModalFooter className="flex-col items-stretch gap-3">
         {/* What can be done with the range, above the buttons that close the editor */}
         <div className="flex flex-wrap gap-2">
-          {onExportLoop && (
-            <Button
-              size="sm"
-              disabled={invalidRange || nothingSet}
-              title={loc.loopEditor.exportLoopTitle}
-              onClick={() => {
-                onExportLoop(parsedA, parsedB);
-                onClose();
-              }}
-            >
-              <Scissors /> {loc.loopEditor.exportLoop}
-            </Button>
-          )}
-          {onSaveAsTrackBookmarks && (
-            <Button
-              size="sm"
-              disabled={invalidRange || nothingSet}
-              title={loc.loopEditor.saveBookmarksTitle}
-              onClick={() => onSaveAsTrackBookmarks(parsedA, parsedB)}
-            >
-              <Bookmark /> {loc.loopEditor.saveBookmarks}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            disabled={!hasRange}
+            title={loc.loopEditor.exportLoopTitle}
+            onClick={() => {
+              onExportLoop(parsedA, parsedB);
+              onClose();
+            }}
+          >
+            <Scissors /> {loc.loopEditor.exportLoop}
+          </Button>
+          <Button
+            size="sm"
+            disabled={!hasRange}
+            title={loc.loopEditor.saveBookmarksTitle}
+            onClick={() => onSaveAsTrackBookmarks(parsedA, parsedB)}
+          >
+            <Bookmark /> {loc.loopEditor.saveBookmarks}
+          </Button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -183,7 +146,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
             <RotateCcw /> {loc.player.clearLoop}
           </Button>
           <Button onClick={onClose}>{loc.common.cancel}</Button>
-          <Button variant="primary" onClick={handleApply} disabled={invalidRange}>
+          <Button variant="primary" onClick={handleApply} disabled={!canApply}>
             <Check /> {loc.player.applyAndClose}
           </Button>
         </div>
@@ -208,37 +171,21 @@ function PositionReadout({ givenMs }: { givenMs: number }) {
 
 interface LoopPointCardProps {
   label: string;
+  jumpLabel: string;
   input: string;
   onInput: (value: string) => void;
   parsed: number | null;
   valid: boolean;
-  placeholder: string;
   /** The position until the live one arrives. */
   givenPositionMs: number;
   maxMs: number;
-  setNowLabel: string;
-  jumpLabel: string;
-  nudgeLabel: string;
-  onSetNow: () => void;
   onSeek: (positionMs: number) => void;
+  loc: Translations;
 }
 
 /** Editor for one loop point: time field, "set now", "jump" and fine nudges. */
-function LoopPointCard({
-  label,
-  input,
-  onInput,
-  parsed,
-  valid,
-  placeholder,
-  givenPositionMs,
-  maxMs,
-  setNowLabel,
-  jumpLabel,
-  nudgeLabel,
-  onSetNow,
-  onSeek,
-}: LoopPointCardProps) {
+function LoopPointCard(props: LoopPointCardProps) {
+  const { label, jumpLabel, input, onInput, parsed, valid, givenPositionMs, maxMs, onSeek, loc } = props;
   // Nudges start from the point, or from the playhead while there is none.
   const nudgeBase = useLiveSelector((live) => parsed ?? (live.ready ? live.positionMs : givenPositionMs));
   return (
@@ -246,8 +193,8 @@ function LoopPointCard({
       <div className="flex items-center justify-between">
         <span className="text-sm font-extrabold text-fg">{label}</span>
         <div className="flex gap-1.5">
-          <Button size="sm" onClick={onSetNow}>
-            {setNowLabel}
+          <Button size="sm" onClick={() => onInput(loopPointInputText(currentPositionMs(givenPositionMs)))}>
+            {loc.player.useCurrentPos}
           </Button>
           {parsed !== null && (
             <Button size="sm" onClick={() => onSeek(parsed)} title={jumpLabel}>
@@ -264,7 +211,7 @@ function LoopPointCard({
           aria-invalid={!valid}
           value={input}
           onChange={(e) => onInput(e.target.value)}
-          placeholder={placeholder}
+          placeholder="m:ss.mmm"
           className={cn('flex-1', !valid && 'border-accent-red')}
         />
         <div className="min-w-25 text-right font-mono text-ui">
@@ -277,7 +224,7 @@ function LoopPointCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-1">
-        <span className="mr-1 text-xxs text-fg-muted">{nudgeLabel}</span>
+        <span className="mr-1 text-xxs text-fg-muted">{loc.loopEditor.nudgeLabel}</span>
         <NudgeButtons
           value={nudgeBase}
           onChange={(ms) => onInput(loopPointInputText(ms))}

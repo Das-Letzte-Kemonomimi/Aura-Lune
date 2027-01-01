@@ -1,18 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import type { Translations } from '../../i18n';
+import { usePreferencesActions, usePreferencesState } from '../../contexts/appContexts';
 import { DESCRIBE_PLAYLIST_EVENT } from '../../state/describePlaylist';
 
 const DescribePlaylistModal = React.lazy(() =>
   import('./DescribePlaylistModal').then((m) => ({ default: m.DescribePlaylistModal })),
 );
 
-export interface DescribePlaylistHostProps {
-  loc: Translations;
-  showMessage: (message: string, isError?: boolean) => void;
-}
-
-/** Opens "Describe a playlist" when asked through `state/describePlaylist`. */
-export const DescribePlaylistHost: React.FC<DescribePlaylistHostProps> = ({ loc, showMessage }) => {
+/** Opens "Describe a playlist" when asked through `state/describePlaylist`: always listening. */
+export function DescribePlaylistHost() {
+  const { loc } = usePreferencesState();
+  const { showMessage } = usePreferencesActions();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -28,4 +25,4 @@ export const DescribePlaylistHost: React.FC<DescribePlaylistHostProps> = ({ loc,
       <DescribePlaylistModal loc={loc} showMessage={showMessage} onClose={() => setOpen(false)} />
     </React.Suspense>
   );
-};
+}

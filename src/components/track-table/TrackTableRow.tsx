@@ -1,97 +1,100 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
-import { ALIGN_CLASS } from '../../views/library/sections/libraryColumnCells';
+import { fmt } from '../../utils/fmt';
+import { ALIGN_CLASS, TRACK_CELLS, type TableTrack, type TrackCellEnv } from '../../views/library/sections/libraryColumnCells';
 import { libraryColumn, type LibraryColumnId } from '../../views/library/sections/libraryColumnsModel';
-import { Checkbox } from '../ui';
-import { GripVertical } from '../ui/icons';
-import { trackTableRowHeight, trackTableRowSurface } from './rowStyles';
+import { RowGutter } from './RowGutter';
+import { trackTableRowSurface } from './rowStyles';
 
-export interface TrackTableRowProps {
+export interface TrackTableRowProps extends TableTrack {
   /** Position in the rendered list, for the keyboard and for reordering. */
   position: number;
   rowIndex: number;
-  /** Name of the selection checkbox, e.g. "Select Blue Bird". */
-  selectLabel: string;
-  current: boolean;
+  shown: readonly LibraryColumnId[];
+  isCurrent: boolean;
   selected: boolean;
   /** The one row in the tab order. */
   focusable: boolean;
   compact: boolean;
-  shown: readonly LibraryColumnId[];
-  renderCell: (id: LibraryColumnId) => React.ReactNode;
-  onPlay: () => void;
-  onToggle: (range: boolean) => void;
+  showCovers: boolean;
+  /** Exact height (px): the table renders only its visible rows. */
+  height: number;
+  env: TrackCellEnv;
   /** Shows a grip that starts a reorder. */
-  grip?: { label: string; onPointerDown: (e: React.PointerEvent) => void };
+  onDragStart?: (index: number, e: React.PointerEvent) => void;
   dropSide?: 'before' | 'after';
   dragged?: boolean;
-  /** Exact height (px) for a table that renders only its visible rows. */
-  height?: number;
 }
 
-/** One row of the Library and Playlists tables. A click plays it; Ctrl or Shift and a click select it. */
-export function TrackTableRow({
+/**
+ * One row of the Library and Playlists tables. A click plays it; Ctrl or Shift and a click select it.
+ * Memoised: a page of rows re-renders only where data changed.
+ */
+export const TrackTableRow = React.memo(function TrackTableRow({
+  track,
+  index,
+  album,
   position,
   rowIndex,
-  selectLabel,
-  current,
+  shown,
+  isCurrent,
   selected,
   focusable,
   compact,
-  shown,
-  renderCell,
-  onPlay,
-  onToggle,
-  grip,
+  showCovers,
+  height,
+  env,
+  onDragStart,
   dropSide,
   dragged,
-  height,
 }: TrackTableRowProps) {
+  const { loc, actions } = env;
+  const row = {
+    track,
+    index,
+    album,
+    isCurrent,
+    compact,
+    showCovers,
+    artistShown: shown.includes('artist'),
+    albumShown: shown.includes('album'),
+  };
   return (
     <div
       role="row"
       aria-rowindex={rowIndex}
-      aria-current={current || undefined}
+      aria-current={isCurrent || undefined}
       data-row={position}
       data-drop={dropSide}
       tabIndex={focusable ? 0 : -1}
-      style={height === undefined ? undefined : { height }}
-      onClick={(e) => (e.ctrlKey || e.metaKey || e.shiftKey ? onToggle(e.shiftKey) : onPlay())}
+      style={{ height }}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey) actions.toggleSelected(row, e.shiftKey);
+        else actions.play(row);
+      }}
       // Shift+click would also select the text between the two rows.
       onMouseDown={(e) => {
         if (e.shiftKey) e.preventDefault();
       }}
       className={cn(
         'track-row group relative grid scroll-mt-11 cursor-pointer grid-cols-(--track-cols) items-center outline-none focus-visible:ring-2 focus-visible:ring-accent-purple focus-visible:ring-inset',
-        compact ? trackTableRowHeight.compact : trackTableRowHeight.normal,
-        trackTableRowSurface(current, selected),
+        trackTableRowSurface(isCurrent, selected),
         dragged && 'opacity-45',
       )}
     >
-      <div role="cell" className="flex items-center gap-1 self-stretch pl-1.5" onClick={(e) => e.stopPropagation()}>
-        <Checkbox
-          aria-label={selectLabel}
-          tabIndex={-1}
-          checked={selected}
-          onChange={(e) => onToggle((e.nativeEvent as MouseEvent).shiftKey === true)}
-          className={cn(!selected && 'opacity-55 group-focus-within:opacity-100 group-hover:opacity-100')}
-        />
-        {grip && (
-          <span
-            role="presentation"
-            title={grip.label}
-            onPointerDown={grip.onPointerDown}
-            className="cursor-grab touch-none text-fg-muted group-hover:text-fg active:cursor-grabbing"
-          >
-            <GripVertical size={14} />
-          </span>
-        )}
-      </div>
+      <RowGutter
+        role="cell"
+        label={fmt(loc.library.selectRow, track.title)}
+        selected={selected}
+        onToggle={(range) => actions.toggleSelected(row, range)}
+        gripLabel={loc.queue.dragHandle}
+        onGripDown={onDragStart && ((e) => onDragStart(index, e))}
+      />
       {shown.map((id) => (
         <div key={id} role="cell" className={cn('flex min-w-0 items-center px-2', ALIGN_CLASS[libraryColumn(id).align])}>
-          {renderCell(id)}
+          {TRACK_CELLS[id](row, env)}
         </div>
       ))}
     </div>
   );
-}
+});

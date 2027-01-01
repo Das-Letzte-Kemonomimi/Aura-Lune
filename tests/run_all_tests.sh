@@ -33,27 +33,23 @@ FAST_MODE=false
 
 show_help() {
     echo -e "${PURPLE}🌸 Aura-Lune — CI/CD Parity Verification Runner${RESET}"
-    echo ""
-    echo "Usage:"
-    echo "  ./tests/run_all_tests.sh            Run full CI/CD test and quality suite"
-    echo "  ./tests/run_all_tests.sh --fix      Automatically format Rust code before running checks"
-    echo "  ./tests/run_all_tests.sh --bundle   Also test AppImage bundling (mirrors CI dev release job)"
-    echo "  ./tests/run_all_tests.sh --fast     Fast mode: run format, lint, typecheck, clippy (skips audio tests)"
-    echo "  ./tests/run_all_tests.sh --help     Show this help message"
-    echo ""
+    cat <<'EOF'
+
+Usage:
+  ./tests/run_all_tests.sh            Run full CI/CD test and quality suite
+  ./tests/run_all_tests.sh --fix      Automatically format Rust code before running checks
+  ./tests/run_all_tests.sh --bundle   Also test AppImage bundling (mirrors CI dev release job)
+  ./tests/run_all_tests.sh --fast     Fast mode: run format, lint, typecheck, clippy (skips audio tests)
+  ./tests/run_all_tests.sh --help     Show this help message
+
+EOF
 }
 
 for arg in "$@"; do
     case "$arg" in
-        --bundle|--appimage)
-            RUN_BUNDLE=true
-            ;;
-        --fix)
-            AUTO_FIX=true
-            ;;
-        --fast|--quick)
-            FAST_MODE=true
-            ;;
+        --bundle|--appimage) RUN_BUNDLE=true ;;
+        --fix) AUTO_FIX=true ;;
+        --fast|--quick) FAST_MODE=true ;;
         --help|-h)
             show_help
             exit 0
@@ -66,14 +62,28 @@ for arg in "$@"; do
     esac
 done
 
-START_TIME=$(date +%s)
-
 # Name and seconds of every finished stage, for the summary at the end.
 STAGE_NAMES=()
 STAGE_SECONDS=()
 record_stage() {
     STAGE_NAMES+=("$1")
     STAGE_SECONDS+=("$2")
+}
+
+fail() { # message hint
+    echo -e "${RED}❌ FAILED: $1${RESET}"
+    echo -e "${YELLOW}👉 $2${RESET}"
+    exit 1
+}
+
+run_stage() { # label name failure-message hint command...
+    local label="$1" name="$2" failure="$3" hint="$4" started=$SECONDS
+    shift 4
+    echo -e "${BLUE}[${label}] ${name}...${RESET}"
+    "$@" || fail "$failure" "$hint"
+    echo -e "${GREEN}✓ ${name} passed.${RESET}"
+    record_stage "$name" $((SECONDS - started))
+    echo ""
 }
 
 # Stage 3 runs in the background and writes its log and duration here.
@@ -106,30 +116,14 @@ if [[ "$AUTO_FIX" == true ]]; then
     echo ""
 fi
 
-# Stage 1: Rust Canonical Formatting Check
-STAGE_START=$SECONDS
-echo -e "${BLUE}[1/7] Checking Rust Canonical Code Formatting (cargo fmt --all --check)...${RESET}"
-if ! cargo fmt --all --check; then
-    echo -e "${RED}❌ FAILED: Rust code formatting mismatch detected!${RESET}"
-    echo -e "${YELLOW}👉 Run: cargo fmt --all to automatically fix.${RESET}"
-    exit 1
-fi
-echo -e "${GREEN}✓ Rust code formatting is 100% canonical.${RESET}"
-record_stage "Formatting (cargo fmt --all --check)" $((SECONDS - STAGE_START))
-echo ""
+run_stage "1/7" "Formatting (cargo fmt --all --check)" \
+    "Rust code formatting mismatch detected!" "Run: cargo fmt --all to automatically fix." \
+    cargo fmt --all --check
 
-# Stage 2: Frontend TypeScript Type Check & Production Vite Build
 # Not in the background: it rewrites dist/, which the Tauri crate reads while it compiles.
-STAGE_START=$SECONDS
-echo -e "${BLUE}[2/7] Running Frontend TypeScript Typecheck & Production Build...${RESET}"
-if ! npm --prefix "${ROOT_DIR}" run build; then
-    echo -e "${RED}❌ FAILED: TypeScript compilation or Vite bundling failed!${RESET}"
-    echo -e "${YELLOW}👉 Run: npm run build to view compiler diagnostics.${RESET}"
-    exit 1
-fi
-echo -e "${GREEN}✓ Frontend build succeeded with 0 diagnostics.${RESET}"
-record_stage "TypeScript & Production Vite Build" $((SECONDS - STAGE_START))
-echo ""
+run_stage "2/7" "TypeScript & Production Vite Build" \
+    "TypeScript compilation or Vite bundling failed!" "Run: npm run build to view compiler diagnostics." \
+    npm run build
 
 # Stage 3: Frontend Linting (oxlint) & Unit/Localization Tests (Vitest)
 # Runs while the Rust code compiles, and ends before the timing-sensitive audio tests start.
@@ -141,24 +135,16 @@ set -m # Gives the background job its own process group, so clean_up can stop al
 (
     trap - EXIT INT TERM
     started=$SECONDS
-    npm --prefix "${ROOT_DIR}" run lint || exit "$LINT_FAILED"
-    npm --prefix "${ROOT_DIR}" test || exit "$VITEST_FAILED"
+    npm run lint || exit "$LINT_FAILED"
+    npm test || exit "$VITEST_FAILED"
     echo $((SECONDS - started)) >"${FRONTEND_DIR}/seconds"
 ) >"${FRONTEND_DIR}/log" 2>&1 </dev/null &
 FRONTEND_PID=$!
 set +m
 
-# Stage 4: Strict Rust Clippy Analysis
-STAGE_START=$SECONDS
-echo -e "${BLUE}[4/7] Running Strict Rust Clippy Analysis (--all-targets --all-features -D warnings)...${RESET}"
-if ! cargo clippy --workspace --all-targets --all-features -- -D warnings; then
-    echo -e "${RED}❌ FAILED: Clippy reported warnings under -D warnings!${RESET}"
-    echo -e "${YELLOW}👉 CI enforces 0 warnings across all targets and features.${RESET}"
-    exit 1
-fi
-echo -e "${GREEN}✓ Rust codebase passed Clippy with 0 warnings.${RESET}"
-record_stage "Rust Clippy (--all-targets -D warnings)" $((SECONDS - STAGE_START))
-echo ""
+run_stage "4/7" "Rust Clippy (--all-targets -D warnings)" \
+    "Clippy reported warnings under -D warnings!" "CI enforces 0 warnings across all targets and features." \
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 if [[ "$FAST_MODE" == false ]]; then
     export GST_DEBUG="${GST_DEBUG:-2}"
@@ -172,15 +158,9 @@ if [[ "$FAST_MODE" == false ]]; then
         TEST_CMD=(cargo test --workspace --all-features -- --test-threads=1)
         COMPILE_CMD=(cargo test --workspace --all-features --no-run)
     fi
-    STAGE_START=$SECONDS
-    echo -e "${BLUE}Compiling the Rust tests while the frontend checks finish...${RESET}"
-    if ! "${COMPILE_CMD[@]}"; then
-        echo -e "${RED}❌ FAILED: The Rust tests did not compile!${RESET}"
-        echo -e "${YELLOW}👉 Run: ${COMPILE_CMD[*]} to inspect.${RESET}"
-        exit 1
-    fi
-    record_stage "Compiling the Rust Tests" $((SECONDS - STAGE_START))
-    echo ""
+    run_stage "4/7" "Compiling the Rust Tests" \
+        "The Rust tests did not compile!" "Run: ${COMPILE_CMD[*]} to inspect." \
+        "${COMPILE_CMD[@]}"
 fi
 
 # Stage 3, second half: collect the background result
@@ -190,82 +170,51 @@ wait "$FRONTEND_PID" || FRONTEND_STATUS=$?
 FRONTEND_PID=""
 cat "${FRONTEND_DIR}/log"
 if [[ "$FRONTEND_STATUS" -eq "$LINT_FAILED" ]]; then
-    echo -e "${RED}❌ FAILED: Frontend linter (oxlint) reported diagnostics!${RESET}"
-    echo -e "${YELLOW}👉 Run: npm run lint to inspect.${RESET}"
-    exit 1
+    fail "Frontend linter (oxlint) reported diagnostics!" "Run: npm run lint to inspect."
 elif [[ "$FRONTEND_STATUS" -ne 0 ]]; then
-    echo -e "${RED}❌ FAILED: Vitest test suite failed!${RESET}"
-    echo -e "${YELLOW}👉 Run: npm test to inspect failed tests.${RESET}"
-    exit 1
+    fail "Vitest test suite failed!" "Run: npm test to inspect failed tests."
 fi
 echo -e "${GREEN}✓ Frontend lint, unit tests, and i18n parity passed (100% green).${RESET}"
 record_stage "Frontend Lint & Vitest Suite (in background)" "$(<"${FRONTEND_DIR}/seconds")"
 echo ""
 
-# Stage 5: Rust Workspace Test Suite
+# The workspace tests include the desktop smoke test, so it only runs on its own in --fast mode.
 if [[ "$FAST_MODE" == true ]]; then
     echo -e "${YELLOW}[5/7] Fast mode enabled: Skipping full audio engine test suite.${RESET}"
     echo ""
+    SMOKE_CMD=(cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture)
+    run_stage "6/7" "Desktop Smoke Test" \
+        "Desktop smoke test failed!" "Run: ${SMOKE_CMD[*]} to debug." \
+        "${SMOKE_CMD[@]}"
 else
-    STAGE_START=$SECONDS
-    echo -e "${BLUE}[5/7] Running Rust Workspace Tests (12 Crates + Integration)...${RESET}"
-    if ! "${TEST_CMD[@]}"; then
-        echo -e "${RED}❌ FAILED: Cargo workspace test suite reported failures!${RESET}"
-        echo -e "${YELLOW}👉 Run: GST_DEBUG=2 ${TEST_CMD[*]} to debug.${RESET}"
-        exit 1
-    fi
-    echo -e "${GREEN}✓ All workspace unit and integration tests passed.${RESET}"
-    record_stage "Rust Workspace Tests" $((SECONDS - STAGE_START))
-    echo ""
-fi
-
-# Stage 6: Desktop Backend Smoke Integration Test (stage 5 already includes it,
-# so it only runs on its own in --fast mode)
-if [[ "$FAST_MODE" == true ]]; then
-    STAGE_START=$SECONDS
-    echo -e "${BLUE}[6/7] Running Desktop Smoke Integration Test (desktop_smoke_test)...${RESET}"
-    if ! cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture; then
-        echo -e "${RED}❌ FAILED: Desktop smoke test failed!${RESET}"
-        echo -e "${YELLOW}👉 Run: cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture to debug.${RESET}"
-        exit 1
-    fi
-    echo -e "${GREEN}✓ Desktop smoke test passed successfully.${RESET}"
-    record_stage "Desktop Smoke Test" $((SECONDS - STAGE_START))
-else
+    run_stage "5/7" "Rust Workspace Tests" \
+        "Cargo workspace test suite reported failures!" "Run: GST_DEBUG=2 ${TEST_CMD[*]} to debug." \
+        "${TEST_CMD[@]}"
     echo -e "${GREEN}[6/7] Desktop smoke test already ran as part of stage 5.${RESET}"
-fi
-echo ""
-
-# Stage 7: Shell Script Syntax Validation (install.sh, packaging/, tests/)
-STAGE_START=$SECONDS
-echo -e "${BLUE}[7/7] Validating Shell Scripts Syntax (bash -n)...${RESET}"
-bash -n "${ROOT_DIR}/install.sh"
-while IFS= read -r -d '' script; do
-    bash -n "$script"
-done < <(find "${ROOT_DIR}/packaging" "${ROOT_DIR}/tests" -name '*.sh' -print0)
-echo -e "${GREEN}✓ All shell scripts have valid syntax.${RESET}"
-record_stage "Shell Scripts Syntax Validation" $((SECONDS - STAGE_START))
-echo ""
-
-# Optional Stage: AppImage Bundle Test (matches CI publish-dev-release)
-if [[ "$RUN_BUNDLE" == true ]]; then
-    STAGE_START=$SECONDS
-    echo -e "${BLUE}[Optional] Testing Tauri AppImage Packaging (tauri build --bundles appimage)...${RESET}"
-    if ! npm --prefix "${ROOT_DIR}" run tauri build -- --bundles appimage; then
-        echo -e "${RED}❌ FAILED: Tauri AppImage packaging failed!${RESET}"
-        echo -e "${YELLOW}👉 Check if libayatana-appindicator3-dev, librsvg2-dev, and libfuse2 are installed.${RESET}"
-        exit 1
-    fi
-    echo -e "${GREEN}✓ AppImage bundle built successfully!${RESET}"
-    record_stage "Tauri AppImage Packaging" $((SECONDS - STAGE_START))
     echo ""
 fi
 
-END_TIME=$(date +%s)
-TOTAL_DURATION=$((END_TIME - START_TIME))
+# `|| return`: errexit is off inside a command that run_stage checks.
+check_shell_scripts() {
+    local script
+    while IFS= read -r -d '' script; do
+        bash -n "$script" || return
+    done < <(find install.sh packaging tests -name '*.sh' -print0)
+}
+run_stage "7/7" "Shell Scripts Syntax Validation" \
+    "A shell script has a syntax error!" "Run: bash -n <file> to inspect." \
+    check_shell_scripts
+
+# Matches CI publish-dev-release
+if [[ "$RUN_BUNDLE" == true ]]; then
+    run_stage "Optional" "Tauri AppImage Packaging" \
+        "Tauri AppImage packaging failed!" \
+        "Check if libayatana-appindicator3-dev, librsvg2-dev, and libfuse2 are installed." \
+        npm run tauri build -- --bundles appimage
+fi
 
 echo -e "${GREEN}🌸 ========================================================== 🌸${RESET}"
-echo -e "${BOLD}${GREEN}  ✓ ALL CI/CD PARITY CHECKS PASSED! (${TOTAL_DURATION}s)               ${RESET}"
+echo -e "${BOLD}${GREEN}  ✓ ALL CI/CD PARITY CHECKS PASSED! (${SECONDS}s)               ${RESET}"
 for i in "${!STAGE_NAMES[@]}"; do
     printf "${CYAN}  %-46s [PASSED] %4ds${RESET}\n" "${STAGE_NAMES[$i]}" "${STAGE_SECONDS[$i]}"
 done

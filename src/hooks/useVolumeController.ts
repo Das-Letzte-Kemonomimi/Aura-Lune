@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
-import { setSetting } from '../api/settings';
+import { useEffect, useRef, type RefObject } from 'react';
+import { invoke } from '../api/ipc';
+import { saveSetting } from '../api/settings';
 import { currentVolume, livePlayback } from '../state/livePlayback';
 import type { PlaybackStatus } from '../types/playback';
-import type { Translations } from '../i18n';
+import { useAttempt, type Messenger } from './useAttempt';
+import { useStableCallback } from './useStableCallback';
 
 /** Engine ramp for "instant" volume: short enough to feel immediate, long enough to avoid clicks. */
 export const INSTANT_VOLUME_RAMP_MS = 15;
@@ -17,30 +18,28 @@ const INTERACTION_HOLD_MS = 400;
 
 type Timer = ReturnType<typeof setTimeout>;
 
-function clearFrame(ref: React.RefObject<number | null>): void {
+function clearFrame(ref: RefObject<number | null>): void {
   if (ref.current !== null) cancelAnimationFrame(ref.current);
   ref.current = null;
 }
 
-export interface UseVolumeControllerOptions {
-  statusRef: React.RefObject<PlaybackStatus>;
+/** Only the live store: App state does not follow the volume, so `App` does not render for it. */
+const showVolume = (volume: number) => livePlayback.publish({ volume });
+
+export interface UseVolumeControllerOptions extends Messenger {
+  statusRef: RefObject<PlaybackStatus>;
   instantVolume: boolean;
-  showMessage: (msg: string, isError?: boolean) => void;
-  loc: Translations;
 }
 
 /** Volume and mute: moves the slider at once, sends at most one change per frame, saves the last level. */
 export function useVolumeController({ statusRef, instantVolume, showMessage, loc }: UseVolumeControllerOptions) {
+  const attempt = useAttempt({ showMessage, loc });
   const lastNonZeroVolRef = useRef<number>(1.0);
-  const instantVolumeRef = useRef<boolean>(instantVolume);
-  useEffect(() => {
-    instantVolumeRef.current = instantVolume;
-  }, [instantVolume]);
 
   /** True while the listener moves the volume: status events must not pull the slider back. */
   const isVolumeInteractingRef = useRef<boolean>(false);
-  const interactionTimerRef = useRef<Timer | null>(null);
-  const saveTimerRef = useRef<Timer | null>(null);
+  const interactionTimerRef = useRef<Timer>(undefined);
+  const saveTimerRef = useRef<Timer>(undefined);
   const sliderFrameRef = useRef<number | null>(null);
   const sendFrameRef = useRef<number | null>(null);
   const pendingVolumeRef = useRef<number | null>(null);
@@ -49,113 +48,83 @@ export function useVolumeController({ statusRef, instantVolume, showMessage, loc
     () => () => {
       clearFrame(sliderFrameRef);
       clearFrame(sendFrameRef);
-      if (interactionTimerRef.current) clearTimeout(interactionTimerRef.current);
+      clearTimeout(interactionTimerRef.current);
       // Quitting saves the engine volume anyway (src-tauri/src/setup/shutdown.rs).
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      clearTimeout(saveTimerRef.current);
     },
     [],
   );
 
-  const send = useCallback(
-    (volume: number, fadeMs: number) => {
-      invoke('set_volume', { volume, smooth: true, fadeMs }).catch((e: unknown) => {
-        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-      });
-    },
-    [showMessage, loc],
-  );
+  const send = (volume: number, fadeMs: number) =>
+    void attempt(() => invoke('set_volume', { volume, smooth: true, fadeMs }));
 
   /** Sends the first change of a drag at once and the later ones together, once per frame. */
-  const sendCoalesced = useCallback(
-    (volume: number, fadeMs: number) => {
-      pendingVolumeRef.current = volume;
-      if (sendFrameRef.current !== null) return;
-      send(volume, fadeMs);
-      sendFrameRef.current = requestAnimationFrame(() => {
-        sendFrameRef.current = null;
-        const latest = pendingVolumeRef.current;
-        if (latest === null || latest === volume) return;
-        pendingVolumeRef.current = null;
-        send(latest, fadeMs);
-      });
-    },
-    [send],
-  );
-
-  /** Only the live store: App state does not follow the volume, so `App` does not render for it. */
-  const showVolume = useCallback((volume: number) => livePlayback.publish({ volume }), []);
+  const sendCoalesced = (volume: number, fadeMs: number) => {
+    pendingVolumeRef.current = volume;
+    if (sendFrameRef.current !== null) return;
+    send(volume, fadeMs);
+    sendFrameRef.current = requestAnimationFrame(() => {
+      sendFrameRef.current = null;
+      const latest = pendingVolumeRef.current;
+      if (latest === null || latest === volume) return;
+      pendingVolumeRef.current = null;
+      send(latest, fadeMs);
+    });
+  };
 
   /** Moves the slider along the engine's own ramp. */
-  const animateSlider = useCallback(
-    (target: number) => {
-      const start = currentVolume(statusRef.current.volume);
-      if (Math.abs(start - target) <= 0.01) {
-        showVolume(target);
-        return;
-      }
-      const startedAt = performance.now();
-      const step = (now: number) => {
-        const progress = Math.min(1, (now - startedAt) / SMOOTH_JUMP_RAMP_MS);
-        if (progress >= 1) {
-          sliderFrameRef.current = null;
-          showVolume(target);
-          return;
-        }
-        showVolume(start + (target - start) * 0.5 * (1 - Math.cos(Math.PI * progress)));
-        sliderFrameRef.current = requestAnimationFrame(step);
-      };
-      sliderFrameRef.current = requestAnimationFrame(step);
-    },
-    [showVolume, statusRef],
-  );
+  const animateSlider = (target: number) => {
+    const start = currentVolume(statusRef.current.volume);
+    if (Math.abs(start - target) <= 0.01) {
+      showVolume(target);
+      return;
+    }
+    const startedAt = performance.now();
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / SMOOTH_JUMP_RAMP_MS);
+      const isDone = progress >= 1;
+      showVolume(isDone ? target : start + (target - start) * 0.5 * (1 - Math.cos(Math.PI * progress)));
+      sliderFrameRef.current = isDone ? null : requestAnimationFrame(step);
+    };
+    sliderFrameRef.current = requestAnimationFrame(step);
+  };
 
   /** `immediate` marks a finished change (a click, a key, the end of a drag). */
-  const handleVolumeChange = useCallback(
-    (volume: number, immediate = false) => {
-      const clamped = Math.max(0, Math.min(1.0, volume));
+  const handleVolumeChange = useStableCallback((volume: number, immediate?: boolean) => {
+    const clamped = Math.max(0, Math.min(1.0, volume));
 
-      isVolumeInteractingRef.current = true;
-      if (interactionTimerRef.current) clearTimeout(interactionTimerRef.current);
-      interactionTimerRef.current = setTimeout(() => {
-        isVolumeInteractingRef.current = false;
-        interactionTimerRef.current = null;
-      }, INTERACTION_HOLD_MS);
+    isVolumeInteractingRef.current = true;
+    clearTimeout(interactionTimerRef.current);
+    interactionTimerRef.current = setTimeout(() => {
+      isVolumeInteractingRef.current = false;
+    }, INTERACTION_HOLD_MS);
 
-      // Persist while running, not only on quit: a crash or a kill keeps the last level.
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(() => {
-        saveTimerRef.current = null;
-        setSetting('playback_volume', String(clamped)).catch((e: unknown) => {
-          console.warn('Failed to save the volume:', errorMessage(e));
-        });
-      }, VOLUME_SAVE_DEBOUNCE_MS);
+    // Persist while running, not only on quit: a crash or a kill keeps the last level.
+    clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(
+      () => void saveSetting('playback_volume', String(clamped)),
+      VOLUME_SAVE_DEBOUNCE_MS,
+    );
 
-      clearFrame(sliderFrameRef);
-      const instant = instantVolumeRef.current;
-      if (!immediate) {
-        showVolume(clamped);
-        sendCoalesced(clamped, instant ? INSTANT_VOLUME_RAMP_MS : SMOOTH_DRAG_RAMP_MS);
-        return;
-      }
-
-      clearFrame(sendFrameRef);
-      pendingVolumeRef.current = null;
-      send(clamped, instant ? INSTANT_VOLUME_RAMP_MS : SMOOTH_JUMP_RAMP_MS);
-      if (instant) showVolume(clamped);
-      else animateSlider(clamped);
-    },
-    [animateSlider, send, sendCoalesced, showVolume],
-  );
-
-  const handleToggleMute = useCallback(() => {
-    const volume = currentVolume(statusRef.current.volume);
-    if (volume > 0) {
-      lastNonZeroVolRef.current = volume;
-      handleVolumeChange(0, true);
-    } else {
-      handleVolumeChange(lastNonZeroVolRef.current || 1.0, true);
+    clearFrame(sliderFrameRef);
+    if (!immediate) {
+      showVolume(clamped);
+      sendCoalesced(clamped, instantVolume ? INSTANT_VOLUME_RAMP_MS : SMOOTH_DRAG_RAMP_MS);
+      return;
     }
-  }, [handleVolumeChange, statusRef]);
+
+    clearFrame(sendFrameRef);
+    pendingVolumeRef.current = null;
+    send(clamped, instantVolume ? INSTANT_VOLUME_RAMP_MS : SMOOTH_JUMP_RAMP_MS);
+    if (instantVolume) showVolume(clamped);
+    else animateSlider(clamped);
+  });
+
+  const handleToggleMute = useStableCallback(() => {
+    const volume = currentVolume(statusRef.current.volume);
+    if (volume > 0) lastNonZeroVolRef.current = volume;
+    handleVolumeChange(volume > 0 ? 0 : lastNonZeroVolRef.current, true);
+  });
 
   return { handleVolumeChange, handleToggleMute, isVolumeInteractingRef };
 }

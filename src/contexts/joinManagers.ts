@@ -19,5 +19,6 @@ export type Joined<T extends readonly object[]> = { [K in keyof Merged<T>]: Merg
 export function joinManagers<T extends readonly [object, ...object[]]>(
   managers: T & ([SharedNames<T>] extends [never] ? unknown : { sharedNames: SharedNames<T> }),
 ): Joined<T> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `Object.assign` types a spread as `any`
   return Object.assign({}, ...managers) as Joined<T>;
 }

@@ -13,7 +13,6 @@ function resizeWindow(width: number, height: number) {
 function renderOverlay() {
   const { container } = render(
     <DesktopLyricsOverlay
-      isOpen
       onClose={vi.fn()}
       trackTitle="Song"
       trackArtist="Artist"

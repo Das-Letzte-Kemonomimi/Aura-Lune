@@ -7,6 +7,7 @@
  */
 import type { BeatPoint } from '../types/analysis';
 import type { PlaybackStatus } from '../types/playback';
+import { parseJsonObject } from './json';
 
 /** The DSP settings practice mode changes, as `set_dsp_params` takes them. */
 export interface DspSettings {
@@ -19,9 +20,9 @@ export interface DspSettings {
 export function dspSettingsOf(status: PlaybackStatus): DspSettings {
   return {
     engine: status.engine,
-    pitchSemitones: status.pitch_semitones ?? 0,
-    tempoRatio: status.tempo_ratio ?? 1,
-    rateRatio: status.rate_ratio ?? 1,
+    pitchSemitones: status.pitch_semitones,
+    tempoRatio: status.tempo_ratio,
+    rateRatio: status.rate_ratio,
   };
 }
 
@@ -87,8 +88,8 @@ const clampInt = (value: unknown, min: number, max: number, fallback: number): n
 
 /** Reads the saved settings; anything missing or out of range falls back to a usable value. */
 export function parsePracticeSettings(raw: string): PracticeSettings | undefined {
-  const data = JSON.parse(raw) as Partial<Record<keyof PracticeSettings, unknown>> | null;
-  if (!data || typeof data !== 'object') return undefined;
+  const data = parseJsonObject(raw);
+  if (!data) return undefined;
   const d = DEFAULT_PRACTICE_SETTINGS;
   return {
     startPercent: clampInt(data.startPercent, PRACTICE_MIN_PERCENT, PRACTICE_MAX_PERCENT, d.startPercent),
@@ -206,7 +207,7 @@ export function planCountIn(
     delayMs: i * interval,
     accent: i % BEATS_PER_BAR === 0,
   }));
-  const first = beats[firstBeatFrom(beats, loopStartMs)];
+  const first = beats.at(firstBeatFrom(beats, loopStartMs));
   const gap = first ? (first.time_ms - loopStartMs) / speed : 0;
   // A gap longer than one beat means the grid has a hole here: start on the count instead.
   const lead = gap < interval ? gap : 0;

@@ -1,94 +1,59 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Gauge } from '../ui/icons';
-import { cn } from '../../utils/cn';
 import { Chip } from '../ui';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
 import { currentVolume } from '../../state/livePlayback';
 import { currentVisualizerFrame, useVisualizerFeed } from '../../state/visualizerFeed';
-import { drawVuDynamic, renderVuFaceLayer } from './vuFace';
-import {
-  VU_THEMES,
-  isVuSettled,
-  stepVuChannel,
-  vuDeflection,
-  type VuChannelState,
-} from './vuMeterMath';
+import { drawVuNeedles, renderVuFace } from './vuFace';
+import { isVuSettled, stepVuChannel, VU_THEMES, vuDeflection, type VuChannelState } from './vuMeterMath';
 import { VU_THEME_CHIPS, useVuTheme } from './vuTheme';
 
 interface VuMeterWidgetProps {
+  /** Volume until the first live one arrives. */
   volume?: number;
   isPlaying: boolean;
-  style?: React.CSSProperties;
-  className?: string;
 }
 
-export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
-  volume = 1.0,
-  isPlaying,
-  style,
-  className,
-}) => {
+export function VuMeterWidget({ volume = 1, isPlaying }: VuMeterWidgetProps) {
   useVisualizerFeed();
-  const [theme, handleSelectTheme] = useVuTheme();
-
-  // The latest values for the drawing loop (without restarting it)
-  const propsRef = useRef({ volume, isPlaying });
-  useEffect(() => {
-    propsRef.current = { volume, isPlaying };
-  });
-
-  const leftRef = useRef<VuChannelState>({ level: 0, peak: 0 });
-  const rightRef = useRef<VuChannelState>({ level: 0, peak: 0 });
-  const faceRef = useRef<{ layer: HTMLCanvasElement | null; key: string }>({ layer: null, key: '' });
+  const [theme, setTheme] = useVuTheme();
+  const channelsRef = useRef<[VuChannelState, VuChannelState]>([
+    { level: 0, peak: 0 },
+    { level: 0, peak: 0 },
+  ]);
+  const faceRef = useRef<{ image: HTMLCanvasElement; key: string } | null>(null);
 
   const { canvasRef, invalidate } = useCanvasLoop(
     ({ ctx, width, height, dt }) => {
-      const { volume: vol, isPlaying: playing } = propsRef.current;
-
       const { rms } = currentVisualizerFrame();
-      const gain = currentVolume(vol);
-      const deflection = (channel: number) => (playing ? vuDeflection(rms[channel], gain) : 0);
-      leftRef.current = stepVuChannel(leftRef.current, deflection(0), dt);
-      rightRef.current = stepVuChannel(rightRef.current, deflection(1), dt);
+      const gain = currentVolume(volume);
+      const step = (channel: 0 | 1) =>
+        stepVuChannel(channelsRef.current[channel], isPlaying ? vuDeflection(rms[channel], gain) : 0, dt);
+      const channels: [VuChannelState, VuChannelState] = [step(0), step(1)];
+      channelsRef.current = channels;
 
-      const colors = VU_THEMES[theme];
-      const canvas = ctx.canvas;
-      const key = `${theme}|${canvas.width}x${canvas.height}|${width}x${height}`;
-      if (faceRef.current.key !== key || !faceRef.current.layer) {
-        faceRef.current = { layer: renderVuFaceLayer(canvas.width, canvas.height, width, height, colors), key };
+      const key = `${theme}|${ctx.canvas.width}x${ctx.canvas.height}|${width}x${height}`;
+      if (faceRef.current?.key !== key) {
+        faceRef.current = { image: renderVuFace(ctx.canvas, width, height, VU_THEMES[theme]), key };
       }
-
       // The static layer is copied 1:1 (identity transform), the dynamic part is drawn in CSS pixels
-      const layer = faceRef.current.layer;
-      if (layer) {
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(layer, 0, 0);
-        ctx.restore();
-      }
-      drawVuDynamic(ctx, width, height, leftRef.current, rightRef.current, colors);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(faceRef.current.image, 0, 0);
+      ctx.restore();
+      drawVuNeedles(ctx, width, height, channels, VU_THEMES[theme]);
 
-      // Settled state without playback → the loop can sleep until the next invalidate()
-      return !(isVuSettled(leftRef.current, playing) && isVuSettled(rightRef.current, playing));
+      return !channels.every((channel) => isVuSettled(channel, isPlaying));
     },
-    {
-      // A needle this slow: 30 fps is visually identical and halves the draw cost.
-      maxFps: 30,
-      onResize: () => {
-        faceRef.current = { layer: null, key: '' };
-      },
-    },
+    // A needle this slow: 30 fps is visually identical and halves the draw cost.
+    { maxFps: 30 },
   );
 
-  // A theme / playback change wakes the loop (prop changes do not restart the effect)
-  useEffect(() => {
-    invalidate();
-  }, [theme, isPlaying, invalidate]);
+  useEffect(invalidate, [theme, isPlaying, invalidate]);
 
   return (
     <div
-      className={cn('flex flex-col gap-1.5 rounded-2xl border border-line bg-ink/80 px-2.5 py-2', className)}
-      style={style}
+      className="flex size-full flex-col gap-1.5 rounded-2xl border border-line bg-ink/80 px-2.5 py-2"
     >
       <div className="flex items-center justify-between gap-1">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -109,7 +74,7 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
               size="xs"
               tone={th.tone}
               pressed={theme === th.id}
-              onClick={() => handleSelectTheme(th.id)}
+              onClick={() => setTheme(th.id)}
               title={th.title}
               className="px-1.5 text-2xs"
             >
@@ -125,4 +90,4 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
       />
     </div>
   );
-};
+}

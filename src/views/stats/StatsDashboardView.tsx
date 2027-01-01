@@ -4,7 +4,7 @@ import { AlertTriangle, BarChart3, Sparkles } from '../../components/ui/icons';
 import { useLibraryComposition } from '../../hooks/useLibraryComposition';
 import { useRecap } from '../../hooks/useRecap';
 import { useTracksById } from '../../hooks/useTracksById';
-import { usePersistedState } from '../../hooks/usePersistedState';
+import { parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import type { TrackRecord } from '../../types/library';
@@ -32,7 +32,6 @@ type StatsTab = (typeof STATS_TABS)[number];
 
 const TAB_STORAGE_KEY = 'auralune_stats_tab';
 
-const parseTab = (raw: string | null): StatsTab => STATS_TABS.find((tab) => tab === raw) ?? 'overview';
 const serializeSelection = (selection: RangeSelection) => JSON.stringify(selection);
 
 /** Listening statistics: one range over the Overview, Rhythm and Sound tabs, plus the Library tab, which has no range. */
@@ -48,12 +47,14 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
   const [utcOffsetMin] = useState(() => -new Date().getTimezoneOffset());
   const [nowSecs] = useState(() => Math.floor(Date.now() / 1000));
   const format = useMemo(() => createStatsFormat(loc, currentLang), [loc, currentLang]);
-  const [initialSelection] = useState(() => defaultSelection());
+  const [initialSelection] = useState(defaultSelection);
   const [selection, setSelection] = usePersistedState<RangeSelection>(RANGE_STORAGE_KEY, initialSelection, {
     parse: parseSelection,
     serialize: serializeSelection,
   });
-  const [tab, setTab] = usePersistedState<StatsTab>(TAB_STORAGE_KEY, 'overview', { parse: parseTab });
+  const [tab, setTab] = usePersistedState<StatsTab>(TAB_STORAGE_KEY, 'overview', {
+    parse: parseOneOf(STATS_TABS),
+  });
   const { data: recap, loading, error, reload } = useRecap(toRecapRange(selection));
 
   const composition = useLibraryComposition(tab === 'library');

@@ -1,35 +1,16 @@
-import React, { useId } from 'react';
-import { Scissors, Repeat, Bookmark, AlertTriangle } from '../../../components/ui/icons';
+import { useId } from 'react';
+import { Scissors, Repeat, Bookmark, AlertTriangle } from '../../ui/icons';
 import { currentPositionMs } from '../../../state/livePlayback';
-import { Badge, Button, Card, TextField, ToggleCard, type Tone } from '../../../components/ui';
-import { textTones } from '../../../components/ui/tones';
-import { formatTimeMs } from '../../../utils/timeFormat';
+import { Badge, Button, Card, TextField, ToggleCard, type Tone } from '../../ui';
+import { textTones } from '../../ui/tones';
+import { findBookmarkRange } from '../../../utils/bookmarkRange';
+import { formatTimeMs, parseTimeToMs } from '../../../utils/timeFormat';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import type { ExportFormProps } from './ExportForm';
 
-export type TranscodeRangeOptionProps = Pick<
-  ExportFormProps,
-  | 'transcodeApplyRange'
-  | 'onTranscodeApplyRangeChange'
-  | 'loc'
-  | 'loopPointA'
-  | 'loopPointB'
-  | 'currentTrackBookmarks'
-  | 'onTranscodeRangeAChange'
-  | 'onTranscodeRangeBChange'
-  | 'transcodeRangeA'
-  | 'status'
-  | 'transcodeRangeB'
-> & {
-  handleApplyLoopFromPlayer: () => void;
-  handleApplyBookmarksRange: () => void;
-  parsedA: number;
-  parsedB: number | null;
-  isOrderInvalid: boolean;
-};
-
 interface RangePointFieldProps {
+  letter: 'A' | 'B';
   label: string;
   /** Resolved time shown next to the label. */
   resolved: string;
@@ -37,29 +18,24 @@ interface RangePointFieldProps {
   value: string;
   placeholder: string;
   onChange: (value: string) => void;
-  onSetCurrent: () => void;
-  setCurrentLabel: string;
-  setCurrentTitle: string;
   /** The player's loop point for this end, offered as a one-click fill. */
   loopPoint: number | null;
-  loopLetter: 'A' | 'B';
   loopTitle: string;
+  form: Pick<ExportFormProps, 'loc' | 'status'>;
 }
 
 /** One end of the export range: a time field, "set current position" and the player's loop point. */
 function RangePointField({
+  letter,
   label,
   resolved,
   tone,
   value,
   placeholder,
   onChange,
-  onSetCurrent,
-  setCurrentLabel,
-  setCurrentTitle,
   loopPoint,
-  loopLetter,
   loopTitle,
+  form: { loc, status },
 }: RangePointFieldProps) {
   const id = useId();
   return (
@@ -72,8 +48,12 @@ function RangePointField({
       </div>
       <div className="flex gap-1.5">
         <TextField id={id} mono placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
-        <Button size="sm" onClick={onSetCurrent} title={setCurrentTitle}>
-          {setCurrentLabel}
+        <Button
+          size="sm"
+          onClick={() => onChange(formatTimeMs(currentPositionMs(status.position_ms)))}
+          title={loc.settings.transcodeSetCurrentPos}
+        >
+          {loc.settings.transcodeSetCurrentTime}
         </Button>
         {loopPoint !== null && (
           <Button
@@ -83,7 +63,7 @@ function RangePointField({
             onClick={() => onChange(formatTimeMs(loopPoint))}
             title={loopTitle}
           >
-            {loopLetter}
+            {letter}
           </Button>
         )}
       </div>
@@ -91,31 +71,39 @@ function RangePointField({
   );
 }
 
-export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
-  currentTrackBookmarks,
-  handleApplyBookmarksRange,
-  handleApplyLoopFromPlayer,
-  isOrderInvalid,
-  loc,
-  loopPointA,
-  loopPointB,
-  onTranscodeApplyRangeChange,
-  onTranscodeRangeAChange,
-  onTranscodeRangeBChange,
-  parsedA,
-  parsedB,
-  status,
-  transcodeApplyRange,
-  transcodeRangeA,
-  transcodeRangeB,
-}) => {
+/** Trims the export to the A and B points. */
+export function TranscodeRangeOption(props: ExportFormProps) {
+  const { loc, transcode, loopPointA, loopPointB, currentTrackBookmarks, onShowMessage } = props;
+  const { transcodeApplyRange, transcodeRangeA, transcodeRangeB, setTranscodeRangeA, setTranscodeRangeB } = transcode;
+  const startMs = parseTimeToMs(transcodeRangeA) ?? 0;
+  const endMs = parseTimeToMs(transcodeRangeB);
+
+  const applyLoop = () => {
+    const start = formatTimeMs(loopPointA ?? 0);
+    const end = loopPointB !== null ? formatTimeMs(loopPointB) : '';
+    setTranscodeRangeA(start);
+    setTranscodeRangeB(end);
+    onShowMessage(fmt(loc.settings.transcodeAppliedLoopMsg, start, end || loc.player.timerEnd));
+  };
+
+  const applyBookmarks = () => {
+    const range = findBookmarkRange(currentTrackBookmarks);
+    if (!range) return;
+    const [from, to] = range;
+    const start = formatTimeMs(from.position_ms);
+    const end = formatTimeMs(to.position_ms);
+    setTranscodeRangeA(start);
+    setTranscodeRangeB(end);
+    onShowMessage(fmt(loc.settings.transcodeAppliedBookmarksMsg, from.name, start, to.name, end));
+  };
+
   const hasLoop = loopPointA !== null || loopPointB !== null;
   return (
     <ToggleCard
       icon={<Scissors size={20} />}
       title={loc.settings.transcodeApplyRange}
       checked={transcodeApplyRange}
-      onChange={onTranscodeApplyRangeChange}
+      onChange={transcode.setTranscodeApplyRange}
     >
       {hasLoop && !transcodeApplyRange && (
         <Badge tone="cyan">
@@ -129,16 +117,16 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
           {(hasLoop || currentTrackBookmarks.length >= 2) && (
             <div className="flex flex-wrap items-center gap-2">
               {hasLoop && (
-                <Button variant="secondary" size="sm" onClick={handleApplyLoopFromPlayer}>
+                <Button variant="secondary" size="sm" onClick={applyLoop}>
                   <Repeat />
                   {loc.settings.transcodeFromPlayer} (A: {loopPointA !== null ? formatTimeMs(loopPointA) : '0ms'} → B:{' '}
                   {loopPointB !== null ? formatTimeMs(loopPointB) : '—'})
                 </Button>
               )}
               {currentTrackBookmarks.length >= 2 && (
-                <Button variant="secondary" size="sm" onClick={handleApplyBookmarksRange}>
+                <Button variant="secondary" size="sm" onClick={applyBookmarks}>
                   <Bookmark />
-                  {fmt(loc.settings.transcodeApplySavedBookmarks, String(currentTrackBookmarks.length))}
+                  {fmt(loc.settings.transcodeApplySavedBookmarks, currentTrackBookmarks.length)}
                 </Button>
               )}
             </div>
@@ -154,7 +142,7 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
                   <Button
                     size="sm"
                     className="px-1.5 py-0 text-xxs"
-                    onClick={() => onTranscodeRangeAChange(formatTimeMs(bm.position_ms))}
+                    onClick={() => setTranscodeRangeA(formatTimeMs(bm.position_ms))}
                     title={`Set "${bm.name}" as point A`}
                   >
                     A
@@ -162,7 +150,7 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
                   <Button
                     size="sm"
                     className="px-1.5 py-0 text-xxs"
-                    onClick={() => onTranscodeRangeBChange(formatTimeMs(bm.position_ms))}
+                    onClick={() => setTranscodeRangeB(formatTimeMs(bm.position_ms))}
                     title={`Set "${bm.name}" as point B`}
                   >
                     B
@@ -174,53 +162,49 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
 
           <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(55),1fr))] gap-2.5">
             <RangePointField
+              letter="A"
               label={loc.settings.transcodePointA}
-              resolved={formatTimeMs(parsedA)}
+              resolved={formatTimeMs(startMs)}
               tone="cyan"
               value={transcodeRangeA}
               placeholder={loc.settings.transcodeStartPlaceholder}
-              onChange={onTranscodeRangeAChange}
-              onSetCurrent={() => onTranscodeRangeAChange(formatTimeMs(currentPositionMs(status.position_ms)))}
-              setCurrentLabel={loc.settings.transcodeSetCurrentTime}
-              setCurrentTitle={loc.settings.transcodeSetCurrentPos}
+              onChange={setTranscodeRangeA}
               loopPoint={loopPointA}
-              loopLetter="A"
               loopTitle={loc.settings.transcodeGetLoopA}
+              form={props}
             />
             <RangePointField
+              letter="B"
               label={loc.settings.transcodePointB}
-              resolved={parsedB !== null ? formatTimeMs(parsedB) : loc.settings.transcodeEndOfTrack}
+              resolved={endMs !== null ? formatTimeMs(endMs) : loc.settings.transcodeEndOfTrack}
               tone="pink"
               value={transcodeRangeB}
               placeholder={loc.settings.transcodeTimePlaceholder}
-              onChange={onTranscodeRangeBChange}
-              onSetCurrent={() => onTranscodeRangeBChange(formatTimeMs(currentPositionMs(status.position_ms)))}
-              setCurrentLabel={loc.settings.transcodeSetCurrentTime}
-              setCurrentTitle={loc.settings.transcodeSetCurrentPos}
+              onChange={setTranscodeRangeB}
               loopPoint={loopPointB}
-              loopLetter="B"
               loopTitle={loc.settings.transcodeGetLoopB}
+              form={props}
             />
           </div>
 
           {/* Range summary and validation */}
-          {isOrderInvalid ? (
+          {endMs !== null && endMs <= startMs ? (
             <div role="alert" className="flex items-center gap-1.5 text-xs font-semibold text-accent-red">
               <AlertTriangle size={14} />
               <span>{loc.settings.transcodeEndMustBeGreater}</span>
             </div>
           ) : (
             <div
-              className={cn('flex items-center gap-1.5 font-mono text-xs', parsedB !== null ? 'text-accent-cyan' : 'text-fg-muted')}
+              className={cn('flex items-center gap-1.5 font-mono text-xs', endMs !== null ? 'text-accent-cyan' : 'text-fg-muted')}
             >
               <Scissors size={14} />
               <span>
-                {parsedB !== null
+                {endMs !== null
                   ? fmt(
                       loc.settings.transcodeRangeDuration,
-                      `${((parsedB - parsedA) / 1000).toFixed(3)}s (${formatTimeMs(parsedB - parsedA)})`,
+                      `${((endMs - startMs) / 1000).toFixed(3)}s (${formatTimeMs(endMs - startMs)})`,
                     )
-                  : fmt(loc.settings.transcodeExportRangeText, formatTimeMs(parsedA))}
+                  : fmt(loc.settings.transcodeExportRangeText, formatTimeMs(startMs))}
               </span>
             </div>
           )}
@@ -228,4 +212,4 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
       )}
     </ToggleCard>
   );
-};
+}

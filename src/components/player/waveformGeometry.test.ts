@@ -49,13 +49,13 @@ describe('computeBarLayout', () => {
     const l = computeBarLayout(800, 160, 3, 2.5);
     expect(l.count).toBeLessThanOrEqual(160);
     expect(l.barWidth).toBeGreaterThanOrEqual(2.5);
-    expect(l.count * l.barWidth + (l.count - 1) * l.gap).toBeCloseTo(800, 6);
+    expect(l.count * l.barWidth + (l.count - 1) * 3).toBeCloseTo(800, 6);
   });
 
   it('never overflows a narrow canvas (regression: bars were clipped past the right edge)', () => {
     for (const width of [120, 300, 480, 640]) {
       const l = computeBarLayout(width, 160, 3, 2.5);
-      const total = l.count * l.barWidth + (l.count - 1) * l.gap;
+      const total = l.count * l.barWidth + (l.count - 1) * 3;
       expect(total).toBeCloseTo(width, 6);
       expect(l.barWidth).toBeGreaterThanOrEqual(2.5 - 1e-9);
     }

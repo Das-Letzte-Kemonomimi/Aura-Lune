@@ -4,7 +4,7 @@ import type { LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
 import { Button, Card, FieldLabel, IconButton, TextField } from '../../../components/ui';
 
-export type LibraryScanPanelProps = Pick<LibraryViewProps, 'loc' | 'setIsScanFolderOpen' | 'scanFolder' | 'setScanFolder' | 'handlePickFolder' | 'handleScanLibrary' | 'isScanning' | 'scanResult'>;
+type LibraryScanPanelProps = Pick<LibraryViewProps, 'loc' | 'setIsScanFolderOpen' | 'scanFolder' | 'setScanFolder' | 'handlePickFolder' | 'handleScanLibrary' | 'isScanning' | 'scanResult'>;
 
 /** Scan a folder typed by hand (or picked) into the library. */
 export const LibraryScanPanel: React.FC<LibraryScanPanelProps> = ({

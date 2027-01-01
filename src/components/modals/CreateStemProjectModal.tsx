@@ -1,84 +1,61 @@
-import React, { useEffect, useId, useState } from 'react';
-import {
-  Layers,
-  HardDrive,
-  Play,
-  Music,
-} from '../ui/icons';
+import { useEffect, useId, useState } from 'react';
+import { Layers, HardDrive, Play, Music } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import type { ModelPackInfo, StemProject } from '../../types/analysis';
 import { getTranslations, type Language } from '../../i18n';
 import { fmt } from '../../utils/fmt';
-import { Badge, Button, Callout, Card, FieldLabel, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner, TextField } from '../ui';
+import type { TrackRecord } from '../../types/library';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  FieldLabel,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+  ModalShell,
+  Spinner,
+  TextField,
+} from '../ui';
 import { StemLimitNotice } from './stem-studio/StemLimitNotice';
 
 /** `BUILT_IN_STEM_ENGINE_ID` in the audio engine: the only separation that exists. */
 const BUILT_IN_ENGINE_ID = 'pack_dsp_cascade';
 
 interface CreateStemProjectModalProps {
-  isOpen: boolean;
   onClose: () => void;
-  track?: {
-    id: number;
-    title: string;
-    artist?: string;
-  } | null;
-  trackId?: number;
-  trackTitle?: string;
-  trackArtist?: string;
+  /** `null` when nothing plays, or what plays is a stream. */
+  track: Pick<TrackRecord, 'id' | 'title' | 'artist'> | null;
   onProjectCreated: (projectId: number) => void;
-  currentLang?: Language;
+  currentLang: Language;
 }
 
-export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
-  isOpen,
-  onClose,
-  track,
-  trackId,
-  trackTitle,
-  trackArtist,
-  onProjectCreated,
-  currentLang = 'en',
-}) => {
+export function CreateStemProjectModal({ onClose, track, onProjectCreated, currentLang }: CreateStemProjectModalProps) {
   const t = getTranslations(currentLang);
-  const effectiveTrackId = track?.id ?? trackId ?? 0;
-  const effectiveTrackTitle = track?.title ?? trackTitle ?? t.stems.modalTrackDefault;
-  const effectiveTrackArtist = track?.artist ?? trackArtist ?? t.stems.artistDefault;
-
+  const trackTitle = track?.title ?? t.stems.modalTrackDefault;
   const titleId = useId();
   const nameId = useId();
   const [engines, setEngines] = useState<ModelPackInfo[]>([]);
-  const [projectTitle, setProjectTitle] = useState<string>(`${effectiveTrackTitle} (${t.stems.title})`);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [projectTitle, setProjectTitle] = useState(`${trackTitle} (${t.stems.title})`);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
-
-    setProjectTitle(`${effectiveTrackTitle} (${t.stems.title})`);
-    setError(null);
-
-    const loadData = async () => {
-      try {
-        setEngines(await invoke<ModelPackInfo[]>('list_model_packs'));
-      } catch (err: unknown) {
-        console.error('Failed to fetch the separation engines:', errorMessage(err));
-      }
-    };
-
-    void loadData();
-  }, [isOpen, effectiveTrackTitle, t.stems.title]);
-
-  if (!isOpen) return null;
+    invoke<ModelPackInfo[]>('list_model_packs')
+      .then(setEngines)
+      .catch((err: unknown) => console.error('Failed to fetch the separation engines:', errorMessage(err)));
+  }, []);
 
   const resultingStems = engines.flatMap((engine) => engine.unlocked_stems);
 
   const handleCreate = async () => {
+    if (!track) return;
     setIsSubmitting(true);
     setError(null);
     try {
       const project = await invoke<StemProject>('create_stem_project', {
-        trackId: effectiveTrackId,
+        trackId: track.id,
         title: projectTitle,
         requestedPacks: [BUILT_IN_ENGINE_ID],
       });
@@ -96,17 +73,20 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
       <ModalHeader
         titleId={titleId}
         title={t.stems.title}
-        subtitle={`${effectiveTrackTitle} • ${effectiveTrackArtist}`}
+        subtitle={`${trackTitle} • ${track?.artist ?? t.stems.artistDefault}`}
         icon={<Layers size={20} />}
         onClose={onClose}
         closeLabel={t.common.close}
       />
 
       <ModalBody className="flex flex-col gap-5">
-        {/* No library track: nothing is playing, or what plays is a stream. */}
-        {!effectiveTrackId && <Callout tone="amber">{t.common.needsLocalFile}</Callout>}
-        <StemLimitNotice trackId={effectiveTrackId} separated={false} t={t} />
-        {error && <Callout tone="danger" className="text-sm text-accent-red">{error}</Callout>}
+        {!track && <Callout tone="amber">{t.common.needsLocalFile}</Callout>}
+        <StemLimitNotice trackId={track?.id} separated={false} t={t} />
+        {error && (
+          <Callout tone="danger" className="text-sm text-accent-red">
+            {error}
+          </Callout>
+        )}
 
         {/* Project name */}
         <div>
@@ -134,7 +114,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
 
         {/* Resulting stems preview */}
         <div>
-          <h3 className="label-caps mb-2">{fmt(t.stems.outputTracks, String(resultingStems.length))}</h3>
+          <h3 className="label-caps mb-2">{fmt(t.stems.outputTracks, resultingStems.length)}</h3>
           <div className="flex flex-wrap gap-1.5">
             {resultingStems.map((stem) => (
               <Badge size="md" key={stem} className="gap-1.5">
@@ -148,7 +128,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
         {/* Estimated size */}
         <Card variant="inset" padding="row" className="flex items-center gap-2 text-ui text-fg-secondary">
           <HardDrive size={16} />
-          <span>{fmt(t.stems.diskSpace, String(Math.round(resultingStems.length * 8.5)))}</span>
+          <span>{fmt(t.stems.diskSpace, Math.round(resultingStems.length * 8.5))}</span>
         </Card>
       </ModalBody>
 
@@ -156,7 +136,11 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
         <Button onClick={onClose} disabled={isSubmitting}>
           {t.common.cancel}
         </Button>
-        <Button variant="primary" onClick={handleCreate} disabled={isSubmitting || !projectTitle.trim() || !effectiveTrackId}>
+        <Button
+          variant="primary"
+          onClick={handleCreate}
+          disabled={isSubmitting || !projectTitle.trim() || !track}
+        >
           {isSubmitting ? (
             <>
               <Spinner size="sm" />
@@ -172,4 +156,4 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
       </ModalFooter>
     </ModalShell>
   );
-};
+}

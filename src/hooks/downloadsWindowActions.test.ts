@@ -11,14 +11,14 @@ describe('the playback actions of the downloads window', () => {
   });
 
   it('plays only after the file loaded', async () => {
-    let loaded = () => {};
-    invokeMock.mockImplementationOnce(() => new Promise<void>((resolve) => { loaded = resolve; }));
+    let loaded = (_isCurrent: boolean) => {};
+    invokeMock.mockImplementationOnce(() => new Promise<boolean>((resolve) => { loaded = resolve; }));
     DOWNLOADS_WINDOW_ACTIONS.onPlayPath?.('/m/a.opus');
     await settle();
     expect(invokeMock).toHaveBeenCalledWith('load_file', { path: '/m/a.opus' });
     expect(commands()).not.toContain('play');
 
-    loaded();
+    loaded(true);
     await settle();
     expect(commands()).toEqual(['load_file', 'play']);
   });

@@ -8,7 +8,7 @@ import type { DetectedNote } from '../../../types/analysis';
 export const MIDI_FLOOR = 21;
 export const MIDI_CEIL = 108;
 /** Margin (in semitones) above the highest and below the lowest note. */
-export const PITCH_MARGIN = 2;
+const PITCH_MARGIN = 2;
 /** Minimum number of rows, so a single note does not stretch over the whole screen. */
 export const MIN_ROWS = 24;
 
@@ -16,9 +16,9 @@ export const MIN_PX_PER_SEC = 20;
 export const MAX_PX_PER_SEC = 400;
 export const DEFAULT_PX_PER_SEC = 80;
 /** In "Follow" mode the playhead stands at this fraction of the note area width. */
-export const FOLLOW_RATIO = 0.3;
+const FOLLOW_RATIO = 0.3;
 
-export interface PitchRange {
+interface PitchRange {
   minMidi: number;
   maxMidi: number;
 }
@@ -46,15 +46,12 @@ export function computePitchRange(notes: readonly DetectedNote[]): PitchRange {
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 
 export function isBlackKey(midi: number): boolean {
-  const n = ((midi % 12) + 12) % 12;
-  return n === 1 || n === 3 || n === 6 || n === 8 || n === 10;
+  return NOTE_NAMES[midi % 12].includes('#');
 }
 
 /** Scientific pitch notation for a MIDI note number (e.g. 60 → `C4`, 61 → `C#4`). */
 export function midiNoteName(midi: number): string {
-  const n = ((midi % 12) + 12) % 12;
-  const octave = Math.floor(midi / 12) - 1;
-  return `${NOTE_NAMES[n]}${octave}`;
+  return `${NOTE_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
 }
 
 export function clamp(v: number, lo: number, hi: number): number {
@@ -97,10 +94,8 @@ function lowerBound(notes: readonly DetectedNote[], ms: number): number {
  * the caller filters out those that still end before `t0` (`noteOverlaps`).
  */
 export function visibleNoteRange(index: NoteIndex, t0: number, t1: number): [number, number] {
-  const start = lowerBound(index.notes, t0 - index.maxDurationMs);
-  // The first note that starts only after the window.
-  const end = lowerBound(index.notes, Math.floor(t1) + 1);
-  return [start, Math.max(start, end)];
+  // The end is the first note that starts only after the window.
+  return [lowerBound(index.notes, t0 - index.maxDurationMs), lowerBound(index.notes, Math.floor(t1) + 1)];
 }
 
 export function noteOverlaps(note: DetectedNote, t0: number, t1: number): boolean {
@@ -115,36 +110,12 @@ export function isNoteActive(note: DetectedNote, positionMs: number): boolean {
 // Coordinate mapping (CSS pixels)
 // ---------------------------------------------------------------------------------------------------------------
 
-export interface Layout {
-  width: number;
-  height: number;
-  /** Width of the keyboard column on the left. */
-  keyWidth: number;
-  /** Height of the time ruler at the top. */
-  rulerHeight: number;
-  /** Height of the minimap at the bottom (0 = hidden). */
-  minimapHeight: number;
-}
-
+/** Width of the keyboard column on the left and height of the time ruler at the top. */
 export const KEY_WIDTH = 56;
 export const RULER_HEIGHT = 20;
-export const MINIMAP_HEIGHT = 34;
+const MINIMAP_HEIGHT = 34;
 /** Below this canvas height the minimap is hidden. */
-export const MINIMAP_MIN_CANVAS_HEIGHT = 220;
-export const MIN_KEY_HEIGHT = 5;
-/** Minimum row height when note labels are on (readable text; the rest of the range scrolls). */
-export const LABEL_KEY_HEIGHT = 16;
-export const MAX_KEY_HEIGHT = 22;
-
-export function computeLayout(width: number, height: number): Layout {
-  return {
-    width,
-    height,
-    keyWidth: KEY_WIDTH,
-    rulerHeight: RULER_HEIGHT,
-    minimapHeight: height >= MINIMAP_MIN_CANVAS_HEIGHT ? MINIMAP_HEIGHT : 0,
-  };
-}
+const MINIMAP_MIN_CANVAS_HEIGHT = 220;
 
 export interface Rect {
   x: number;
@@ -153,23 +124,24 @@ export interface Rect {
   h: number;
 }
 
-/** Note area (without the keyboard, ruler and minimap). */
-export function rollRect(layout: Layout): Rect {
+export interface RollLayout {
+  /** The note area, without the keyboard, ruler and minimap. */
+  roll: Rect;
+  /** The whole track at the bottom, when there is room for it. */
+  minimap: Rect | null;
+}
+
+export function rollLayout(width: number, height: number): RollLayout {
+  const minimapH = height >= MINIMAP_MIN_CANVAS_HEIGHT ? MINIMAP_HEIGHT : 0;
+  const w = width - KEY_WIDTH;
   return {
-    x: layout.keyWidth,
-    y: layout.rulerHeight,
-    w: Math.max(0, layout.width - layout.keyWidth),
-    h: Math.max(0, layout.height - layout.rulerHeight - layout.minimapHeight),
+    roll: { x: KEY_WIDTH, y: RULER_HEIGHT, w, h: height - RULER_HEIGHT - minimapH },
+    minimap: minimapH > 0 ? { x: KEY_WIDTH, y: height - minimapH, w, h: minimapH } : null,
   };
 }
 
-export function minimapRect(layout: Layout): Rect {
-  return {
-    x: layout.keyWidth,
-    y: layout.height - layout.minimapHeight,
-    w: Math.max(0, layout.width - layout.keyWidth),
-    h: layout.minimapHeight,
-  };
+export function contains(rect: Rect, x: number, y: number): boolean {
+  return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
 }
 
 /** Time axis: `originMs` is the time at the left edge of the note area. */
@@ -210,11 +182,11 @@ export function rowCount(range: PitchRange): number {
   return range.maxMidi - range.minMidi + 1;
 }
 
-/** Row height: fills the area, but within readability limits (more rows → scrolling). */
-export function computeKeyHeight(rollHeight: number, rows: number, minKeyHeight = MIN_KEY_HEIGHT): number {
-  if (rows <= 0 || rollHeight <= 0) return minKeyHeight;
-  return clamp(rollHeight / rows, minKeyHeight, MAX_KEY_HEIGHT);
-}
+/** Limits of the automatic row height (more rows → scrolling). */
+export const MIN_KEY_HEIGHT = 5;
+/** Minimum row height when note labels are on (readable text; the rest of the range scrolls). */
+export const LABEL_KEY_HEIGHT = 16;
+const MAX_KEY_HEIGHT = 22;
 
 /** Manually chosen row height (px); `null` in the view = automatic. */
 export const ROW_HEIGHT_MIN = 8;
@@ -232,9 +204,9 @@ export function clampRowHeight(px: number): number {
  * or chosen by the user, never smaller than needed for the range to fill the area (no empty strip below the notes).
  */
 export function resolveKeyHeight(rollHeight: number, rows: number, rowHeight: number | null, showLabels: boolean): number {
-  if (rowHeight === null) return computeKeyHeight(rollHeight, rows, showLabels ? LABEL_KEY_HEIGHT : undefined);
-  const fit = rows > 0 ? rollHeight / rows : 0;
-  return clamp(Math.max(clampRowHeight(rowHeight), fit), ROW_HEIGHT_MIN, Math.max(ROW_HEIGHT_MAX, fit));
+  const fit = rollHeight / rows;
+  if (rowHeight === null) return clamp(fit, showLabels ? LABEL_KEY_HEIGHT : MIN_KEY_HEIGHT, MAX_KEY_HEIGHT);
+  return Math.max(fit, clamp(rowHeight, ROW_HEIGHT_MIN, ROW_HEIGHT_MAX));
 }
 
 export function maxScrollRows(rollHeight: number, keyHeight: number, rows: number): number {
@@ -250,13 +222,11 @@ export const MIN_LABEL_FONT_PX = 8;
  * reduced (not below `MIN_LABEL_FONT_PX`); `null` when even then the text does not fit.
  */
 export function fitLabelFontPx(chars: number, room: number, maxFontPx: number): number | null {
-  if (chars <= 0 || room <= 0) return null;
-  const fitting = Math.floor(room / (chars * LABEL_CHAR_EM));
-  const px = Math.min(maxFontPx, fitting);
+  const px = Math.min(maxFontPx, Math.floor(room / (chars * LABEL_CHAR_EM)));
   return px >= MIN_LABEL_FONT_PX ? px : null;
 }
 
-export interface PitchSpan {
+interface PitchSpan {
   lo: number;
   hi: number;
 }
@@ -284,14 +254,13 @@ function spanRows(maxMidi: number, span: PitchSpan): [number, number] {
  * Vertical scroll goal in Follow mode: the smallest move after which the whole `span` range is visible
  * (no jitter when it already fits). When the range is taller than the window, it is centred.
  */
-export function followScrollGoal(args: {
+export function followScrollGoal({ span, maxMidi, viewRows, current, maxScroll }: {
   span: PitchSpan | null;
   maxMidi: number;
   viewRows: number;
   current: number;
   maxScroll: number;
 }): number {
-  const { span, maxMidi, viewRows, current, maxScroll } = args;
   if (!span) return clamp(current, 0, maxScroll);
   const [top, bottom] = spanRows(maxMidi, span);
   const margin = Math.min(0.5, Math.max(0, (viewRows - (bottom - top)) / 2));
@@ -303,13 +272,12 @@ export function followScrollGoal(args: {
 }
 
 /** Whether the time window has notes fully above / below the visible rows (for the edge markers). */
-export function hiddenNotesBeyondView(args: {
+export function hiddenNotesBeyondView({ span, maxMidi, viewRows, scrollRows }: {
   span: PitchSpan | null;
   maxMidi: number;
   viewRows: number;
   scrollRows: number;
 }): { above: boolean; below: boolean } {
-  const { span, maxMidi, viewRows, scrollRows } = args;
   if (!span) return { above: false, below: false };
   const [top, bottom] = spanRows(maxMidi, span);
   return { above: top + 1 <= scrollRows + 1e-6, below: bottom - 1 >= scrollRows + viewRows - 1e-6 };
@@ -342,7 +310,7 @@ export function zoomAround(axis: TimeAxis, anchorX: number, nextPxPerSec: number
 // Grid and ruler
 // ---------------------------------------------------------------------------------------------------------------
 
-export interface GridLine {
+interface GridLine {
   ms: number;
   /** Bar boundary (a stronger line). */
   bar: boolean;
@@ -351,48 +319,35 @@ export interface GridLine {
 /** Smallest gap (px) between grid lines, below which lines are skipped. */
 const MIN_GRID_SPACING_PX = 7;
 const BEATS_PER_BAR = 4;
-/** Guard against a loop of a million steps at extreme zoom-out. */
-const MAX_GRID_LINES = 2000;
 
 /**
  * Grid lines visible in the window `[t0, t1]` (from the track start, 4/4 time). Only what is visible is shown:
  * at low zoom only the bars remain, and when even those are too dense, nothing.
  */
 export function visibleGridLines(t0: number, t1: number, bpm: number, pxPerSec: number): GridLine[] {
-  if (!Number.isFinite(bpm) || bpm <= 0 || t1 <= t0) return [];
+  if (!(bpm > 0)) return [];
   const beatMs = 60000 / bpm;
   const beatPx = (beatMs / 1000) * pxPerSec;
-  const barPx = beatPx * BEATS_PER_BAR;
-  if (barPx < MIN_GRID_SPACING_PX) return [];
-  const showBeats = beatPx >= MIN_GRID_SPACING_PX;
-  const stepMs = showBeats ? beatMs : beatMs * BEATS_PER_BAR;
-  const first = Math.max(0, Math.floor(t0 / stepMs));
+  if (beatPx * BEATS_PER_BAR < MIN_GRID_SPACING_PX) return [];
+  const isShown = (i: number) => beatPx >= MIN_GRID_SPACING_PX || i % BEATS_PER_BAR === 0;
   const lines: GridLine[] = [];
-  for (let i = first; lines.length < MAX_GRID_LINES; i++) {
-    const ms = i * stepMs;
-    if (ms > t1) break;
-    lines.push({ ms, bar: showBeats ? i % BEATS_PER_BAR === 0 : true });
+  for (let i = Math.floor(t0 / beatMs); i * beatMs <= t1; i++) {
+    if (isShown(i)) lines.push({ ms: i * beatMs, bar: i % BEATS_PER_BAR === 0 });
   }
   return lines;
 }
 
-const RULER_STEPS_SEC = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+const LONGEST_RULER_STEP_SEC = 600;
+const RULER_STEPS_SEC = [1, 2, 5, 10, 15, 30, 60, 120, 300];
 /** Minimum gap (px) between ruler labels. */
 const RULER_MIN_LABEL_PX = 64;
 
-export interface RulerTick {
-  ms: number;
-}
-
-/** Time ruler marks in the window `[t0, t1]`; the step is chosen so the labels do not overlap. */
-export function rulerTicks(t0: number, t1: number, pxPerSec: number): RulerTick[] {
-  if (t1 <= t0 || pxPerSec <= 0) return [];
-  const stepSec = RULER_STEPS_SEC.find((s) => s * pxPerSec >= RULER_MIN_LABEL_PX) ?? RULER_STEPS_SEC[RULER_STEPS_SEC.length - 1];
+/** Times (ms) marked on the ruler in the window `[t0, t1]`; the step is chosen so the labels do not overlap. */
+export function rulerTicks(t0: number, t1: number, pxPerSec: number): number[] {
+  const stepSec = RULER_STEPS_SEC.find((sec) => sec * pxPerSec >= RULER_MIN_LABEL_PX) ?? LONGEST_RULER_STEP_SEC;
   const stepMs = stepSec * 1000;
-  const ticks: RulerTick[] = [];
-  for (let ms = Math.max(0, Math.ceil(t0 / stepMs) * stepMs); ms <= t1 && ticks.length < MAX_GRID_LINES; ms += stepMs) {
-    ticks.push({ ms });
-  }
+  const ticks: number[] = [];
+  for (let ms = Math.ceil(t0 / stepMs) * stepMs; ms <= t1; ms += stepMs) ticks.push(ms);
   return ticks;
 }
 
@@ -405,35 +360,33 @@ export function rulerTicks(t0: number, t1: number, pxPerSec: number): RulerTick[
  * Counts the notes sounding in an interval (not only the ones starting in it).
  */
 export function computeDensity(notes: readonly DetectedNote[], durationMs: number, buckets: number): number[] {
-  const n = Math.max(0, Math.floor(buckets));
-  if (n === 0 || durationMs <= 0) return [];
-  const counts = new Array<number>(n).fill(0);
-  const bucketMs = durationMs / n;
+  if (buckets === 0 || durationMs <= 0) return [];
+  const counts = new Array<number>(buckets).fill(0);
+  const bucketAt = (ms: number) => clamp(Math.floor((ms / durationMs) * buckets), 0, buckets - 1);
   for (const note of notes) {
-    const from = clamp(Math.floor(note.onset_ms / bucketMs), 0, n - 1);
-    const to = clamp(Math.floor((note.onset_ms + note.duration_ms) / bucketMs), 0, n - 1);
-    for (let i = from; i <= to; i++) counts[i] += 1;
+    const to = bucketAt(note.onset_ms + note.duration_ms);
+    for (let i = bucketAt(note.onset_ms); i <= to; i++) counts[i] += 1;
   }
-  let peak = 0;
-  for (const c of counts) if (c > peak) peak = c;
-  return peak === 0 ? counts : counts.map((c) => c / peak);
+  const peak = Math.max(1, ...counts);
+  return counts.map((count) => count / peak);
 }
 
-export interface HitArgs {
+interface HitArgs {
   index: NoteIndex;
   time: TimeAxis;
   pitch: PitchAxis;
   x: number;
   y: number;
-  /** Extra tolerance (px) around short notes, so they can be hit with the mouse. */
-  slopPx?: number;
 }
 
+/** Extra tolerance (px) around a note, so a short one can be hit with the mouse. */
+const HIT_SLOP_PX = 2;
+
 /** Note under the cursor (the one started latest wins, because it is drawn on top), or `null`. */
-export function hitTestNote({ index, time, pitch, x, y, slopPx = 2 }: HitArgs): DetectedNote | null {
+export function hitTestNote({ index, time, pitch, x, y }: HitArgs): DetectedNote | null {
   const midi = yToPitch(pitch, y);
   if (midi < pitch.minMidi || midi > pitch.maxMidi) return null;
-  const slopMs = (slopPx / time.pxPerSec) * 1000;
+  const slopMs = (HIT_SLOP_PX / time.pxPerSec) * 1000;
   // Notes shorter than 4 px are drawn with a minimum width, so the hit test uses the drawn rectangle.
   const minDrawnMs = (4 / time.pxPerSec) * 1000;
   const t = xToTime(time, x);

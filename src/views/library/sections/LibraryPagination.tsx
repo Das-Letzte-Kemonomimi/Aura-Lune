@@ -10,7 +10,7 @@ import { PAGE_SIZE_OPTIONS, pageCount, pageRange, pageWindow, type PageWindowOpt
 const NARROW_BAR_PX = 640;
 const NARROW_WINDOW: PageWindowOptions = { boundary: 1, siblings: 1 };
 
-export interface LibraryPaginationProps {
+interface LibraryPaginationProps {
   page: number;
   pageSize: number;
   total: number;

@@ -7,131 +7,59 @@
 //   npm run ipc:docs -- [--check] # Generate/verify docs/developer/tauri-commands-index.md
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ROOT, frontendSources, isMain, runCli, rustSources, throwErrors } from './lib/cli.mjs';
 
-export const BUILTIN_TAURI_EVENTS = ['tauri://drag-drop'];
+const BUILTIN_TAURI_EVENTS = ['tauri://drag-drop'];
 
-const IGNORED_DIRS = new Set(['node_modules', 'target', 'dist', '.git']);
-const toPosix = (p) => p.split(path.sep).join('/');
+const readText = (root, file) => fs.readFileSync(path.join(root, file), 'utf8');
 
-function walkFiles(dir, predicate, out = []) {
-  if (!fs.existsSync(dir)) return out;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (IGNORED_DIRS.has(entry.name)) continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walkFiles(full, predicate, out);
-    } else if (predicate(entry.name, full)) {
-      out.push(full);
-    }
-  }
-  return out;
-}
-
-const isRustNonTest = (name) => name.endsWith('.rs') && !name.endsWith('_test.rs');
-const isTsNonTest = (name) =>
-  /\.(ts|tsx)$/.test(name) && !name.includes('.test.') && !name.includes('.spec.');
-
-function pascalToSnake(name) {
-  return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
-}
+/** Adds `value` to the set that `map` holds for `key`. */
+const addTo = (map, key, value) => map.set(key, new Set(map.get(key)).add(value));
 
 /** Extracts sorted, unique command names registered in `tauri::generate_handler![...]` in `src-tauri/src/lib.rs`. */
 export function extractRegisteredCommands(root) {
-  const libPath = path.join(root, 'src-tauri', 'src', 'lib.rs');
-  if (!fs.existsSync(libPath)) throw new Error('src-tauri/src/lib.rs not found');
-  const libRs = fs.readFileSync(libPath, 'utf8');
-  const start = libRs.indexOf('generate_handler![');
-  if (start < 0) throw new Error('generate_handler! not found in src-tauri/src/lib.rs');
-  const bodyStart = start + 'generate_handler!['.length;
-  const bodyEnd = libRs.indexOf(']', bodyStart);
-  if (bodyEnd < 0) throw new Error('Closing bracket of generate_handler! not found');
-  const body = libRs.slice(bodyStart, bodyEnd);
-  return [
-    ...new Set(
-      body
-        .split(',')
-        .map((s) => s.replace(/\/\/.*$/gm, '').trim())
-        .filter(Boolean)
-        .map((s) => s.split('::').pop()),
-    ),
-  ].sort();
+  const handler = /generate_handler!\[([^\]]*)\]/.exec(readText(root, 'src-tauri/src/lib.rs'));
+  if (!handler) throw new Error('generate_handler! not found in src-tauri/src/lib.rs');
+  const names = handler[1]
+    .replace(/\/\/.*$/gm, '')
+    .split(',')
+    .map((command) => command.trim().split('::').at(-1))
+    .filter(Boolean);
+  return [...new Set(names)].sort();
 }
 
-/** Extracts the first concise doc-comment sentence immediately preceding a line index. */
-function extractDocSummary(lines, startLineIdx) {
-  const docLines = [];
-  for (let i = startLineIdx - 1; i >= 0; i -= 1) {
-    const trimmed = lines[i].trim();
-    if (trimmed.startsWith('///')) {
-      docLines.unshift(trimmed.replace(/^\/\/\/\s?/, '').trim());
-    } else if (trimmed.startsWith('#[')) {
-      continue;
-    } else {
-      break;
-    }
-  }
-  const joined = docLines.filter(Boolean).join(' ').trim();
-  if (!joined) return '';
-  const sentence = joined.split(/(?<=[.!?])\s+/)[0] ?? joined;
-  return sentence.replace(/\|/g, '\\|');
+/** The first sentence of the `///` lines among `lines`, ready for a Markdown table. */
+function docSummary(lines) {
+  const text = lines
+    .filter((line) => /^\s*\/\/\/\s*\S/.test(line))
+    .map((line) => line.trim().slice(3).trim())
+    .join(' ');
+  return text.split(/(?<=[.!?])\s+/)[0].replaceAll('|', '\\|');
 }
+
+const COMMAND_FN = /^[ \t]*#\[tauri::command\b[\s\S]*?^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(async\s+)?fn\s+(\w+)/gm;
 
 /** Extracts all `#[tauri::command]` definitions from `src-tauri/src/commands/`. */
 export function extractDefinedCommands(root) {
-  const cmdDir = path.join(root, 'src-tauri', 'src', 'commands');
-  const files = walkFiles(cmdDir, isRustNonTest).sort();
-  const commands = [];
-
-  for (const file of files) {
-    const rel = toPosix(path.relative(root, file));
-    const src = fs.readFileSync(file, 'utf8');
-    const lines = src.split('\n');
-
-    for (let i = 0; i < lines.length; i += 1) {
-      const trimmed = lines[i].trim();
-      if (!/^#\[tauri::command\b/.test(trimmed)) continue;
-
-      let attrDoc = extractDocSummary(lines, i);
-      // Scan forward over multi-line attributes, inner doc comments, or other attributes to find `fn`.
-      let fnIdx = -1;
-      const innerDocs = [];
-      for (let j = i + 1; j < Math.min(lines.length, i + 25); j += 1) {
-        const line = lines[j].trim();
-        if (!line || line.startsWith('//')) {
-          if (line.startsWith('///')) innerDocs.push(line.replace(/^\/\/\/\s?/, '').trim());
-          continue;
-        }
-        if (line.startsWith('#[')) continue;
-        if (/^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-zA-Z0-9_]+)/.test(line)) {
-          fnIdx = j;
-          break;
-        }
-        // Handle multi-line #[tauri::command(\n...\n)] options.
-        if (line.includes(')') || line.includes(']')) continue;
-        if (/^[a-zA-Z_]+/.test(line) && !line.includes('fn ')) continue;
-        break;
-      }
-
-      if (fnIdx < 0) continue;
-      const fnMatch = /^(?:pub(?:\([^)]*\))?\s+)?(async\s+)?fn\s+([a-zA-Z0-9_]+)/.exec(lines[fnIdx].trim());
-      if (!fnMatch) continue;
-
-      if (!attrDoc && innerDocs.length > 0) {
-        const joined = innerDocs.filter(Boolean).join(' ').trim();
-        attrDoc = (joined.split(/(?<=[.!?])\s+/)[0] ?? joined).replace(/\|/g, '\\|');
-      }
-
-      commands.push({
-        name: fnMatch[2],
+  const commands = rustSources(root, 'src-tauri/src/commands').flatMap(({ rel, text }) =>
+    [...text.matchAll(COMMAND_FN)].map((match) => {
+      const above = text.slice(0, match.index).split('\n').slice(0, -1);
+      const docStart = above.findLastIndex((line) => !/^\s*(\/\/\/|#\[)/.test(line)) + 1;
+      return {
+        name: match[2],
         file: rel,
-        isAsync: Boolean(fnMatch[1]),
-        doc: attrDoc,
-      });
-    }
-  }
-
+        isAsync: Boolean(match[1]),
+        doc: docSummary(above.slice(docStart)) || docSummary(match[0].split('\n')),
+      };
+    }),
+  );
   return commands.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Values of the string constants in `sources` that `pattern` matches as `[, name, value]` and that name an event. */
+function eventConstants(sources, pattern) {
+  const constants = sources.flatMap(({ text }) => [...text.matchAll(pattern)].map(([, name, value]) => [name, value]));
+  return new Map(constants.filter(([name, value]) => /^(auralune|tauri):\/\//.test(value) || name.endsWith('_EVENT')));
 }
 
 /**
@@ -139,127 +67,40 @@ export function extractDefinedCommands(root) {
  * Resolves `const *_EVENT: &str = "..."` constants across files so `.emit(CONST, ...)` credits every emitter.
  */
 export function extractBackendEvents(root) {
-  const rustFiles = [
-    ...walkFiles(path.join(root, 'src-tauri', 'src'), isRustNonTest),
-    ...walkFiles(path.join(root, 'crates'), isRustNonTest),
-  ].sort();
-
-  const constToEvent = new Map();
-  const sources = [];
-
-  for (const file of rustFiles) {
-    const rel = toPosix(path.relative(root, file));
-    const src = fs.readFileSync(file, 'utf8');
-    sources.push({ rel, src });
-    for (const m of src.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*:\s*(?:&'static\s+str|&str)\s*=\s*"([^"]+)"/g)) {
-      const [, constName, value] = m;
-      if (value.startsWith('auralune://') || constName.endsWith('_EVENT')) {
-        constToEvent.set(constName, value);
-      }
-    }
-  }
-
+  const sources = rustSources(root, 'src-tauri/src', 'crates');
+  const constants = eventConstants(sources, /\bconst\s+([A-Z][A-Z0-9_]*)\s*:\s*&(?:'static\s+)?str\s*=\s*"([^"]+)"/g);
   const emittersByEvent = new Map();
-  const addEmitter = (eventName, rel) => {
-    if (!emittersByEvent.has(eventName)) emittersByEvent.set(eventName, new Set());
-    emittersByEvent.get(eventName).add(rel);
-  };
-
-  for (const { rel, src } of sources) {
-    // 1. Direct string-literal `.emit("...")` calls.
-    for (const m of src.matchAll(/\.emit(?:_to)?\s*\(\s*(?:[^,)]+,\s*)?"([a-zA-Z0-9_:/-]+)"/g)) {
-      // Only treat single-arg `.emit("name", ...)` or `emit_to(target, "name", ...)`.
-      const name = m[1];
-      if (name && !name.includes(' ')) addEmitter(name, rel);
+  for (const { rel, text } of sources) {
+    for (const [, event] of text.matchAll(/\.emit(?:_to)?\s*\(\s*(?:[^,)]+,\s*)?"([a-zA-Z0-9_:/-]+)"/g)) {
+      addTo(emittersByEvent, event, rel);
     }
-
-    // 2. `.emit(EVENT_CONST, ...)` calls resolved via the repo-wide constant table.
-    for (const m of src.matchAll(/\.emit\s*\(\s*(?:[a-zA-Z0-9_]+::)*([A-Z][A-Z0-9_]*)\s*,/g)) {
-      const eventName = constToEvent.get(m[1]);
-      if (eventName) addEmitter(eventName, rel);
-    }
-
-    // 3. Ensure every defined `auralune://*` literal is tracked even if emitted via helper.
-    for (const m of src.matchAll(/"(auralune:\/\/[a-z0-9-]+)"/g)) {
-      if (!emittersByEvent.has(m[1])) emittersByEvent.set(m[1], new Set());
-      // Record defining file only if nothing emitted it directly yet.
+    for (const [, name] of text.matchAll(/\.emit\s*\(\s*(?:[a-zA-Z0-9_]+::)*([A-Z][A-Z0-9_]*)\s*,/g)) {
+      if (constants.has(name)) addTo(emittersByEvent, constants.get(name), rel);
     }
   }
-
-  // Fill empty emitter sets with the file that declares the constant/literal.
-  for (const { rel, src } of sources) {
-    for (const m of src.matchAll(/"(auralune:\/\/[a-z0-9-]+)"/g)) {
-      const set = emittersByEvent.get(m[1]);
-      if (set && set.size === 0) set.add(rel);
+  // An event that only a helper emits is credited to the first file that names it.
+  for (const { rel, text } of sources) {
+    for (const [, event] of text.matchAll(/"(auralune:\/\/[a-z0-9-]+)"/g)) {
+      if (!emittersByEvent.has(event)) addTo(emittersByEvent, event, rel);
     }
   }
-
-  return { emittersByEvent, constToEvent };
+  return { emittersByEvent };
 }
 
-/** Matches `ipc_contract_test.rs`: scans non-test `.ts`/`.tsx` files under `src/` for `invoke('...')` calls. */
-function invokedCommandsIn(source) {
-  const found = [];
-  let searchFrom = 0;
-  while (searchFrom < source.length) {
-    const rel = source.indexOf('invoke', searchFrom);
-    if (rel < 0) break;
-    searchFrom = rel + 'invoke'.length;
-    if (rel > 0 && /[a-zA-Z0-9_]/.test(source[rel - 1])) continue;
-    let i = searchFrom;
-    while (i < source.length && /\s/.test(source[i])) i += 1;
-    if (i < source.length && source[i] === '<') {
-      let depth = 0;
-      while (i < source.length) {
-        if (source[i] === '<') depth += 1;
-        else if (source[i] === '>') {
-          depth -= 1;
-          if (depth === 0) {
-            i += 1;
-            break;
-          }
-        }
-        i += 1;
-      }
-      while (i < source.length && /\s/.test(source[i])) i += 1;
-    }
-    if (i >= source.length || source[i] !== '(') continue;
-    i += 1;
-    while (i < source.length && /\s/.test(source[i])) i += 1;
-    const quote = source[i];
-    if (quote !== "'" && quote !== '"' && quote !== '`') continue;
-    const nameStart = i + 1;
-    let j = nameStart;
-    while (j < source.length && /[a-zA-Z0-9_]/.test(source[j])) j += 1;
-    if (j < source.length && source[j] === quote && j > nameStart) {
-      found.push(source.slice(nameStart, j));
-    }
-  }
-  return found;
-}
+// Matches `ipc_contract_test.rs`: `invoke('name'`, also with type arguments nested up to three deep.
+const INVOKE = /(?<!\w)invoke\s*(?:<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>)?\s*\(\s*(['"`])(\w+)\1/g;
 
-/** Returns Map<commandName, Set<relPath>> of frontend `invoke(...)` callers and optional indirect `CommandName` literals. */
-export function extractFrontendInvokes(root, registeredSet = null) {
-  const srcDir = path.join(root, 'src');
-  const files = walkFiles(srcDir, isTsNonTest).sort();
+/**
+ * Returns Map<commandName, Set<relPath>> of frontend `invoke(...)` callers. With `registered`, string
+ * literals with the name of a command count too: generic hooks typed with `CommandName` take those.
+ */
+export function extractFrontendInvokes(root, registered = new Set()) {
   const callers = new Map();
-
-  for (const file of files) {
-    const rel = toPosix(path.relative(root, file));
-    if (rel === 'src/api/commands.generated.ts') continue;
-    const src = fs.readFileSync(file, 'utf8');
-    for (const cmd of invokedCommandsIn(src)) {
-      if (!callers.has(cmd)) callers.set(cmd, new Set());
-      callers.get(cmd).add(rel);
-    }
-    if (registeredSet) {
-      // Catch commands passed indirectly as string literals (e.g. generic wrapper hooks typed with `CommandName`).
-      for (const m of src.matchAll(/['"`]([a-z][a-z0-9_]+)['"`]/g)) {
-        const name = m[1];
-        if (!registeredSet.has(name)) continue;
-        if (!callers.has(name)) callers.set(name, new Set());
-        callers.get(name).add(rel);
-      }
+  for (const { rel, text } of frontendSources(root)) {
+    if (rel === GENERATED.commands.file) continue;
+    for (const match of text.matchAll(INVOKE)) addTo(callers, match[2], rel);
+    for (const [, name] of text.matchAll(/['"`]([a-z][a-z0-9_]+)['"`]/g)) {
+      if (registered.has(name)) addTo(callers, name, rel);
     }
   }
   return callers;
@@ -267,150 +108,126 @@ export function extractFrontendInvokes(root, registeredSet = null) {
 
 /** Returns Map<eventName, Set<relPath>> of frontend `useTauriEvent(...)` subscribers. */
 export function extractFrontendEvents(root) {
-  const srcDir = path.join(root, 'src');
-  const files = walkFiles(srcDir, isTsNonTest).sort();
-  const constToEvent = new Map();
-  const sources = [];
-
-  for (const file of files) {
-    const rel = toPosix(path.relative(root, file));
-    if (rel === 'src/api/events.generated.ts') continue;
-    const src = fs.readFileSync(file, 'utf8');
-    sources.push({ rel, src });
-    for (const m of src.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*(?::\s*[^=]+)?=\s*['"]([a-zA-Z0-9_:/-]+)['"]/g)) {
-      const [, name, val] = m;
-      if (val.startsWith('auralune://') || val.startsWith('tauri://') || name.endsWith('_EVENT')) {
-        constToEvent.set(name, val);
-      }
-    }
-  }
-
+  const sources = frontendSources(root).filter(({ rel }) => rel !== GENERATED.events.file);
+  const constants = eventConstants(
+    sources,
+    /\bconst\s+([A-Z][A-Z0-9_]*)\s*(?::\s*[^=]+)?=\s*['"]([a-zA-Z0-9_:/-]+)['"]/g,
+  );
   const subscribersByEvent = new Map();
-  const addSub = (eventName, rel) => {
-    if (!subscribersByEvent.has(eventName)) subscribersByEvent.set(eventName, new Set());
-    subscribersByEvent.get(eventName).add(rel);
-  };
-
-  for (const { rel, src } of sources) {
-    if (!src.includes('useTauriEvent')) continue;
-    // Literal call: useTauriEvent<...>('event-name', ...)
-    for (const m of src.matchAll(/\buseTauriEvent(?:<[^>(]*>)?\s*\(\s*['"]([a-zA-Z0-9_:/-]+)['"]/g)) {
-      addSub(m[1], rel);
-    }
-    // Constant call: useTauriEvent<...>(EVENT_CONST, ...)
-    for (const m of src.matchAll(/\buseTauriEvent(?:<[^>(]*>)?\s*\(\s*([A-Z][A-Z0-9_]*)\s*,/g)) {
-      const resolved = constToEvent.get(m[1]);
-      if (resolved) addSub(resolved, rel);
+  for (const { rel, text } of sources) {
+    for (const [, name] of text.matchAll(
+      /\buseTauriEvent(?:<[^>(]*>)?\s*\(\s*(['"][a-zA-Z0-9_:/-]+['"]|[A-Z][A-Z0-9_]*(?=\s*,))/g,
+    )) {
+      const event = /^['"]/.test(name) ? name.slice(1, -1) : constants.get(name);
+      if (event !== undefined) addTo(subscribersByEvent, event, rel);
     }
   }
-
   return subscribersByEvent;
 }
 
 /** Extracts Rust `ErrorCode` variants and TS `IpcErrorCode` members for parity checking. */
 export function extractErrorCodes(root) {
-  const errorRsPath = path.join(root, 'src-tauri', 'src', 'commands', 'error.rs');
-  const ipcTsPath = path.join(root, 'src', 'api', 'ipc.ts');
-  const rustCodes = [];
-  const tsCodes = [];
-
-  if (fs.existsSync(errorRsPath)) {
-    const src = fs.readFileSync(errorRsPath, 'utf8');
-    const enumMatch = /pub enum ErrorCode\s*\{([\s\S]*?)\}/.exec(src);
-    if (enumMatch) {
-      for (const line of enumMatch[1].split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('#[')) continue;
-        const m = /^([A-Z][A-Za-z0-9]*)\s*,?/.exec(trimmed);
-        if (m) rustCodes.push(pascalToSnake(m[1]));
-      }
-    }
-  }
-
-  if (fs.existsSync(ipcTsPath)) {
-    const raw = fs.readFileSync(ipcTsPath, 'utf8');
-    const src = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    const unionMatch = /export type IpcErrorCode\s*=([\s\S]*?);/.exec(src);
-    if (unionMatch) {
-      for (const m of unionMatch[1].matchAll(/'([a-z_]+)'/g)) {
-        if (m[1] !== 'unknown') tsCodes.push(m[1]);
-      }
-    }
-  }
-
-  return { rustCodes: [...new Set(rustCodes)].sort(), tsCodes: [...new Set(tsCodes)].sort() };
+  const codesIn = (file, block, code) => {
+    const text = readText(root, file).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    return [...(block.exec(text)?.[1] ?? '').matchAll(code)].map((match) => match[1]);
+  };
+  const rustCodes = codesIn('src-tauri/src/commands/error.rs', /pub enum ErrorCode\s*\{([\s\S]*?)\}/, /^\s*([A-Z]\w*)/gm)
+    .map((name) => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase());
+  const tsCodes = codesIn('src/api/ipc.ts', /const IPC_ERROR_CODES\s*=\s*\[([\s\S]*?)\]/, /'([a-z_]+)'/g)
+    .filter((code) => code !== 'unknown');
+  return { rustCodes: rustCodes.sort(), tsCodes: tsCodes.sort() };
 }
 
-export function renderCommandNamesTs(names) {
-  return `// AUTO-GENERATED by scripts/generate-command-names.mjs — do not edit by hand.
-// Source: src-tauri/src/lib.rs (tauri::generate_handler!). Regenerate: npm run gen:commands
+const renderNamesTs = ({ header, list, type }, names) => `${header}
 
-export const COMMAND_NAMES = [
-${names.map((n) => `  '${n}',`).join('\n')}
+export const ${list} = [
+${names.map((name) => `  '${name}',`).join('\n')}
 ] as const;
 
-export type CommandName = (typeof COMMAND_NAMES)[number];
+export type ${type} = (typeof ${list})[number];
 `;
+
+const eventNames = (emittersByEvent) => [...new Set([...emittersByEvent.keys(), ...BUILTIN_TAURI_EVENTS])].sort();
+
+/** Every generated file: how to render it from the sources, and what to say when it is stale. */
+const GENERATED = {
+  commands: {
+    file: 'src/api/commands.generated.ts',
+    header: `// AUTO-GENERATED by scripts/generate-command-names.mjs — do not edit by hand.
+// Source: src-tauri/src/lib.rs (tauri::generate_handler!). Regenerate: npm run gen:commands`,
+    list: 'COMMAND_NAMES',
+    type: 'CommandName',
+    names: extractRegisteredCommands,
+    stale: 'is out of sync with src-tauri/src/lib.rs',
+    fix: 'npm run ipc:sync',
+  },
+  events: {
+    file: 'src/api/events.generated.ts',
+    header: `// AUTO-GENERATED by scripts/ipc-sync.mjs — do not edit by hand.
+// Source: src-tauri/src/ & crates/ event emitters + built-in Tauri events. Regenerate: npm run ipc:sync`,
+    list: 'TAURI_EVENT_NAMES',
+    type: 'TauriEventName',
+    names: (root) => eventNames(extractBackendEvents(root).emittersByEvent),
+    stale: 'is out of sync with backend events',
+    fix: 'npm run ipc:sync',
+  },
+  docs: {
+    file: 'docs/developer/tauri-commands-index.md',
+    render: renderCommandIndexMarkdown,
+    stale: 'is out of date',
+    fix: 'npm run ipc:docs',
+  },
+};
+
+const render = (root, generated) => generated.render?.(root) ?? renderNamesTs(generated, generated.names(root));
+
+function writeGenerated(root, generated) {
+  const file = path.join(root, generated.file);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, render(root, generated), 'utf8');
 }
 
-export function renderEventNamesTs(names) {
-  return `// AUTO-GENERATED by scripts/ipc-sync.mjs — do not edit by hand.
-// Source: src-tauri/src/ & crates/ event emitters + built-in Tauri events. Regenerate: npm run ipc:sync
-
-export const TAURI_EVENT_NAMES = [
-${names.map((n) => `  '${n}',`).join('\n')}
-] as const;
-
-export type TauriEventName = (typeof TAURI_EVENT_NAMES)[number];
-`;
-}
-
-function collectEventList(root) {
-  const { emittersByEvent } = extractBackendEvents(root);
-  const all = new Set([...emittersByEvent.keys(), ...BUILTIN_TAURI_EVENTS]);
-  return { names: [...all].sort(), emittersByEvent };
+function generatedErrors(root, generated) {
+  const { file, stale, fix } = generated;
+  if (!fs.existsSync(path.join(root, file))) return [`${file} is missing. Run: ${fix}`];
+  return readText(root, file) === render(root, generated) ? [] : [`${file} ${stale}. Run: ${fix}`];
 }
 
 export function syncCommandNames(root) {
-  const names = extractRegisteredCommands(root);
-  const outPath = path.join(root, 'src', 'api', 'commands.generated.ts');
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  fs.writeFileSync(outPath, renderCommandNamesTs(names), 'utf8');
-  return names;
+  writeGenerated(root, GENERATED.commands);
+  return GENERATED.commands.names(root);
 }
 
 export function syncEventNames(root) {
-  const { names } = collectEventList(root);
-  const outPath = path.join(root, 'src', 'api', 'events.generated.ts');
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  fs.writeFileSync(outPath, renderEventNamesTs(names), 'utf8');
-  return names;
+  writeGenerated(root, GENERATED.events);
+  return GENERATED.events.names(root);
 }
+
+export const writeCommandIndexDocs = (root) => writeGenerated(root, GENERATED.docs);
 
 /** Renders deterministic Markdown documentation for all registered commands and events. */
 export function renderCommandIndexMarkdown(root) {
   const registered = extractRegisteredCommands(root);
-  const defined = extractDefinedCommands(root);
-  const definedByName = new Map(defined.map((c) => [c.name, c]));
+  const defined = new Map(extractDefinedCommands(root).map((command) => [command.name, command]));
   const callers = extractFrontendInvokes(root, new Set(registered));
-  const { names: eventNames, emittersByEvent } = collectEventList(root);
+  const { emittersByEvent } = extractBackendEvents(root);
+  const events = eventNames(emittersByEvent);
   const subscribersByEvent = extractFrontendEvents(root);
 
-  const byModule = new Map();
-  for (const name of registered) {
-    const def = definedByName.get(name);
-    const modKey = def ? def.file : 'src-tauri/src/lib.rs';
-    if (!byModule.has(modKey)) byModule.set(modKey, []);
-    byModule.get(modKey).push({
-      name,
-      isAsync: def ? def.isAsync : false,
-      doc: def?.doc || '—',
-      callers: callers.get(name)?.size ?? 0,
-    });
-  }
+  const byModule = Map.groupBy(registered, (name) => defined.get(name)?.file ?? 'src-tauri/src/lib.rs');
+  const modules = [...byModule].sort(([a], [b]) => (a < b ? -1 : 1));
+  const fileList = (files = new Set()) => [...files].sort().map((file) => `\`${file}\``).join(', ') || '—';
+  const eventRow = (event) => {
+    const source = BUILTIN_TAURI_EVENTS.includes(event) ? 'Tauri built-in' : 'Backend';
+    const emitters = fileList(emittersByEvent.get(event));
+    return `| \`${event}\` | ${source} | ${emitters} | ${fileList(subscribersByEvent.get(event))} |`;
+  };
+  const commandRow = (name) => {
+    const { isAsync = false, doc = '' } = defined.get(name) ?? {};
+    return `| \`${name}\` | ${isAsync ? 'async' : 'sync'} | ${callers.get(name)?.size ?? 0} | ${doc || '—'} |`;
+  };
 
-  const moduleKeys = [...byModule.keys()].sort();
-  const lines = [
+  return [
     '# Tauri Commands & Events Index',
     '',
     '<!-- AUTO-GENERATED by scripts/ipc-sync.mjs — do not edit by hand. Regenerate: npm run ipc:docs -->',
@@ -418,212 +235,115 @@ export function renderCommandIndexMarkdown(root) {
     'Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).',
     '',
     `- **Registered commands:** ${registered.length}`,
-    `- **Command modules:** ${moduleKeys.length}`,
-    `- **Events:** ${eventNames.length} (${BUILTIN_TAURI_EVENTS.length} built-in Tauri)`,
+    `- **Command modules:** ${modules.length}`,
+    `- **Events:** ${events.length} (${BUILTIN_TAURI_EVENTS.length} built-in Tauri)`,
     '',
     '## Events',
     '',
     '| Event | Source | Backend Emitters | Frontend Subscribers |',
     '|---|---|---|---|',
-  ];
-
-  for (const ev of eventNames) {
-    const isBuiltin = BUILTIN_TAURI_EVENTS.includes(ev);
-    const emitters = [...(emittersByEvent.get(ev) ?? [])].sort();
-    const subs = [...(subscribersByEvent.get(ev) ?? [])].sort();
-    const emitterCell = emitters.length > 0 ? emitters.map((f) => `\`${f}\``).join(', ') : '—';
-    const subCell = subs.length > 0 ? subs.map((f) => `\`${f}\``).join(', ') : '—';
-    lines.push(`| \`${ev}\` | ${isBuiltin ? 'Tauri built-in' : 'Backend'} | ${emitterCell} | ${subCell} |`);
-  }
-
-  lines.push('', '## Commands by Module', '');
-
-  for (const mod of moduleKeys) {
-    const entries = byModule.get(mod);
-    lines.push(`### \`${mod}\``, '');
-    lines.push('| Command | Mode | Frontend Callers | Description |');
-    lines.push('|---|---|---:|---|');
-    for (const c of entries) {
-      lines.push(`| \`${c.name}\` | ${c.isAsync ? 'async' : 'sync'} | ${c.callers} | ${c.doc} |`);
-    }
-    lines.push('');
-  }
-
-  return `${lines.join('\n').trimEnd()}\n`;
-}
-
-export function writeCommandIndexDocs(root) {
-  const outPath = path.join(root, 'docs', 'developer', 'tauri-commands-index.md');
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  const content = renderCommandIndexMarkdown(root);
-  fs.writeFileSync(outPath, content, 'utf8');
-  return { outPath, content };
+    ...events.map(eventRow),
+    '',
+    '## Commands by Module',
+    '',
+    ...modules.flatMap(([file, names]) => [
+      `### \`${file}\``,
+      '',
+      '| Command | Mode | Frontend Callers | Description |',
+      '|---|---|---:|---|',
+      ...names.map(commandRow),
+      '',
+    ]),
+  ].join('\n');
 }
 
 /** Audits IPC command/event codegen, dead/unregistered commands, error-code parity, and docs. */
 export function auditIpc(root, { skipDocs = false } = {}) {
-  const errors = [];
-  const warnings = [];
-
   const registered = extractRegisteredCommands(root);
   const registeredSet = new Set(registered);
   const defined = extractDefinedCommands(root);
-  const definedSet = new Set(defined.map((c) => c.name));
+  const definedSet = new Set(defined.map((command) => command.name));
   const directCallers = extractFrontendInvokes(root);
   const allCallers = extractFrontendInvokes(root, registeredSet);
-  const { names: eventNames, emittersByEvent } = collectEventList(root);
-  const eventSet = new Set(eventNames);
+  const { emittersByEvent } = extractBackendEvents(root);
+  const events = eventNames(emittersByEvent);
   const subscribersByEvent = extractFrontendEvents(root);
-
-  // 1. commands.generated.ts parity
-  const cmdGenPath = path.join(root, 'src', 'api', 'commands.generated.ts');
-  const expectedCmdTs = renderCommandNamesTs(registered);
-  if (!fs.existsSync(cmdGenPath)) {
-    errors.push('src/api/commands.generated.ts is missing. Run: npm run ipc:sync');
-  } else if (fs.readFileSync(cmdGenPath, 'utf8') !== expectedCmdTs) {
-    errors.push('src/api/commands.generated.ts is out of sync with src-tauri/src/lib.rs. Run: npm run ipc:sync');
-  }
-
-  // 2. events.generated.ts parity
-  const evGenPath = path.join(root, 'src', 'api', 'events.generated.ts');
-  const expectedEvTs = renderEventNamesTs(eventNames);
-  if (!fs.existsSync(evGenPath)) {
-    errors.push('src/api/events.generated.ts is missing. Run: npm run ipc:sync');
-  } else if (fs.readFileSync(evGenPath, 'utf8') !== expectedEvTs) {
-    errors.push('src/api/events.generated.ts is out of sync with backend events. Run: npm run ipc:sync');
-  }
-
-  // 3. Unregistered #[tauri::command] & missing definitions
-  for (const c of defined) {
-    if (!registeredSet.has(c.name)) {
-      errors.push(`Unregistered #[tauri::command] '${c.name}' in ${c.file}`);
-    }
-  }
-  for (const name of registered) {
-    if (!definedSet.has(name)) {
-      errors.push(`Registered command '${name}' has no #[tauri::command] definition under src-tauri/src/commands/`);
-    }
-  }
-
-  // 4. Frontend invoke() targeting unregistered commands & dead registered commands
-  for (const [cmd, files] of directCallers) {
-    if (!registeredSet.has(cmd)) {
-      errors.push(`Frontend invoke('${cmd}') targets unregistered command (${[...files].join(', ')})`);
-    }
-  }
-  for (const name of registered) {
-    if (!allCallers.has(name)) {
-      errors.push(`Dead registered command '${name}' has 0 non-test references in src/`);
-    }
-  }
-
-  // 5. Event parity
-  for (const [ev, files] of subscribersByEvent) {
-    if (!eventSet.has(ev)) {
-      errors.push(`Frontend subscribes to unknown event '${ev}' (${[...files].join(', ')})`);
-    }
-  }
-  for (const ev of emittersByEvent.keys()) {
-    if (!subscribersByEvent.has(ev)) {
-      warnings.push(`Backend event '${ev}' has 0 frontend useTauriEvent() subscribers.`);
-    }
-  }
-
-  // 6. ErrorCode ↔ IpcErrorCode parity
   const { rustCodes, tsCodes } = extractErrorCodes(root);
-  if (rustCodes.length > 0 && tsCodes.length > 0) {
-    const missingInTs = rustCodes.filter((c) => !tsCodes.includes(c));
-    const extraInTs = tsCodes.filter((c) => !rustCodes.includes(c));
-    if (missingInTs.length > 0 || extraInTs.length > 0) {
-      errors.push(
-        `ErrorCode mismatch between error.rs and src/api/ipc.ts (missing in TS: [${missingInTs.join(', ')}], extra in TS: [${extraInTs.join(', ')}])`,
-      );
-    }
-  }
+  const missingInTs = rustCodes.filter((code) => !tsCodes.includes(code));
+  const extraInTs = tsCodes.filter((code) => !rustCodes.includes(code));
 
-  // 7. Generated docs freshness
-  if (!skipDocs) {
-    const docPath = path.join(root, 'docs', 'developer', 'tauri-commands-index.md');
-    const expectedDoc = renderCommandIndexMarkdown(root);
-    if (!fs.existsSync(docPath)) {
-      errors.push('docs/developer/tauri-commands-index.md is missing. Run: npm run ipc:docs');
-    } else if (fs.readFileSync(docPath, 'utf8') !== expectedDoc) {
-      errors.push('docs/developer/tauri-commands-index.md is out of date. Run: npm run ipc:docs');
-    }
+  const errors = [
+    ...generatedErrors(root, GENERATED.commands),
+    ...generatedErrors(root, GENERATED.events),
+    ...defined
+      .filter(({ name }) => !registeredSet.has(name))
+      .map(({ name, file }) => `Unregistered #[tauri::command] '${name}' in ${file}`),
+    ...registered
+      .filter((name) => !definedSet.has(name))
+      .map((name) => `Registered command '${name}' has no #[tauri::command] definition under src-tauri/src/commands/`),
+    ...[...directCallers]
+      .filter(([name]) => !registeredSet.has(name))
+      .map(([name, files]) => `Frontend invoke('${name}') targets unregistered command (${[...files].join(', ')})`),
+    ...registered
+      .filter((name) => !allCallers.has(name))
+      .map((name) => `Dead registered command '${name}' has 0 non-test references in src/`),
+    ...[...subscribersByEvent]
+      .filter(([event]) => !events.includes(event))
+      .map(([event, files]) => `Frontend subscribes to unknown event '${event}' (${[...files].join(', ')})`),
+  ];
+  if (rustCodes.length === 0 || missingInTs.length > 0 || extraInTs.length > 0) {
+    errors.push(
+      `ErrorCode mismatch between error.rs and src/api/ipc.ts (missing in TS: [${missingInTs.join(', ')}], extra in TS: [${extraInTs.join(', ')}])`,
+    );
   }
+  if (!skipDocs) errors.push(...generatedErrors(root, GENERATED.docs));
 
-  return {
-    errors,
-    warnings,
-    stats: {
-      registeredCommands: registered.length,
-      definedCommands: defined.length,
-      events: eventNames.length,
-    },
-  };
+  const warnings = [...emittersByEvent.keys()]
+    .filter((event) => !subscribersByEvent.has(event))
+    .map((event) => `Backend event '${event}' has 0 frontend useTauriEvent() subscribers.`);
+  const stats = { registeredCommands: registered.length, definedCommands: defined.length, events: events.length };
+  return { errors, warnings, stats };
 }
 
-function main() {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const [command, ...rest] = process.argv.slice(2);
-  const flags = new Set(rest);
+function runSync() {
+  console.log(`Wrote ${syncCommandNames(ROOT).length} command names to ${GENERATED.commands.file}`);
+  console.log(`Wrote ${syncEventNames(ROOT).length} event names to ${GENERATED.events.file}`);
+}
 
-  try {
-    if (!command || command === '--help' || command === '-h') {
-      console.log(`Usage:
+function runCheck({ flags }) {
+  const result = auditIpc(ROOT, { skipDocs: flags['skip-docs'] });
+  const { errors, warnings, stats } = result;
+  if (flags.json) {
+    console.log(JSON.stringify(result, null, 2));
+    return errors.length === 0;
+  }
+  console.log(`IPC check: ${stats.registeredCommands} commands, ${stats.events} events`);
+  for (const error of errors) console.error(`  ERROR: ${error}`);
+  for (const warning of warnings) console.warn(`  WARN:  ${warning}`);
+  if (errors.length === 0 && warnings.length === 0) console.log('  All IPC contracts are in sync.');
+  return errors.length === 0;
+}
+
+function runDocs({ flags }) {
+  const { file } = GENERATED.docs;
+  if (!flags.check) {
+    writeCommandIndexDocs(ROOT);
+    console.log(`Wrote ${file}`);
+    return;
+  }
+  throwErrors(generatedErrors(ROOT, GENERATED.docs));
+  console.log(`${file} is up to date.`);
+}
+
+const COMMANDS = {
+  sync: { run: runSync },
+  check: { switches: ['json', 'skip-docs'], run: runCheck },
+  docs: { switches: ['check'], run: runDocs },
+};
+
+const USAGE = `Usage:
   node scripts/ipc-sync.mjs sync
   node scripts/ipc-sync.mjs check [--json] [--skip-docs]
-  node scripts/ipc-sync.mjs docs [--check]`);
-      process.exit(0);
-    }
+  node scripts/ipc-sync.mjs docs [--check]`;
 
-    if (command === 'sync') {
-      const commands = syncCommandNames(root);
-      const events = syncEventNames(root);
-      console.log(`Wrote ${commands.length} command names to src/api/commands.generated.ts`);
-      console.log(`Wrote ${events.length} event names to src/api/events.generated.ts`);
-      process.exit(0);
-    }
-
-    if (command === 'docs') {
-      const docPath = path.join(root, 'docs', 'developer', 'tauri-commands-index.md');
-      const expected = renderCommandIndexMarkdown(root);
-      if (flags.has('--check')) {
-        if (!fs.existsSync(docPath) || fs.readFileSync(docPath, 'utf8') !== expected) {
-          console.error('docs/developer/tauri-commands-index.md is out of date. Run: npm run ipc:docs');
-          process.exit(1);
-        }
-        console.log('docs/developer/tauri-commands-index.md is up to date.');
-        process.exit(0);
-      }
-      writeCommandIndexDocs(root);
-      console.log('Wrote docs/developer/tauri-commands-index.md');
-      process.exit(0);
-    }
-
-    if (command === 'check') {
-      const result = auditIpc(root, { skipDocs: flags.has('--skip-docs') });
-      if (flags.has('--json')) {
-        console.log(JSON.stringify(result, null, 2));
-      } else {
-        console.log(
-          `IPC check: ${result.stats.registeredCommands} commands, ${result.stats.events} events`,
-        );
-        for (const err of result.errors) console.error(`  ERROR: ${err}`);
-        for (const warn of result.warnings) console.warn(`  WARN:  ${warn}`);
-        if (result.errors.length === 0 && result.warnings.length === 0) {
-          console.log('  All IPC contracts are in sync.');
-        }
-      }
-      process.exit(result.errors.length > 0 ? 1 : 0);
-    }
-
-    console.error(`Unknown subcommand: ${command}`);
-    process.exit(1);
-  } catch (err) {
-    console.error(err.message);
-    process.exit(1);
-  }
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (isMain(import.meta)) runCli({ commands: COMMANDS, usage: USAGE, fallback: '--help', unknownExitCode: 1 });

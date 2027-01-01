@@ -3,7 +3,7 @@ import { Select, type SelectOption } from '../../../components/ui';
 import type { YouTubeStreamQuality } from '../../../types/integrations';
 import type { SearchCopy } from '../searchCopy';
 
-export interface YouTubeQualityRowProps {
+interface YouTubeQualityRowProps {
   copy: SearchCopy;
   value: YouTubeStreamQuality;
   disabled?: boolean;

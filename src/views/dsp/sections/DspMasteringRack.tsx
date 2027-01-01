@@ -3,7 +3,7 @@ import { AlertTriangle, Flame, Headphones, ShieldCheck, SlidersHorizontal } from
 import type { DspStudioViewProps } from '../DspStudioView';
 import { Badge, Callout, Chip, RangeSlider, SliderRow, ToggleCard } from '../../../components/ui';
 
-export type DspMasteringRackProps = Pick<
+type DspMasteringRackProps = Pick<
   DspStudioViewProps,
   | 'loc'
   | 'handleBassBoostChange'
@@ -59,7 +59,7 @@ export const DspMasteringRack: React.FC<DspMasteringRackProps> = ({
         description={loc.dsp.bassBoostDesc}
         badges={bassBoost > 0 && <Badge tone="cyan" mono>+{bassBoost.toFixed(1)} dB</Badge>}
         checked={bassBoost > 0}
-        onChange={(on) => handleBassBoostChange(on ? lastBassBoostRef?.current || 6 : 0)}
+        onChange={(on) => handleBassBoostChange(on ? lastBassBoostRef.current || 6 : 0)}
       >
         <RangeSlider
           aria-label={loc.dsp.bassBoostTitle}

@@ -12,20 +12,13 @@ import {
   Sliders,
 } from '../../components/ui/icons';
 import { errorMessage, openExternalUrl } from '../../api/ipc';
-import type { Language } from '../../i18n';
-import { getTranslations } from '../../i18n';
+import { getTranslations, type Language, type Translations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { usePlatformCapabilities } from '../../utils/platform';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, PageHeader, SectionHeader, ViewPage } from '../../components/ui';
 import { CoverLoadingOverlay } from '../../components/player/CoverLoadingOverlay';
 import { usePreloadedCover } from '../../hooks/usePreloadedCover';
-import {
-  CURATED_RADIO_COVERS_COMMIT,
-  FEATURED_RADIO_STATIONS,
-  type RadioStation,
-} from '../../utils/radioStation';
-
-export { CURATED_RADIO_COVERS_COMMIT, FEATURED_RADIO_STATIONS, type RadioStation };
+import { FEATURED_RADIO_STATIONS, type RadioStation } from '../../utils/radioStation';
 
 interface RadioViewProps {
   currentLang: Language;
@@ -40,9 +33,7 @@ interface RadioViewProps {
   onDeleteCustomStation: (id: string) => void;
 }
 
-type Loc = ReturnType<typeof getTranslations>;
-
-const STATION_DESC_KEYS: Record<string, keyof Loc['radio']> = {
+const STATION_DESC_KEYS: Partial<Record<string, keyof Translations['radio']>> = {
   'listen-moe-jpop': 'stationDescListenMoeJpop',
   'gensokyo-radio': 'stationDescGensokyo',
   'listen-moe-kpop': 'stationDescListenMoeKpop',
@@ -52,7 +43,7 @@ const STATION_DESC_KEYS: Record<string, keyof Loc['radio']> = {
 };
 
 /** Translated description of a featured station, or its built-in English text. */
-function stationDescription(loc: Loc, station: RadioStation): string {
+function stationDescription(loc: Translations, station: RadioStation): string {
   const key = STATION_DESC_KEYS[station.id];
   return (key && loc.radio[key]) || station.description || '';
 }
@@ -77,7 +68,7 @@ function PlayStopButton({ playing, onPlay, onStop, loc, main = false }: {
   playing: boolean;
   onPlay: () => void;
   onStop: () => void;
-  loc: Loc;
+  loc: Translations;
   /** The button of the current station at the top of the page. */
   main?: boolean;
 }) {
@@ -94,20 +85,34 @@ function PlayStopButton({ playing, onPlay, onStop, loc, main = false }: {
   );
 }
 
+function WebsiteLink({ url, label }: { url: string; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        openExternalUrl(url).catch((e: unknown) => console.warn('Failed to open radio station homepage:', errorMessage(e)));
+      }}
+      className="flex items-center gap-1 text-xs text-fg-muted hover:text-accent-cyan"
+    >
+      <ExternalLink size={12} />
+      {label}
+    </button>
+  );
+}
+
 interface StationCardProps {
   station: RadioStation;
   playing: boolean;
-  title: React.ReactNode;
   body: React.ReactNode;
   /** Left side of the card's footer (website link, delete button). */
   footerStart: React.ReactNode;
   onPlay: () => void;
   onStop: () => void;
-  loc: Loc;
+  loc: Translations;
 }
 
 /** One featured or custom station. */
-function StationCard({ station, playing, title, body, footerStart, onPlay, onStop, loc }: StationCardProps) {
+function StationCard({ station, playing, body, footerStart, onPlay, onStop, loc }: StationCardProps) {
   return (
     <Card
       padding="none"
@@ -134,7 +139,7 @@ function StationCard({ station, playing, title, body, footerStart, onPlay, onSto
             )}
           </div>
           <div className="min-w-0 flex-1">
-            {title}
+            <h4 className="truncate text-base font-bold text-fg" title={station.name}>{station.name}</h4>
             {/* Own line under the title: a long genre ("Vaporwave / Future Funk / CityPop") must never push past the card. */}
             <Badge className="mt-1.5 max-w-full whitespace-normal wrap-break-word">
               {station.genre}
@@ -167,9 +172,8 @@ export function RadioView({
   const caps = usePlatformCapabilities();
   const [pendingDeleteStation, setPendingDeleteStation] = useState<RadioStation | null>(null);
   const isStationPlaying = (station: RadioStation) => currentStation?.url === station.url && isPlaying;
-  const rawHeroCoverUrl = currentStation ? (liveStreamCoverUrl || currentStation.coverUrl || null) : null;
   const { coverUrl: heroCoverUrl, isLoading: isHeroCoverLoading } = usePreloadedCover({
-    targetUrl: rawHeroCoverUrl,
+    targetUrl: (currentStation && (liveStreamCoverUrl || currentStation.coverUrl)) ?? null,
     fallbackUrl: currentStation?.coverUrl ?? null,
     contextKey: currentStation?.url ?? null,
   });
@@ -280,39 +284,18 @@ export function RadioView({
           title={`${loc.radio.featuredStations} (${FEATURED_RADIO_STATIONS.length})`}
         />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {FEATURED_RADIO_STATIONS.map((station) => {
-            const playing = isStationPlaying(station);
-            return (
-              <StationCard
-                key={station.id}
-                station={station}
-                playing={playing}
-                loc={loc}
-                onPlay={() => onPlayStation(station)}
-                onStop={onStop}
-                title={
-                  <h4 className="truncate text-base font-bold text-fg" title={station.name}>{station.name}</h4>
-                }
-                body={<p className="mt-2.5 text-ui leading-snug text-fg-secondary">{stationDescription(loc, station)}</p>}
-                footerStart={
-                  station.homepage ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        openExternalUrl(station.homepage!).catch((e: unknown) =>
-                          console.warn('Failed to open radio station homepage:', errorMessage(e))
-                        );
-                      }}
-                      className="flex items-center gap-1 text-xs text-fg-muted hover:text-accent-cyan"
-                    >
-                      <ExternalLink size={12} />
-                      {loc.radio.website}
-                    </button>
-                  ) : <div />
-                }
-              />
-            );
-          })}
+          {FEATURED_RADIO_STATIONS.map((station) => (
+            <StationCard
+              key={station.id}
+              station={station}
+              playing={isStationPlaying(station)}
+              loc={loc}
+              onPlay={() => onPlayStation(station)}
+              onStop={onStop}
+              body={<p className="mt-2.5 text-ui leading-snug text-fg-secondary">{stationDescription(loc, station)}</p>}
+              footerStart={station.homepage ? <WebsiteLink url={station.homepage} label={loc.radio.website} /> : <div />}
+            />
+          ))}
         </div>
       </Card>
 
@@ -330,7 +313,7 @@ export function RadioView({
             title={loc.radio.noCustomStations}
             description={loc.radio.supportedStreamsHint}
             action={
-              <Button variant="secondary" onClick={onOpenAddModal}>
+              <Button onClick={onOpenAddModal}>
                 <Plus /> {loc.radio.addCustomStation}
               </Button>
             }
@@ -345,7 +328,6 @@ export function RadioView({
                 loc={loc}
                 onPlay={() => onPlayStation(station)}
                 onStop={onStop}
-                title={<h4 className="truncate text-base font-bold text-fg">{station.name}</h4>}
                 body={
                   <p className="mt-2.5 truncate font-mono text-xs text-fg-muted" title={station.url}>
                     {station.url}
@@ -371,9 +353,7 @@ export function RadioView({
         open={pendingDeleteStation !== null}
         onClose={() => setPendingDeleteStation(null)}
         onConfirm={() => {
-          if (pendingDeleteStation) {
-            onDeleteCustomStation(pendingDeleteStation.id);
-          }
+          if (pendingDeleteStation) onDeleteCustomStation(pendingDeleteStation.id);
           setPendingDeleteStation(null);
         }}
         title={loc.radio.deleteStation}

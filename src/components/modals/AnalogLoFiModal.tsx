@@ -1,7 +1,7 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useId, useState } from 'react';
 import { Sparkles, Disc, CassetteTape, Volume2, Check, Radio } from '../ui/icons';
 import { vinylSimulator, type VinylSimConfig } from '../../utils/vinylSimulator';
-import { type Language, getTranslations } from '../../i18n';
+import { type Language, type Translations, getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import {
   Button,
@@ -18,7 +18,6 @@ import {
   StatusDot,
 } from '../ui';
 import { ToggleSwitch } from '../common/ToggleSwitch';
-import type { Translations } from '../../i18n';
 
 /** The two simulated media. */
 const MEDIA = [
@@ -27,61 +26,30 @@ const MEDIA = [
 ] as const satisfies readonly { mode: VinylSimConfig['mode']; desc: keyof Translations['analogLoFi']; icon: React.ReactNode }[];
 
 export interface AnalogLoFiModalProps {
-  isOpen: boolean;
   onClose: () => void;
   isPlaying?: boolean;
   currentLang?: Language;
 }
 
 export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
-  isOpen,
   onClose,
   isPlaying = false,
   currentLang = 'en',
 }) => {
   const t = getTranslations(currentLang);
-  const [config, setConfig] = useState<VinylSimConfig>(() => vinylSimulator.getConfig());
-  const [previewActive, setPreviewActive] = useState<boolean>(false);
-  const previewActiveRef = useRef<boolean>(false);
-  const isPlayingRef = useRef<boolean>(isPlaying);
-  useLayoutEffect(() => {
-    isPlayingRef.current = isPlaying;
-  });
+  const [config, setConfig] = useState(() => vinylSimulator.getConfig());
+  const [previewActive, setPreviewActive] = useState(false);
   const titleId = useId();
 
+  useEffect(() => vinylSimulator.subscribe(setConfig), []);
+
+  // The preview plays the noise as if music were on. Stopping it, or closing the dialog, goes back to the real state.
+  const followPlayback = useEffectEvent(() => vinylSimulator.setPlaybackState(isPlaying));
   useEffect(() => {
-    return vinylSimulator.subscribe((newCfg) => {
-      setConfig(newCfg);
-    });
-  }, []);
-
-  // Restore real playback state if the modal unmounts while previewing.
-  useEffect(() => {
-    return () => {
-      if (previewActiveRef.current) {
-        previewActiveRef.current = false;
-        vinylSimulator.setPlaybackState(isPlayingRef.current);
-      }
-    };
-  }, []);
-
-  // While the modal is open and the user clicks preview, temporarily force the playing state
-  useEffect(() => {
-    if (!isOpen && previewActive) {
-      previewActiveRef.current = false;
-      setPreviewActive(false);
-      vinylSimulator.setPlaybackState(isPlaying);
-    }
-  }, [isOpen, isPlaying, previewActive]);
-
-  const handleTogglePreview = () => {
-    const next = !previewActive;
-    previewActiveRef.current = next;
-    setPreviewActive(next);
-    vinylSimulator.setPlaybackState(next ? true : isPlaying);
-  };
-
-  if (!isOpen) return null;
+    if (!previewActive) return;
+    vinylSimulator.setPlaybackState(true);
+    return () => followPlayback();
+  }, [previewActive]);
 
   const presets = [
     { label: t.analogLoFi.presetSubtle, value: 0.12 },
@@ -210,16 +178,14 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
               </strong>
             </span>
           </div>
-          <Chip size="xs" pressed={previewActive} onClick={handleTogglePreview}>
+          <Chip size="xs" pressed={previewActive} onClick={() => setPreviewActive(!previewActive)}>
             {previewActive ? t.analogLoFi.stopPreview : t.analogLoFi.testPreview}
           </Chip>
         </Card>
       </ModalBody>
 
       <ModalFooter>
-        <Button onClick={onClose}>
-          {t.common.close}
-        </Button>
+        <Button onClick={onClose}>{t.common.close}</Button>
       </ModalFooter>
     </ModalShell>
   );

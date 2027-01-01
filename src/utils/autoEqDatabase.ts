@@ -11,8 +11,6 @@
 export const AUTO_EQ_FORMS = ['over-ear', 'in-ear', 'earbud'] as const;
 export type AutoEqForm = (typeof AUTO_EQ_FORMS)[number];
 
-export type AutoEqBands = [number, number, number, number, number, number, number, number, number, number];
-
 export interface AutoEqProfile {
   /** Unique within a catalog: `<form>|<model name>` for the built-in one. */
   id: string;
@@ -23,7 +21,7 @@ export interface AutoEqProfile {
   rig: string;
   form: AutoEqForm;
   /** Gains of the ten bands in dB. */
-  bands: AutoEqBands;
+  bands: number[];
   /** Headroom cut that keeps the boosted bands from clipping (always <= 0). */
   preampDb: number;
   origin: 'bundled' | 'online';
@@ -45,56 +43,39 @@ export interface AutoEqBundle {
   profiles: AutoEqProfile[];
 }
 
-const BAND_COUNT = 10;
-const ROW_LENGTH = 4 + 1 + BAND_COUNT;
 const SUPPORTED_SCHEMA = 1;
 
-const isIndex = (value: unknown, length: number): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < length;
+const isTenNumbers = (values: unknown[]): values is number[] => values.length === 10 && values.every(Number.isFinite);
 
 /** Turns the compact bundle file into profiles; a malformed row is skipped, never thrown on. */
 export function decodeAutoEqBundle(file: AutoEqBundleFile): AutoEqBundle {
-  if (file.schemaVersion !== SUPPORTED_SCHEMA) return { upstreamCommit: file.upstreamCommit ?? '', profiles: [] };
-
-  const profiles: AutoEqProfile[] = [];
-  const seen = new Set<string>();
-  for (const row of file.profiles) {
-    if (row.length !== ROW_LENGTH) continue;
-    const [name, sourceIdx, rigIdx, formIdx, preamp, ...gains] = row;
-    if (typeof name !== 'string' || name === '') continue;
-    if (!isIndex(sourceIdx, file.sources.length) || !isIndex(rigIdx, file.rigs.length)) continue;
-    const form = isIndex(formIdx, file.forms.length) ? file.forms[formIdx] : undefined;
-    if (!(AUTO_EQ_FORMS as readonly string[]).includes(form ?? '')) continue;
-    if (typeof preamp !== 'number' || !gains.every((g) => typeof g === 'number' && Number.isFinite(g))) continue;
+  const { schemaVersion, upstreamCommit, sources, rigs, forms } = file;
+  const profiles = new Map<string, AutoEqProfile>();
+  for (const row of schemaVersion === SUPPORTED_SCHEMA ? file.profiles : []) {
+    const [name, sourceIndex, rigIndex, formIndex, preamp, ...gains] = row;
+    const source = sources.at(Number(sourceIndex));
+    const rig = rigs.at(Number(rigIndex));
+    const form = AUTO_EQ_FORMS.find((known) => known === forms.at(Number(formIndex)));
+    if (typeof name !== 'string' || !name || source === undefined || rig === undefined || !form) continue;
+    if (typeof preamp !== 'number' || !isTenNumbers(gains)) continue;
 
     const id = `${form}|${name}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    profiles.push({
-      id,
-      name,
-      source: file.sources[sourceIdx],
-      rig: file.rigs[rigIdx],
-      form: form as AutoEqForm,
-      bands: (gains as number[]).map((g) => g / 10) as AutoEqBands,
-      preampDb: Math.min(0, preamp / 10),
-      origin: 'bundled',
-    });
+    if (profiles.has(id)) continue;
+    const bands = gains.map((gain) => gain / 10);
+    profiles.set(id, { id, name, source, rig, form, bands, preampDb: Math.min(0, preamp / 10), origin: 'bundled' });
   }
-  return { upstreamCommit: file.upstreamCommit, profiles };
+  return { upstreamCommit, profiles: [...profiles.values()] };
 }
 
 let bundlePromise: Promise<AutoEqBundle> | null = null;
 
 /** Loads the built-in catalog once; a failed load can be retried. */
 export function loadAutoEqBundle(): Promise<AutoEqBundle> {
-  if (!bundlePromise) {
-    bundlePromise = import('../data/autoeq/bundle.json')
-      .then((module) => decodeAutoEqBundle(module.default as unknown as AutoEqBundleFile))
-      .catch((error: unknown) => {
-        bundlePromise = null;
-        throw error;
-      });
-  }
+  bundlePromise ??= import('../data/autoeq/bundle.json')
+    .then((module) => decodeAutoEqBundle(module.default))
+    .catch((error: unknown) => {
+      bundlePromise = null;
+      throw error;
+    });
   return bundlePromise;
 }

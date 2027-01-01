@@ -49,19 +49,10 @@ function makeOptions(overrides: Partial<UseAppBootstrapOptions> = {}): UseAppBoo
     loadLibrary: vi.fn(),
     loadThemes: vi.fn(),
     refreshQueue: vi.fn(),
-    setAppVersion: vi.fn(),
-    setLanguage: vi.fn(),
-    setCloseToTray: vi.fn(),
-    setListeningHistoryEnabled: vi.fn(),
-    setDesktopNotificationsEnabled: vi.fn(),
-    setCrossfadeDuration: vi.fn(),
-    setBassBoost: vi.fn(),
-    setStereoWidenerActive: vi.fn(),
-    setStereoWidenerAmount: vi.fn(),
-    setLimiterEnabled: vi.fn(),
+    restoreLanguage: vi.fn(),
     handleDropPaths: vi.fn().mockResolvedValue(undefined),
-    stereoWidenerActive: false,
-    stereoWidenerAmount: 0.15,
+    isWallpaperDropActive: false,
+    onDropWallpaperPath: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
@@ -78,97 +69,6 @@ describe('useAppBootstrap', () => {
   // Unmounting cancels the boot exit timer, which would otherwise fire after jsdom is gone.
   afterEach(cleanup);
 
-  describe('listening history setting', () => {
-    const LEGACY_KEY = 'auralune_recap_opt_in';
-    afterEach(() => localStorage.removeItem(LEGACY_KEY));
-
-    it('carries an old browser-side Recap opt-out over to the backend setting', async () => {
-      localStorage.setItem(LEGACY_KEY, 'false');
-      const options = makeOptions();
-      renderHook(() => useAppBootstrap(options));
-
-      await vi.waitFor(() => expect(options.setListeningHistoryEnabled).toHaveBeenCalledWith(false));
-      expect(invokeMock).toHaveBeenCalledWith('set_app_setting', {
-        key: 'listening_history_enabled',
-        value: 'false',
-      });
-    });
-
-    it('prefers the backend setting once it exists', async () => {
-      localStorage.setItem(LEGACY_KEY, 'false');
-      invokeMock.mockImplementation((command: string, args?: { key?: string }) =>
-        Promise.resolve(command === 'get_app_setting' && args?.key === 'listening_history_enabled' ? 'true' : null),
-      );
-      const options = makeOptions();
-      renderHook(() => useAppBootstrap(options));
-
-      await vi.waitFor(() => expect(options.setListeningHistoryEnabled).toHaveBeenCalledWith(true));
-      expect(options.setListeningHistoryEnabled).not.toHaveBeenCalledWith(false);
-    });
-
-    it('leaves recording on when nothing was ever switched off', async () => {
-      const options = makeOptions();
-      renderHook(() => useAppBootstrap(options));
-
-      await vi.waitFor(() => expect(invokeMock).toHaveBeenCalledWith('get_app_setting', { key: 'listening_history_enabled' }));
-      expect(options.setListeningHistoryEnabled).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('desktop notifications setting', () => {
-    const LEGACY_KEYS = ['auralune_desktop_notifications', 'auralune_notifications_enabled'] as const;
-    afterEach(() => {
-      for (const key of LEGACY_KEYS) localStorage.removeItem(key);
-    });
-
-    it.each(LEGACY_KEYS)(
-      'carries an old browser-side %s opt-out over to the backend setting',
-      async (legacyKey) => {
-        localStorage.setItem(legacyKey, 'false');
-        const options = makeOptions();
-        renderHook(() => useAppBootstrap(options));
-
-        await vi.waitFor(() =>
-          expect(options.setDesktopNotificationsEnabled).toHaveBeenCalledWith(false),
-        );
-        expect(invokeMock).toHaveBeenCalledWith('set_app_setting', {
-          key: 'desktop_notifications_enabled',
-          value: 'false',
-        });
-      },
-    );
-
-    it('prefers the backend setting once it exists', async () => {
-      localStorage.setItem('auralune_desktop_notifications', 'false');
-      invokeMock.mockImplementation((command: string, args?: { key?: string }) =>
-        Promise.resolve(
-          command === 'get_app_setting' && args?.key === 'desktop_notifications_enabled'
-            ? 'true'
-            : null,
-        ),
-      );
-      const options = makeOptions();
-      renderHook(() => useAppBootstrap(options));
-
-      await vi.waitFor(() =>
-        expect(options.setDesktopNotificationsEnabled).toHaveBeenCalledWith(true),
-      );
-      expect(options.setDesktopNotificationsEnabled).not.toHaveBeenCalledWith(false);
-    });
-
-    it('leaves desktop notifications on when nothing was ever switched off', async () => {
-      const options = makeOptions();
-      renderHook(() => useAppBootstrap(options));
-
-      await vi.waitFor(() =>
-        expect(invokeMock).toHaveBeenCalledWith('get_app_setting', {
-          key: 'desktop_notifications_enabled',
-        }),
-      );
-      expect(options.setDesktopNotificationsEnabled).not.toHaveBeenCalled();
-    });
-  });
-
   it('calls reveal_main_window via double requestAnimationFrame on mount', async () => {
     const rafCallbacks: FrameRequestCallback[] = [];
     const rafSpy = vi
@@ -182,10 +82,10 @@ describe('useAppBootstrap', () => {
 
     // First rAF fires → enqueues second rAF
     expect(rafCallbacks.length).toBeGreaterThanOrEqual(1);
-    act(() => rafCallbacks[0]!(0));
+    act(() => rafCallbacks[0](0));
     expect(rafCallbacks.length).toBeGreaterThanOrEqual(2);
     // Second rAF fires → invoke('reveal_main_window')
-    act(() => rafCallbacks[1]!(0));
+    act(() => rafCallbacks[1](0));
 
     await act(async () => { await Promise.resolve(); });
     expect(invokeMock).toHaveBeenCalledWith('reveal_main_window');

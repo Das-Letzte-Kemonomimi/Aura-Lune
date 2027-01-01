@@ -1,7 +1,8 @@
-import React, { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { invoke, errorMessage } from '../../api/ipc';
 import { Save, Tag as TagIcon, Check, AlertCircle, Sparkles } from '../ui/icons';
-import { type Language, getTranslations } from '../../i18n';
+import { type Language, type Translations, getTranslations } from '../../i18n';
+import type { TrackFingerprintMatch, TrackMetadata, TrackRecord } from '../../types/library';
 import { fmt } from '../../utils/fmt';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import {
@@ -18,178 +19,149 @@ import {
   Spinner,
   TextArea,
   TextField,
+  type TextFieldProps,
 } from '../ui';
 
-export interface TrackMetadataFullDto {
-  title: string;
-  artist: string;
-  album: string | null;
-  album_artist: string | null;
-  year: number | null;
-  genre: string | null;
-  composer: string | null;
-  track_no: number | null;
-  track_total: number | null;
-  disc_no: number | null;
-  disc_total: number | null;
-  comment: string | null;
-}
-
-export interface TrackFingerprintMatchDto {
-  acoustid: string;
-  recording_mbid: string | null;
-  release_mbid: string | null;
-  title: string;
-  artist: string;
-  album: string | null;
-  album_artist: string | null;
-  year: number | null;
-  track_no: number | null;
-  track_total: number | null;
-  disc_no: number | null;
-  score: number;
-}
-
 interface TagEditorModalProps {
-  trackId: number;
-  filePath: string;
-  format?: string;
-  bitDepth?: number | null;
-  sampleRate?: number | null;
-  channels?: number | null;
-  fileSize?: number | null;
-  currentLang?: Language;
+  track: Pick<TrackRecord, 'id' | 'path' | 'format' | 'bit_depth' | 'sample_rate' | 'channels' | 'file_size'>;
+  currentLang: Language;
   onClose: () => void;
   onSaveSuccess: () => void;
 }
 
-/** Label above one tag field. */
-function TagField({ id, label, className, children }: { id: string; label: string; className?: string; children: React.ReactNode }) {
+/** The tags as typed: every field is text, and an empty one removes the tag. */
+type TagForm = Record<keyof TrackMetadata, string>;
+
+/** Without the file's own tags there is no form, because saving an empty one would remove them. */
+type Loading = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; form: TagForm };
+
+const textOf = (value: string | number | null) => value?.toString() ?? '';
+
+const toForm = (tags: TrackMetadata): TagForm => ({
+  title: tags.title,
+  artist: tags.artist,
+  album: textOf(tags.album),
+  album_artist: textOf(tags.album_artist),
+  year: textOf(tags.year),
+  genre: textOf(tags.genre),
+  composer: textOf(tags.composer),
+  track_no: textOf(tags.track_no),
+  track_total: textOf(tags.track_total),
+  disc_no: textOf(tags.disc_no),
+  disc_total: textOf(tags.disc_total),
+  comment: textOf(tags.comment),
+});
+
+const textTag = (value: string) => value.trim() || null;
+
+const numberTag = (value: string) => {
+  const number = parseInt(value, 10);
+  return Number.isNaN(number) ? null : number;
+};
+
+const toTags = (form: TagForm): TrackMetadata => ({
+  title: form.title.trim(),
+  artist: form.artist.trim(),
+  album: textTag(form.album),
+  album_artist: textTag(form.album_artist),
+  year: numberTag(form.year),
+  genre: textTag(form.genre),
+  composer: textTag(form.composer),
+  track_no: numberTag(form.track_no),
+  track_total: numberTag(form.track_total),
+  disc_no: numberTag(form.disc_no),
+  disc_total: numberTag(form.disc_total),
+  comment: textTag(form.comment),
+});
+
+/** The form with what an AcoustID match knows; the rest keeps its text. */
+const withMatch = (form: TagForm, match: TrackFingerprintMatch): TagForm => ({
+  ...form,
+  title: match.title,
+  artist: match.artist,
+  album: match.album || form.album,
+  album_artist: match.album_artist || form.album_artist,
+  year: textOf(match.year) || form.year,
+  track_no: textOf(match.track_no) || form.track_no,
+  track_total: textOf(match.track_total) || form.track_total,
+  disc_no: textOf(match.disc_no) || form.disc_no,
+});
+
+const SAVE_ICONS = { idle: <Save />, saving: <Spinner size="sm" />, saved: <Check /> };
+
+interface FingerprintMatchesProps {
+  matches: readonly TrackFingerprintMatch[];
+  onPick: (match: TrackFingerprintMatch) => void;
+  loc: Translations;
+}
+
+/** What AcoustID found. The first match is in the form already; another one can be picked. */
+function FingerprintMatches({ matches, onPick, loc }: FingerprintMatchesProps) {
+  const [selected, setSelected] = useState(0);
   return (
-    <div className={className}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      {children}
-    </div>
+    <>
+      <Callout tone="green" role="status" icon={<Sparkles size={16} />} className="mb-4 py-2.5">
+        {matches.length === 0
+          ? loc.tagEditor.acoustIdNotFound
+          : fmt(loc.tagEditor.acoustIdIdentified, matches[0].artist, matches[0].title, matches[0].score)}
+      </Callout>
+      {matches.length > 1 && (
+        <Callout tone="purple" className="mb-4.5">
+          <div className="mb-2 flex items-center gap-1.5 text-ui font-semibold text-fg">
+            <TagIcon size={14} />
+            {fmt(loc.tagEditor.selectReleaseCandidate, matches.length)}
+          </div>
+          <div className="flex max-h-35 flex-col gap-1.5 overflow-y-auto">
+            {matches.map((match, index) => (
+              <OptionCard
+                orientation="row"
+                key={match.release_mbid || index}
+                pressed={selected === index}
+                onClick={() => {
+                  setSelected(index);
+                  onPick(match);
+                }}
+                className="rounded-lg bg-black/35 px-3 py-2 text-ui"
+              >
+                <span className="mr-2.5 truncate">
+                  <strong>{match.title}</strong> — {match.artist} •{' '}
+                  <span className="text-fg-secondary">{match.album || 'Single/Release'}</span>{' '}
+                  {match.year ? `(${match.year})` : ''}
+                </span>
+                <Badge tone={match.score >= 80 ? 'green' : 'amber'} className="shrink-0">
+                  {match.score}% match
+                </Badge>
+              </OptionCard>
+            ))}
+          </div>
+        </Callout>
+      )}
+    </>
   );
 }
 
-/** "Number / total" pair (track 3 / 12, disc 1 / 2). The first field takes the label's id. */
-function NumberPair({
-  id,
-  value,
-  onChange,
-  total,
-  onTotalChange,
-  totalLabel,
-  totalPlaceholder,
-}: {
-  id: string;
-  value: string;
-  onChange: (value: string) => void;
-  total: string;
-  onTotalChange: (value: string) => void;
-  totalLabel: string;
-  totalPlaceholder: string;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <TextField id={id} type="number" min={1} value={value} onChange={(e) => onChange(e.target.value)} placeholder="1" className="flex-1" />
-      <span aria-hidden="true" className="text-fg-muted">
-        /
-      </span>
-      <TextField
-        type="number"
-        min={1}
-        aria-label={`${totalLabel} (total)`}
-        value={total}
-        onChange={(e) => onTotalChange(e.target.value)}
-        placeholder={totalPlaceholder}
-        className="flex-1"
-      />
-    </div>
-  );
-}
-
-
-export const TagEditorModal: React.FC<TagEditorModalProps> = ({
-  trackId,
-  filePath,
-  format,
-  bitDepth,
-  sampleRate,
-  channels,
-  fileSize,
-  currentLang = 'pl',
-  onClose,
-  onSaveSuccess,
-}) => {
+export function TagEditorModal({ track, currentLang, onClose, onSaveSuccess }: TagEditorModalProps) {
   const loc = getTranslations(currentLang);
   const titleId = useId();
   const formId = useId();
-  const [loading, setLoading] = useState(true);
-  // Without the file's own tags the form is empty, and saving it would remove them.
-  const [loadedPath, setLoadedPath] = useState<string | null>(null);
+  const [loading, setLoading] = useState<Loading>({ status: 'loading' });
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const loaded = loadedPath === filePath;
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [savedSuccess, setSavedSuccess] = useState(false);
-
-  // Form states
-  const [title, setTitle] = useState('');
-  const [artist, setArtist] = useState('');
-  const [album, setAlbum] = useState('');
-  const [albumArtist, setAlbumArtist] = useState('');
-  const [year, setYear] = useState<string>('');
-  const [genre, setGenre] = useState('');
-  const [composer, setComposer] = useState('');
-  const [trackNo, setTrackNo] = useState<string>('');
-  const [trackTotal, setTrackTotal] = useState<string>('');
-  const [discNo, setDiscNo] = useState<string>('');
-  const [discTotal, setDiscTotal] = useState<string>('');
-  const [comment, setComment] = useState('');
-
-  // AcoustID state
   const [identifying, setIdentifying] = useState(false);
-  const [fingerprintMatches, setFingerprintMatches] = useState<TrackFingerprintMatchDto[]>([]);
-  const [selectedMatchIndex, setSelectedMatchIndex] = useState<number | null>(null);
-  const [identifyMessage, setIdentifyMessage] = useState<string | null>(null);
+  const [matches, setMatches] = useState<TrackFingerprintMatch[] | null>(null);
 
-  const applyCandidate = (c: TrackFingerprintMatchDto) => {
-    setTitle(c.title);
-    setArtist(c.artist);
-    if (c.album) setAlbum(c.album);
-    if (c.album_artist) setAlbumArtist(c.album_artist);
-    if (c.year != null) setYear(c.year.toString());
-    if (c.track_no != null) setTrackNo(c.track_no.toString());
-    if (c.track_total != null) setTrackTotal(c.track_total.toString());
-    if (c.disc_no != null) setDiscNo(c.disc_no.toString());
-  };
+  const edit = (change: (form: TagForm) => TagForm) =>
+    setLoading((prev) => (prev.status === 'ready' ? { status: 'ready', form: change(prev.form) } : prev));
 
   const handleIdentifyFingerprint = async () => {
+    setIdentifying(true);
+    setError(null);
+    setMatches(null);
     try {
-      setIdentifying(true);
-      setError(null);
-      setIdentifyMessage(null);
-      setFingerprintMatches([]);
-      setSelectedMatchIndex(null);
-
-      const matches = await invoke<TrackFingerprintMatchDto[]>('identify_track_fingerprint', {
-        path: filePath,
-      });
-
-      if (!matches || matches.length === 0) {
-        setIdentifyMessage(loc.tagEditor.acoustIdNotFound);
-        return;
-      }
-
-      setFingerprintMatches(matches);
-      setSelectedMatchIndex(0);
-      applyCandidate(matches[0]);
-
-      setIdentifyMessage(
-        fmt(loc.tagEditor.acoustIdIdentified, matches[0].artist, matches[0].title, String(matches[0].score))
-      );
+      const found = await invoke<TrackFingerprintMatch[]>('identify_track_fingerprint', { path: track.path });
+      setMatches(found);
+      if (found.length > 0) edit((form) => withMatch(form, found[0]));
     } catch (err: unknown) {
       setError(errorMessage(err) || loc.tagEditor.acoustIdError);
     } finally {
@@ -197,95 +169,102 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
     }
   };
 
+  const readError = loc.tagEditor.readError;
   useEffect(() => {
-    let isMounted = true;
-    const loadMetadata = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const meta = await invoke<TrackMetadataFullDto>('get_track_metadata', { path: filePath });
-        if (!isMounted) return;
-        setTitle(meta.title || '');
-        setArtist(meta.artist || '');
-        setAlbum(meta.album || '');
-        setAlbumArtist(meta.album_artist || '');
-        setYear(meta.year != null ? meta.year.toString() : '');
-        setGenre(meta.genre || '');
-        setComposer(meta.composer || '');
-        setTrackNo(meta.track_no != null ? meta.track_no.toString() : '');
-        setTrackTotal(meta.track_total != null ? meta.track_total.toString() : '');
-        setDiscNo(meta.disc_no != null ? meta.disc_no.toString() : '');
-        setDiscTotal(meta.disc_total != null ? meta.disc_total.toString() : '');
-        setComment(meta.comment || '');
-        setLoadedPath(filePath);
-      } catch (err: unknown) {
-        if (!isMounted) return;
-        setError(errorMessage(err) || loc.tagEditor.readError);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
-    void loadMetadata();
+    let cancelled = false;
+    setLoading({ status: 'loading' });
+    setError(null);
+    invoke<TrackMetadata>('get_track_metadata', { path: track.path })
+      .then((tags) => {
+        if (!cancelled) setLoading({ status: 'ready', form: toForm(tags) });
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setLoading({ status: 'failed' });
+        setError(errorMessage(err) || readError);
+      });
     return () => {
-      isMounted = false;
+      cancelled = true;
     };
-  }, [filePath, loadAttempt, loc.tagEditor.readError]);
+  }, [track.path, loadAttempt, readError]);
 
-  const handleSave = async (e: React.SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!title.trim() || !artist.trim()) {
+  const handleSave = async (form: TagForm) => {
+    const meta = toTags(form);
+    if (!meta.title || !meta.artist) {
       setError(loc.tagEditor.emptyTitleArtistError);
       return;
     }
-
+    setSaving('saving');
+    setError(null);
     try {
-      setSaving(true);
-      setError(null);
-
-      const payload: TrackMetadataFullDto = {
-        title: title.trim(),
-        artist: artist.trim(),
-        album: album.trim() ? album.trim() : null,
-        album_artist: albumArtist.trim() ? albumArtist.trim() : null,
-        year: year.trim() && !isNaN(parseInt(year, 10)) ? parseInt(year, 10) : null,
-        genre: genre.trim() ? genre.trim() : null,
-        composer: composer.trim() ? composer.trim() : null,
-        track_no: trackNo.trim() && !isNaN(parseInt(trackNo, 10)) ? parseInt(trackNo, 10) : null,
-        track_total: trackTotal.trim() && !isNaN(parseInt(trackTotal, 10)) ? parseInt(trackTotal, 10) : null,
-        disc_no: discNo.trim() && !isNaN(parseInt(discNo, 10)) ? parseInt(discNo, 10) : null,
-        disc_total: discTotal.trim() && !isNaN(parseInt(discTotal, 10)) ? parseInt(discTotal, 10) : null,
-        comment: comment.trim() ? comment.trim() : null,
-      };
-
-      await invoke('update_track_metadata', {
-        trackId,
-        path: filePath,
-        meta: payload,
-      });
-
-      setSavedSuccess(true);
+      await invoke('update_track_metadata', { trackId: track.id, path: track.path, meta });
+      setSaving('saved');
       setTimeout(() => {
         onSaveSuccess();
         onClose();
       }, 700);
     } catch (err: unknown) {
+      setSaving('idle');
       setError(errorMessage(err) || loc.tagEditor.saveError);
-    } finally {
-      setSaving(false);
     }
   };
 
+  /** The value of one tag and how it changes, for its input. */
+  const bind = (form: TagForm, tag: keyof TagForm) => ({
+    value: form[tag],
+    onChange: (e: { target: { value: string } }) => {
+      const { value } = e.target;
+      edit((prev) => ({ ...prev, [tag]: value }));
+    },
+  });
+
+  const field = (form: TagForm, tag: keyof TagForm, label: string, { className, ...props }: TextFieldProps = {}) => (
+    <div className={className}>
+      <FieldLabel htmlFor={`${formId}-${tag}`}>{label}</FieldLabel>
+      <TextField id={`${formId}-${tag}`} {...bind(form, tag)} {...props} />
+    </div>
+  );
+
+  /** "Number / total" (track 3 / 12, disc 1 / 2). */
+  const numberPair = (
+    form: TagForm,
+    tag: 'track_no' | 'disc_no',
+    totalTag: 'track_total' | 'disc_total',
+    label: string,
+    totalPlaceholder: string,
+  ) => (
+    <div>
+      <FieldLabel htmlFor={`${formId}-${tag}`}>{label}</FieldLabel>
+      <div className="flex items-center gap-2">
+        <TextField
+          id={`${formId}-${tag}`}
+          type="number"
+          min={1}
+          {...bind(form, tag)}
+          placeholder="1"
+          className="flex-1"
+        />
+        <span aria-hidden="true" className="text-fg-muted">
+          /
+        </span>
+        <TextField
+          type="number"
+          min={1}
+          aria-label={`${label} (total)`}
+          {...bind(form, totalTag)}
+          placeholder={totalPlaceholder}
+          className="flex-1"
+        />
+      </div>
+    </div>
+  );
+
   // Audio properties shown above the form; unknown ones are left out.
-  const specs = (
-    [
-      ['Format', format?.toUpperCase() || 'AUDIO'],
-      bitDepth ? ['Bit depth', `${bitDepth}-bit`] : null,
-      sampleRate ? ['Sample rate', `${(sampleRate / 1000).toFixed(1)} kHz`] : null,
-      channels ? ['Channels', channels === 2 ? 'Stereo (2ch)' : `${channels} ch`] : null,
-      ['File size', fileSize ? formatBytes(fileSize) : '-'],
-    ] as const
-  ).filter((spec) => spec !== null);
+  const specs: [string, string][] = [['Format', track.format.toUpperCase() || 'AUDIO']];
+  if (track.bit_depth) specs.push(['Bit depth', `${track.bit_depth}-bit`]);
+  if (track.sample_rate) specs.push(['Sample rate', `${(track.sample_rate / 1000).toFixed(1)} kHz`]);
+  if (track.channels) specs.push(['Channels', track.channels === 2 ? 'Stereo (2ch)' : `${track.channels} ch`]);
+  specs.push(['File size', track.file_size ? formatBytes(track.file_size) : '-']);
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="lg" labelledBy={titleId}>
@@ -293,8 +272,8 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
         titleId={titleId}
         title={loc.tagEditor.title}
         subtitle={
-          <span className="block truncate" title={filePath}>
-            {filePath}
+          <span className="block truncate" title={track.path}>
+            {track.path}
           </span>
         }
         icon={<TagIcon size={20} />}
@@ -317,7 +296,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
           <Button
             variant="secondary"
             onClick={handleIdentifyFingerprint}
-            disabled={loading || !loaded || saving || identifying}
+            disabled={loading.status !== 'ready' || saving === 'saving' || identifying}
             title={loc.tagEditor.acoustIdTooltip}
           >
             {identifying ? <Spinner size="sm" /> : <Sparkles />}
@@ -325,41 +304,12 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
           </Button>
         </Card>
 
-        {identifyMessage && (
-          <Callout tone="green" role="status" icon={<Sparkles size={16} />} className="mb-4 py-2.5">
-            {identifyMessage}
-          </Callout>
-        )}
-
-        {fingerprintMatches.length > 1 && (
-          <Callout tone="purple" className="mb-4.5">
-            <div className="mb-2 flex items-center gap-1.5 text-ui font-semibold text-fg">
-              <TagIcon size={14} />
-              {fmt(loc.tagEditor.selectReleaseCandidate, String(fingerprintMatches.length))}
-            </div>
-            <div className="flex max-h-35 flex-col gap-1.5 overflow-y-auto">
-              {fingerprintMatches.map((m, idx) => (
-                <OptionCard
-                  orientation="row"
-                  key={`${m.release_mbid || idx}`}
-                  pressed={selectedMatchIndex === idx}
-                  onClick={() => {
-                    setSelectedMatchIndex(idx);
-                    applyCandidate(m);
-                  }}
-                  className="rounded-lg bg-black/35 px-3 py-2 text-ui"
-                >
-                  <span className="mr-2.5 truncate">
-                    <strong>{m.title}</strong> — {m.artist} •{' '}
-                    <span className="text-fg-secondary">{m.album || 'Single/Release'}</span> {m.year ? `(${m.year})` : ''}
-                  </span>
-                  <Badge tone={m.score >= 80 ? 'green' : 'amber'} className="shrink-0">
-                    {m.score}% match
-                  </Badge>
-                </OptionCard>
-              ))}
-            </div>
-          </Callout>
+        {matches && (
+          <FingerprintMatches
+            matches={matches}
+            onPick={(match) => edit((form) => withMatch(form, match))}
+            loc={loc}
+          />
         )}
 
         {error && (
@@ -368,126 +318,72 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
           </Callout>
         )}
 
-        {loading ? (
+        {loading.status === 'loading' && (
           <div className="flex flex-col items-center py-10">
             <Spinner size="lg" />
             <p className="mt-3 text-sm text-fg-secondary">{loc.tagEditor.reading}</p>
           </div>
-        ) : !loaded ? (
+        )}
+        {loading.status === 'failed' && (
           <div className="flex justify-center py-10">
             <Button onClick={() => setLoadAttempt((n) => n + 1)}>{loc.stats.retry}</Button>
           </div>
-        ) : (
-          <form id={formId} onSubmit={handleSave} className="grid grid-cols-2 gap-4">
-            <TagField id={`${formId}-title`} label={loc.tagEditor.trackTitle} className="col-span-2">
-              <TextField id={`${formId}-title`} value={title} onChange={(e) => setTitle(e.target.value)} required />
-            </TagField>
-            <TagField id={`${formId}-artist`} label={loc.tagEditor.artist}>
-              <TextField id={`${formId}-artist`} value={artist} onChange={(e) => setArtist(e.target.value)} required />
-            </TagField>
-            <TagField id={`${formId}-album-artist`} label={loc.tagEditor.albumArtist}>
-              <TextField
-                id={`${formId}-album-artist`}
-                value={albumArtist}
-                onChange={(e) => setAlbumArtist(e.target.value)}
-                placeholder={artist}
-              />
-            </TagField>
-            <TagField id={`${formId}-album`} label={loc.tagEditor.albumTitle} className="col-span-2">
-              <TextField id={`${formId}-album`} value={album} onChange={(e) => setAlbum(e.target.value)} />
-            </TagField>
-            <TagField id={`${formId}-composer`} label={loc.tagEditor.composer} className="col-span-2">
-              <TextField
-                id={`${formId}-composer`}
-                value={composer}
-                onChange={(e) => setComposer(e.target.value)}
-                placeholder={loc.tagEditor.composerPlaceholder}
-              />
-            </TagField>
-            <TagField id={`${formId}-year`} label={loc.tagEditor.year}>
-              <TextField
-                id={`${formId}-year`}
-                type="number"
-                min={1000}
-                max={9999}
-                value={year}
-                onChange={(e) => setYear(e.target.value)}
-                placeholder="2024"
-              />
-            </TagField>
-            <TagField id={`${formId}-genre`} label={loc.tagEditor.genre}>
-              <TextField
-                id={`${formId}-genre`}
-                value={genre}
-                onChange={(e) => setGenre(e.target.value)}
-                placeholder={loc.tagEditor.genrePlaceholder}
-              />
-            </TagField>
-            <TagField id={`${formId}-track`} label={loc.tagEditor.trackNumber}>
-              <NumberPair
-                id={`${formId}-track`}
-                value={trackNo}
-                onChange={setTrackNo}
-                total={trackTotal}
-                onTotalChange={setTrackTotal}
-                totalLabel={loc.tagEditor.trackNumber}
-                totalPlaceholder="12"
-              />
-            </TagField>
-            <TagField id={`${formId}-disc`} label={loc.tagEditor.discNumber}>
-              <NumberPair
-                id={`${formId}-disc`}
-                value={discNo}
-                onChange={setDiscNo}
-                total={discTotal}
-                onTotalChange={setDiscTotal}
-                totalLabel={loc.tagEditor.discNumber}
-                totalPlaceholder="1"
-              />
-            </TagField>
-            <TagField id={`${formId}-comment`} label={loc.tagEditor.comment} className="col-span-2">
+        )}
+        {loading.status === 'ready' && (
+          <form
+            id={formId}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSave(loading.form);
+            }}
+            className="grid grid-cols-2 gap-4"
+          >
+            {field(loading.form, 'title', loc.tagEditor.trackTitle, { className: 'col-span-2', required: true })}
+            {field(loading.form, 'artist', loc.tagEditor.artist, { required: true })}
+            {field(loading.form, 'album_artist', loc.tagEditor.albumArtist, { placeholder: loading.form.artist })}
+            {field(loading.form, 'album', loc.tagEditor.albumTitle, { className: 'col-span-2' })}
+            {field(loading.form, 'composer', loc.tagEditor.composer, {
+              className: 'col-span-2',
+              placeholder: loc.tagEditor.composerPlaceholder,
+            })}
+            {field(loading.form, 'year', loc.tagEditor.year, {
+              type: 'number',
+              min: 1000,
+              max: 9999,
+              placeholder: '2024',
+            })}
+            {field(loading.form, 'genre', loc.tagEditor.genre, { placeholder: loc.tagEditor.genrePlaceholder })}
+            {numberPair(loading.form, 'track_no', 'track_total', loc.tagEditor.trackNumber, '12')}
+            {numberPair(loading.form, 'disc_no', 'disc_total', loc.tagEditor.discNumber, '1')}
+            <div className="col-span-2">
+              <FieldLabel htmlFor={`${formId}-comment`}>{loc.tagEditor.comment}</FieldLabel>
               <TextArea
                 id={`${formId}-comment`}
                 rows={2}
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
+                {...bind(loading.form, 'comment')}
                 placeholder={loc.tagEditor.commentPlaceholder}
                 className="resize-none"
               />
-            </TagField>
+            </div>
           </form>
         )}
       </ModalBody>
 
       <ModalFooter>
-        <Button onClick={onClose} disabled={saving}>
+        <Button onClick={onClose} disabled={saving === 'saving'}>
           {loc.tagEditor.cancel}
         </Button>
         <Button
           type="submit"
           form={formId}
-          variant={savedSuccess ? 'tinted' : 'primary'}
+          variant={saving === 'saved' ? 'tinted' : 'primary'}
           tone="green"
-          disabled={loading || !loaded || saving || savedSuccess}
+          disabled={loading.status !== 'ready' || saving !== 'idle'}
         >
-          {saving ? (
-            <>
-              <Spinner size="sm" />
-              {loc.tagEditor.saving}
-            </>
-          ) : savedSuccess ? (
-            <>
-              <Check />
-              {loc.tagEditor.saved}
-            </>
-          ) : (
-            <>
-              <Save />
-              {loc.tagEditor.saveToFile}
-            </>
-          )}
+          {SAVE_ICONS[saving]}
+          {{ idle: loc.tagEditor.saveToFile, saving: loc.tagEditor.saving, saved: loc.tagEditor.saved }[saving]}
         </Button>
       </ModalFooter>
     </ModalShell>
   );
-};
+}

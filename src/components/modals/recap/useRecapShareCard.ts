@@ -1,15 +1,20 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { errorMessage, invoke } from '../../../api/ipc';
 import { renderShareCardPng, shareCardFileName, type ShareCard } from './shareCard';
 
-export type ShareCardSaveState =
+type ShareCardSaveState =
   | { kind: 'idle' }
   | { kind: 'saving' }
   | { kind: 'saved'; path: string }
   | { kind: 'error'; message: string };
 
+export interface RecapShare {
+  state: ShareCardSaveState;
+  save: (card: ShareCard) => Promise<void>;
+}
+
 /** Draws the share card, asks where to save it and writes it through the host. */
-export function useRecapShareCard() {
+export function useRecapShareCard(): RecapShare {
   const [state, setState] = useState<ShareCardSaveState>({ kind: 'idle' });
 
   const save = useCallback(async (card: ShareCard) => {
@@ -28,5 +33,5 @@ export function useRecapShareCard() {
     }
   }, []);
 
-  return { state, save };
+  return useMemo(() => ({ state, save }), [state, save]);
 }

@@ -20,7 +20,6 @@ import { applyDynamicsState, flushDynamicsSave } from '../../utils/dynamicsPersi
 import { presetDescription, presetLabel } from '../../utils/dspPresetLabels';
 
 interface DynamicsStudioModalProps {
-  isOpen: boolean;
   onClose: () => void;
   currentLang?: Language;
   /** The saved limiter switch, also shown in the DSP view. */
@@ -31,68 +30,46 @@ interface DynamicsStudioModalProps {
 
 const RATIO_PRESETS = [1.5, 2, 3, 4, 8, 20] as const;
 
-const DEFAULT_STATE: DynamicsState = {
-  compressor: {
-    enabled: false,
-    threshold_db: -18.0,
-    ratio: 3.0,
-    soft_knee: true,
-    makeup_gain_db: 3.0,
-  },
-  saturator: {
-    enabled: false,
-    mode: 'TubeWarmth',
-    drive: 1.5,
-    warmth: 0.5,
-    mix: 0.75,
-  },
-  limiter: {
-    enabled: true,
-    ceiling_db: -0.2,
-  },
+/** Everything off but the limiter: bit-perfect below the ceiling. */
+const BYPASS: DynamicsState = {
+  compressor: { enabled: false, threshold_db: -18, ratio: 3, soft_knee: true, makeup_gain_db: 0 },
+  saturator: { enabled: false, mode: 'Off', drive: 1, warmth: 0, mix: 0 },
+  limiter: { enabled: true, ceiling_db: -0.2 },
 };
 
 export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
-  isOpen,
   onClose,
   currentLang = 'pl',
   limiterEnabled,
   applyLimiter,
 }) => {
   const loc = getTranslations(currentLang);
-  const t = loc;
-
   const titleId = useId();
-  const [state, setState] = useState<DynamicsState>(DEFAULT_STATE);
+  const [state, setState] = useState(BYPASS);
   const [presets, setPresets] = useState<DynamicsPreset[]>([]);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
 
   // Fetch the initial state and the presets on open
   useEffect(() => {
-    if (!isOpen) return;
-
     invoke<DynamicsState>('get_dynamics_state')
-      .then((loaded) => {
-        if (loaded) setState(loaded);
-      })
+      .then(setState)
       .catch((err: unknown) => {
         console.error('get_dynamics_state failed:', errorMessage(err));
       });
 
     invoke<DynamicsPreset[]>('get_dynamics_presets')
-      .then((list) => {
-        setPresets(list ?? []);
-      })
+      .then(setPresets)
       .catch((err: unknown) => {
         console.error('get_dynamics_presets failed:', errorMessage(err));
       });
-  }, [isOpen]);
+  }, []);
 
   // Closing the dialog saves the last change at once.
   useEffect(() => () => void flushDynamicsSave(), []);
 
-  // Apply the state to the audio engine in real time
-  const applyState = async (newState: DynamicsState) => {
+  /** Applies the state to the engine. `presetId` is the preset it is, until the next change by hand. */
+  const applyState = async (newState: DynamicsState, presetId: string | null = null) => {
+    setActivePresetId(presetId);
     setState(newState);
     try {
       await applyDynamicsState(newState);
@@ -101,39 +78,6 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
       console.error('Failed to apply the dynamics:', errorMessage(err));
     }
   };
-
-  // Preset change
-  const handleSelectPreset = (preset: DynamicsPreset) => {
-    setActivePresetId(preset.id);
-    void applyState(preset.state);
-  };
-
-  // Reset to a neutral bit-perfect bypass
-  const handleReset = () => {
-    setActivePresetId('bypass');
-    void applyState({
-      compressor: {
-        enabled: false,
-        threshold_db: -18.0,
-        ratio: 3.0,
-        soft_knee: true,
-        makeup_gain_db: 0.0,
-      },
-      saturator: {
-        enabled: false,
-        mode: 'Off',
-        drive: 1.0,
-        warmth: 0.0,
-        mix: 0.0,
-      },
-      limiter: {
-        enabled: true,
-        ceiling_db: -0.2,
-      },
-    });
-  };
-
-  if (!isOpen) return null;
 
   const setCompressor = (patch: Partial<CompressorConfig>) =>
     applyState({ ...state, compressor: { ...state.compressor, ...patch } });
@@ -150,13 +94,13 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
     <ModalShell onClose={onClose} layer="tool" size="2xl" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
-        title={t.nav.dynamicsStudio}
+        title={loc.nav.dynamicsStudio}
         subtitle={loc.dynamicsStudio.subtitle}
         icon={<Activity size={20} />}
         onClose={onClose}
         closeLabel={loc.common.close}
         actions={
-          <Button size="sm" onClick={handleReset} title={loc.dynamicsStudio.resetToBypass}>
+          <Button size="sm" onClick={() => void applyState(BYPASS, 'bypass')} title={loc.dynamicsStudio.resetToBypass}>
             <RotateCcw /> {loc.dynamicsStudio.bypass}
           </Button>
         }
@@ -176,7 +120,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
           <Chip
             key={p.id}
             pressed={activePresetId === p.id}
-            onClick={() => handleSelectPreset(p)}
+            onClick={() => void applyState(p.state, p.id)}
             title={presetDescription(loc, 'dynamics', p.id, p.description)}
             className="shrink-0 rounded-full"
           >
@@ -340,9 +284,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
 
       <ModalFooter className="justify-between">
         <span className="text-xs text-fg-muted">{loc.dynamicsStudio.realTimeTip}</span>
-        <Button onClick={onClose}>
-          {loc.common.close}
-        </Button>
+        <Button onClick={onClose}>{loc.common.close}</Button>
       </ModalFooter>
     </ModalShell>
   );

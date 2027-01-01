@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import type { TrackTableFit } from '../../../components/track-table/useTrackTableFit';
 import { cn } from '../../../utils/cn';
 import {
   columnWidth,
@@ -15,21 +16,12 @@ const KEY_STEP_COARSE_PX = 32;
 /** A drag that big jumps straight to the column's limit (Home / End). */
 const TO_LIMIT_PX = 100_000;
 
-export interface ColumnResizeHandleProps {
+interface ColumnResizeHandleProps {
   id: LibraryColumnId;
   /** Accessible name, e.g. "Resize column: Artist". */
   label: string;
-  /** Edge of the header cell the handle sits on: `end` left of Title, `start` right of Title. */
-  edge: 'start' | 'end';
-  shown: readonly LibraryColumnId[];
-  /** Committed widths; a drag measures from these. */
-  widths: LibraryColumnWidths;
-  /** Width the columns may fill (px); `0` = not measured, only the column limits apply. */
-  available: number;
-  /** The table root holding the grid-template variable. */
-  tableRef: React.RefObject<HTMLElement | null>;
-  /** Fixed grid track(s) in front of the columns (e.g. `64px `), kept while resizing. */
-  leadingTrack?: string;
+  /** Committed layout of the table; a drag measures from its widths. */
+  fit: TrackTableFit;
   /** Saves new widths (one call per finished drag or key press). */
   onCommit: (widths: LibraryColumnWidths) => void;
 }
@@ -48,17 +40,10 @@ interface DragState {
  * the header and brightens on the edge in use. Double-click resets the column; ←/→ resize it by 8px
  * (Shift: 32px) and Home/End jump to its limits.
  */
-export function ColumnResizeHandle({
-  id,
-  label,
-  edge,
-  shown,
-  widths,
-  available,
-  tableRef,
-  leadingTrack = '',
-  onCommit,
-}: ColumnResizeHandleProps) {
+export function ColumnResizeHandle({ id, label, fit, onCommit }: ColumnResizeHandleProps) {
+  const { shown, widths, available, tableRef, leadingTrack } = fit;
+  // On the edge next to Title, which absorbs the change.
+  const leftOfTitle = shown.indexOf(id) < shown.indexOf('title');
   const dragRef = useRef<DragState | null>(null);
   const [dragging, setDragging] = useState(false);
   const def = libraryColumn(id);
@@ -72,7 +57,7 @@ export function ColumnResizeHandle({
     if (!drag || drag.pointerId !== e.pointerId) return;
     dragRef.current = null;
     if (drag.frame !== null) cancelAnimationFrame(drag.frame);
-    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     tableRef.current?.removeAttribute('data-resizing');
     setDragging(false);
     if (drag.next === widths) return;
@@ -85,7 +70,7 @@ export function ColumnResizeHandle({
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = { pointerId: e.pointerId, startX: e.clientX, next: widths, frame: null };
     tableRef.current?.setAttribute('data-resizing', '');
     setDragging(true);
@@ -102,25 +87,17 @@ export function ColumnResizeHandle({
     });
   };
 
-  const commitBy = (dx: number) => {
-    const next = resizeColumn(shown, widths, id, dx, available);
-    if (next !== widths) onCommit(next);
-  };
-
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? KEY_STEP_COARSE_PX : KEY_STEP_PX;
     // The arrows move the boundary; Home/End shrink and grow the column, whichever side it is on.
-    const growDx = edge === 'end' ? TO_LIMIT_PX : -TO_LIMIT_PX;
-    const dx =
-      e.key === 'ArrowRight' ? step
-      : e.key === 'ArrowLeft' ? -step
-      : e.key === 'Home' ? -growDx
-      : e.key === 'End' ? growDx
-      : 0;
-    if (dx === 0) return;
+    const growDx = leftOfTitle ? TO_LIMIT_PX : -TO_LIMIT_PX;
+    const steps: Record<string, number | undefined> = { ArrowRight: step, ArrowLeft: -step, Home: -growDx, End: growDx };
+    const dx = steps[e.key];
+    if (dx === undefined) return;
     e.preventDefault();
     e.stopPropagation();
-    commitBy(dx);
+    const next = resizeColumn(shown, widths, id, dx, available);
+    if (next !== widths) onCommit(next);
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
@@ -151,7 +128,7 @@ export function ColumnResizeHandle({
       onKeyDown={onKeyDown}
       className={cn(
         'group/resize absolute inset-y-1 z-1 w-2 cursor-col-resize touch-none rounded-sm focus-visible:outline-2 focus-visible:outline-accent-purple',
-        edge === 'end' ? '-right-1' : '-left-1',
+        leftOfTitle ? '-right-1' : '-left-1',
       )}
     >
       <span

@@ -11,9 +11,9 @@ export interface DepthLayer {
   blur: number;
 }
 
-export const FAR: DepthLayer = { share: 0.5, size: 0.55, speed: 0.6, alpha: 0.55, blur: 0.4 };
+const FAR: DepthLayer = { share: 0.5, size: 0.55, speed: 0.6, alpha: 0.55, blur: 0.4 };
 export const MID: DepthLayer = { share: 0.38, size: 1, speed: 1, alpha: 0.9, blur: 0 };
-export const NEAR: DepthLayer = { share: 0.12, size: 1.9, speed: 1.55, alpha: 0.6, blur: 2.2 };
+const NEAR: DepthLayer = { share: 0.12, size: 1.9, speed: 1.55, alpha: 0.6, blur: 2.2 };
 
 /** Back to front, the order to draw them in. */
 export const DEPTH_LAYERS: readonly DepthLayer[] = [FAR, MID, NEAR];

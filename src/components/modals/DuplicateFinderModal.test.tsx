@@ -3,9 +3,10 @@ import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-libra
 import { invokeMock } from '../../test/ipcMock';
 import { getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
-import { DuplicateFinderModal, type DuplicateGroupDto } from './DuplicateFinderModal';
+import type { DuplicateGroup } from '../../types/library';
+import { DuplicateFinderModal } from './DuplicateFinderModal';
 
-const sampleGroups: DuplicateGroupDto[] = [
+const sampleGroups: DuplicateGroup[] = [
   {
     key: 'Artist - Song',
     count: 2,
@@ -54,6 +55,7 @@ describe('DuplicateFinderModal', () => {
       <DuplicateFinderModal
         onClose={vi.fn()}
         onPlayTrack={vi.fn()}
+        onLibraryChanged={vi.fn()}
         currentLang="en"
       />
     );
@@ -76,6 +78,7 @@ describe('DuplicateFinderModal', () => {
       <DuplicateFinderModal
         onClose={vi.fn()}
         onPlayTrack={vi.fn()}
+        onLibraryChanged={vi.fn()}
         currentLang="en"
       />
     );
@@ -110,7 +113,7 @@ describe('DuplicateFinderModal removal message', () => {
 
   it('stays its full time when a second track is removed before the first message has gone', async () => {
     const loc = getTranslations('en');
-    render(<DuplicateFinderModal onClose={vi.fn()} onPlayTrack={vi.fn()} currentLang="en" />);
+    render(<DuplicateFinderModal onClose={vi.fn()} onPlayTrack={vi.fn()} onLibraryChanged={vi.fn()} currentLang="en" />);
     await act(() => vi.advanceTimersByTimeAsync(0));
 
     const removeFirst = async () => {

@@ -8,7 +8,6 @@ describe('SleepTimerModal component', () => {
   });
 
   const defaultProps = {
-    isOpen: true,
     onClose: vi.fn(),
     currentLang: 'en' as const,
     remainingSec: null,

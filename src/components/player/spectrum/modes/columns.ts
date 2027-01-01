@@ -1,41 +1,44 @@
-/** Shared column model of the bar-family modes: width-derived column count and Winamp ballistics. */
-import { attackRelease, updateGravityPeaks } from '../../../../utils/peakBallistics';
+/** Column model of the bar-family modes: width-derived column count and Winamp ballistics. */
+import { PEAK_HOLD_SEC, attackRelease, updateGravityPeaks } from '../../../../utils/peakBallistics';
 import { resampleBands } from '../../../../utils/spectrumResample';
-import type { ColumnState, VisualizerRuntime } from '../runtime';
-
-/** Below this a column counts as settled. */
-const SETTLED_EPSILON = 0.001;
 
 /** Number of columns for `width` CSS px at roughly `targetPx` per column, clamped to `min..max`. */
 export function columnsFor(width: number, targetPx: number, min: number, max: number): number {
-  const n = Math.floor(width / Math.max(1, targetPx));
-  return Math.max(min, Math.min(max, n));
+  return Math.max(min, Math.min(max, Math.floor(width / targetPx)));
 }
 
-/**
- * Resamples `count` bands into `n` columns of the runtime slot `slot` and advances their ballistics
- * by `dt`: fast attack and linear release for the bars, gravity peaks above them (`holdSec` overrides
- * the peak hold). Returns the column state; its `moving` says whether anything still moves.
- */
-export function stepColumns(
-  rt: VisualizerRuntime,
-  slot: string,
-  bands: ArrayLike<number>,
-  count: number,
-  n: number,
-  dt: number,
-  holdSec?: number,
-): ColumnState {
-  const cols = rt.columns(slot, n);
-  const target = cols.target;
-  resampleBands(bands, count, n, target);
-  let moving = false;
-  for (let i = 0; i < n; i++) {
-    const level = attackRelease(cols.levels[i], target[i], dt);
-    cols.levels[i] = level;
-    if (level > SETTLED_EPSILON) moving = true;
+/** Bar levels with fast attack and linear release, and gravity peaks above them that hold for `holdSec`. */
+export class Columns {
+  readonly levels: Float32Array;
+  readonly peaks: Float32Array;
+  /** Whether a bar or peak still moved in the last step. */
+  moving = false;
+  private readonly target: Float32Array;
+  private readonly velocity: Float32Array;
+  private readonly holdLeft: Float32Array;
+  private readonly holdSec: number;
+
+  constructor(count: number, holdSec = PEAK_HOLD_SEC) {
+    this.levels = new Float32Array(count);
+    this.peaks = new Float32Array(count);
+    this.target = new Float32Array(count);
+    this.velocity = new Float32Array(count);
+    this.holdLeft = new Float32Array(count);
+    this.holdSec = holdSec;
   }
-  if (updateGravityPeaks(cols.levels, cols.peaks, cols.velocity, cols.hold, n, dt, holdSec)) moving = true;
-  cols.moving = moving;
-  return cols;
+
+  /** Spreads `bands` over the columns and moves the bars and peaks towards them by `dt`. */
+  follow(bands: ArrayLike<number>, dt: number): void {
+    const { levels, target } = this;
+    resampleBands(bands, bands.length, target.length, target);
+    for (let i = 0; i < levels.length; i++) levels[i] = attackRelease(levels[i], target[i], dt);
+    this.movePeaks(dt);
+  }
+
+  /** Moves only the peaks, for meters that set `levels` themselves. */
+  movePeaks(dt: number): void {
+    const { levels, peaks, velocity, holdLeft, holdSec } = this;
+    // A peak is never below its bar, so settled peaks mean settled bars
+    this.moving = updateGravityPeaks(levels, peaks, velocity, holdLeft, levels.length, dt, holdSec);
+  }
 }

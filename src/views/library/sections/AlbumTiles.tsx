@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { Clock, Disc, MoreVertical, Play, Plus, Search, Sparkles } from '../../../components/ui/icons';
-import type { AlbumRecord } from '../../../types/library';
+import type { AlbumRecord, AlbumWithStatsRecord } from '../../../types/library';
 import type { Translations } from '../../../i18n';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { Badge, Button, Card, IconButton, MenuItem, Popover, ProgressBar } from '../../../components/ui';
-import { albumYears, formatAlbumYears, MIXED_FORMAT, type AlbumStats } from './albumModel';
-
-export type AlbumTileSize = 'compact' | 'medium' | 'large';
+import { formatAlbumDuration } from '../../../utils/timeFormat';
+import { albumYearSortValue } from './albumModel';
 
 /** Actions of an album tile. The identity never changes, so tiles are not re-rendered by it. */
 export interface AlbumActions {
@@ -18,12 +17,12 @@ export interface AlbumActions {
   musicBrainz: (album: AlbumRecord) => void;
 }
 
-/** What a tile needs to draw itself; `playback` is only set on the album that is playing or paused. */
-export interface AlbumTileProps {
-  album: AlbumRecord;
-  stats: AlbumStats;
-  durText: string;
-  playback: 'playing' | 'paused' | null;
+/** What a tile needs to draw itself; `isCurrent` marks the album of the current track. */
+interface AlbumTileProps {
+  album: AlbumWithStatsRecord;
+  isCurrent: boolean;
+  /** Smaller tiles with tighter text; a list row has one size. */
+  compact?: boolean;
   loc: Translations;
   actions: AlbumActions;
 }
@@ -39,20 +38,39 @@ const ROW_OFFSCREEN_SKIP = '[content-visibility:auto] [contain-intrinsic-size:au
 const PLAYING_CARD =
   'aria-[current=true]:border-accent-pink aria-[current=true]:bg-linear-to-r aria-[current=true]:from-accent-pink/25 aria-[current=true]:via-accent-purple/10 aria-[current=true]:to-transparent aria-[current=true]:shadow-halo-lg aria-[current=true]:shadow-accent-pink/25';
 
+/** Marker of the backend for an album whose tracks are in more than one file format. */
+const MIXED_FORMAT = 'MIXED';
+
+interface AlbumPartProps {
+  album: AlbumWithStatsRecord;
+  loc: Translations;
+  className?: string;
+}
+
 /** Format of an album as a corner badge: cyan for hi-res, grey otherwise, "Mixed" for several formats. */
-function AlbumFormatBadge({ stats, mixedLabel, className }: { stats: AlbumStats; mixedLabel: string; className?: string }) {
-  if (stats.trackCount === 0) return null;
+function AlbumFormatBadge({ album, loc, className }: AlbumPartProps) {
+  if (album.track_count === 0) return null;
   return (
-    <Badge tone={stats.hiRes ? 'cyan' : 'neutral'} size="xs" mono className={className}>
-      {stats.format === MIXED_FORMAT ? mixedLabel : stats.format}
+    <Badge tone={album.hi_res ? 'cyan' : 'neutral'} size="xs" mono className={className}>
+      {album.format === MIXED_FORMAT ? loc.library.albumFormatMixed : album.format}
     </Badge>
   );
 }
 
+const progressLabelOf = ({ album, loc }: AlbumPartProps) =>
+  fmt(loc.library.albumProgressTooltip, String(album.heard_count), String(album.track_count), String(album.play_count));
+
 /** Thin bar of the share of tracks heard at least once; nothing for an album that was never played. */
-function AlbumProgress({ stats, label, className }: { stats: AlbumStats; label: string; className?: string }) {
-  if (stats.heardCount === 0) return null;
-  return <ProgressBar size="sm" tone="pink" value={(stats.heardCount / stats.trackCount) * 100} label={label} className={className} />;
+function AlbumProgress({ album, loc, className }: AlbumPartProps) {
+  if (album.heard_count === 0) return null;
+  const heard = (album.heard_count / album.track_count) * 100;
+  return <ProgressBar size="sm" tone="pink" value={heard} label={progressLabelOf({ album, loc })} className={className} />;
+}
+
+/** Release year badge; nothing when neither the album nor its tracks carry a year tag. */
+function AlbumYearBadge({ album }: { album: AlbumWithStatsRecord }) {
+  const year = albumYearSortValue(album);
+  return year !== null && <Badge size="xs" mono>{year}</Badge>;
 }
 
 /**
@@ -68,7 +86,7 @@ function AlbumCover({
 }: {
   album: AlbumRecord;
   iconSize: number;
-  className?: string;
+  className: string;
   children?: React.ReactNode;
 }) {
   return (
@@ -88,74 +106,27 @@ function AlbumCover({
   );
 }
 
-const progressLabelOf = (loc: Translations, stats: AlbumStats) =>
-  fmt(loc.library.albumProgressTooltip, String(stats.heardCount), String(stats.trackCount), String(stats.playCount));
-
-function sameYears(a: readonly number[], b: readonly number[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
-
-/** Release year(s) badge; nothing when the album and its tracks carry no year tag. */
-function AlbumYearBadge({
-  album,
-  stats,
-  yearLabel,
-}: {
-  album: Pick<AlbumRecord, 'year'>;
-  stats: Pick<AlbumStats, 'years'>;
-  yearLabel: string;
-}) {
-  const years = stats.years.length > 0 ? stats.years : albumYears(album, []);
-  const yearText = formatAlbumYears(years);
-  if (!yearText) return null;
-  const yearTooltip = years.length > 1 ? `${yearLabel}: ${years.join(', ')}` : undefined;
-  return (
-    <Badge size="xs" mono title={yearTooltip}>
-      {yearText}
-    </Badge>
-  );
-}
-
-/** Compares tiles by value: the stats map is rebuilt on every play count change, its entries are not new data. */
-function sameTile(a: AlbumTileProps, b: AlbumTileProps): boolean {
-  return (
-    a.album === b.album &&
-    a.durText === b.durText &&
-    a.playback === b.playback &&
-    a.loc === b.loc &&
-    a.actions === b.actions &&
-    a.stats.trackCount === b.stats.trackCount &&
-    a.stats.format === b.stats.format &&
-    a.stats.hiRes === b.stats.hiRes &&
-    a.stats.playCount === b.stats.playCount &&
-    a.stats.heardCount === b.stats.heardCount &&
-    sameYears(a.stats.years, b.stats.years)
-  );
-}
-
 /** Tile of the album grid: artwork-first stage with hover actions, details, progress and overflow menu. */
 export const AlbumTile = React.memo(function AlbumTile({
   album,
-  stats,
-  durText,
-  playback,
+  isCurrent,
   loc,
   actions,
-  size,
-}: AlbumTileProps & { size: AlbumTileSize }) {
+  compact = false,
+}: AlbumTileProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const compact = size === 'compact';
-  const current = playback !== null;
+  const durText = formatAlbumDuration(album.duration_ms);
+  /** Keeps a click on a button over the cover from opening the album. */
+  const only = (action: (album: AlbumRecord) => void) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    action(album);
+  };
   return (
     <Card
-      interactive={!current}
+      interactive={!isCurrent}
       padding="none"
-      aria-current={current ? 'true' : undefined}
-      title={progressLabelOf(loc, stats)}
+      aria-current={isCurrent ? 'true' : undefined}
+      title={progressLabelOf({ album, loc })}
       className={cn(
         'group flex cursor-pointer flex-col',
         compact ? 'gap-2 p-2.5' : 'gap-2.5 p-3',
@@ -165,7 +136,7 @@ export const AlbumTile = React.memo(function AlbumTile({
       onClick={() => actions.open(album)}
     >
       <AlbumCover album={album} iconSize={compact ? 36 : 46} className="aspect-square w-full overflow-hidden rounded-xl">
-        <AlbumFormatBadge stats={stats} mixedLabel={loc.library.albumFormatMixed} className="absolute top-2 left-2 bg-black/75" />
+        <AlbumFormatBadge album={album} loc={loc} className="absolute top-2 left-2 bg-black/75" />
         {/* Hover / focus artwork overlay */}
         <div className="absolute inset-0 flex items-end justify-between gap-1.5 bg-linear-to-t from-black/80 via-black/30 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <div className="flex items-center gap-1.5">
@@ -173,10 +144,7 @@ export const AlbumTile = React.memo(function AlbumTile({
               variant="primary"
               size="toolbar"
               label={`${loc.player.play} ${album.title}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                actions.play(album);
-              }}
+              onClick={only(actions.play)}
             >
               <Play fill="currentColor" />
             </IconButton>
@@ -184,10 +152,7 @@ export const AlbumTile = React.memo(function AlbumTile({
               variant="overlay"
               size="toolbar"
               label={loc.library.addToQueue}
-              onClick={(e) => {
-                e.stopPropagation();
-                actions.queue(album);
-              }}
+              onClick={only(actions.queue)}
             >
               <Plus />
             </IconButton>
@@ -197,10 +162,7 @@ export const AlbumTile = React.memo(function AlbumTile({
               variant="overlay"
               size="toolbar"
               label={loc.covers.matchCoverTitle}
-              onClick={(e) => {
-                e.stopPropagation();
-                actions.coverPicker(album);
-              }}
+              onClick={only(actions.coverPicker)}
             >
               <Sparkles />
             </IconButton>
@@ -222,6 +184,7 @@ export const AlbumTile = React.memo(function AlbumTile({
             <Popover
               open={menuOpen}
               onClose={() => setMenuOpen(false)}
+              closeOnSelect
               side="top"
               align="end"
               label={loc.library.moreActions}
@@ -236,21 +199,21 @@ export const AlbumTile = React.memo(function AlbumTile({
                 </IconButton>
               }
             >
-              <MenuItem icon={<Play size={14} />} onClick={() => { setMenuOpen(false); actions.play(album); }}>
+              <MenuItem icon={<Play size={14} />} onClick={() => actions.play(album)}>
                 {loc.player.play}
               </MenuItem>
-              <MenuItem icon={<Plus size={14} />} onClick={() => { setMenuOpen(false); actions.queue(album); }}>
+              <MenuItem icon={<Plus size={14} />} onClick={() => actions.queue(album)}>
                 {loc.library.addToQueue}
               </MenuItem>
               {!album.is_placeholder && (
-                <MenuItem icon={<Sparkles size={14} />} onClick={() => { setMenuOpen(false); actions.coverPicker(album); }}>
-                  {loc.covers.matchCover}
-                </MenuItem>
-              )}
-              {!album.is_placeholder && (
-                <MenuItem icon={<Search size={14} />} onClick={() => { setMenuOpen(false); actions.musicBrainz(album); }}>
-                  MusicBrainz
-                </MenuItem>
+                <>
+                  <MenuItem icon={<Sparkles size={14} />} onClick={() => actions.coverPicker(album)}>
+                    {loc.covers.matchCover}
+                  </MenuItem>
+                  <MenuItem icon={<Search size={14} />} onClick={() => actions.musicBrainz(album)}>
+                    MusicBrainz
+                  </MenuItem>
+                </>
               )}
             </Popover>
           </div>
@@ -258,30 +221,30 @@ export const AlbumTile = React.memo(function AlbumTile({
 
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-xxs text-fg-muted tabular-nums">
           <Badge tone="cyan" size="xs">
-            {stats.trackCount} {loc.library.tracks}
+            {album.track_count} {loc.library.tracks}
           </Badge>
           {durText && <span>• {durText}</span>}
-          <AlbumYearBadge album={album} stats={stats} yearLabel={loc.library.sortYear} />
+          <AlbumYearBadge album={album} />
           {album.release_mbid && (
             <Badge size="xs" mono>
               MBID
             </Badge>
           )}
         </div>
-        <AlbumProgress stats={stats} label={progressLabelOf(loc, stats)} className="mt-2" />
+        <AlbumProgress album={album} loc={loc} className="mt-2" />
       </div>
     </Card>
   );
-}, (a, b) => a.size === b.size && sameTile(a, b));
+});
 
 /** Row of the album list: small cover, title and format, progress, counts and actions. */
-export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, playback, loc, actions }: AlbumTileProps) {
-  const current = playback !== null;
+export const AlbumRow = React.memo(function AlbumRow({ album, isCurrent, loc, actions }: AlbumTileProps) {
+  const durText = formatAlbumDuration(album.duration_ms);
   return (
     <Card
-      interactive={!current}
+      interactive={!isCurrent}
       padding="none"
-      aria-current={current ? 'true' : undefined}
+      aria-current={isCurrent ? 'true' : undefined}
       className={cn('flex cursor-pointer items-center gap-4 px-4 py-2.5', ROW_OFFSCREEN_SKIP, PLAYING_CARD)}
       onClick={() => actions.open(album)}
     >
@@ -289,9 +252,9 @@ export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, pl
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={cn('truncate text-md font-bold', current ? 'text-accent-pink' : 'text-fg')}>{album.title}</span>
-          <AlbumYearBadge album={album} stats={stats} yearLabel={loc.library.sortYear} />
-          <AlbumFormatBadge stats={stats} mixedLabel={loc.library.albumFormatMixed} />
+          <span className={cn('truncate text-md font-bold', isCurrent ? 'text-accent-pink' : 'text-fg')}>{album.title}</span>
+          <AlbumYearBadge album={album} />
+          <AlbumFormatBadge album={album} loc={loc} />
           {album.release_mbid && (
             <Badge tone="cyan" size="xs" mono>
               MBID
@@ -299,12 +262,12 @@ export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, pl
           )}
         </div>
         <p className="mt-1 truncate text-ui text-fg-secondary">{album.album_artist}</p>
-        <AlbumProgress stats={stats} label={progressLabelOf(loc, stats)} className="mt-1.5 max-w-60" />
+        <AlbumProgress album={album} loc={loc} className="mt-1.5 max-w-60" />
       </div>
 
-      <div className="flex shrink-0 items-center gap-2.5" title={progressLabelOf(loc, stats)}>
+      <div className="flex shrink-0 items-center gap-2.5" title={progressLabelOf({ album, loc })}>
         <Badge tone="cyan">
-          {stats.trackCount} {loc.library.tracks}
+          {album.track_count} {loc.library.tracks}
         </Badge>
         {durText && (
           <span className="flex items-center gap-1 text-xs text-fg-muted">
@@ -322,16 +285,22 @@ export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, pl
           <Plus />
         </IconButton>
         {!album.is_placeholder && (
-          <IconButton variant="secondary" size="sm" label={loc.covers.matchCover} title={loc.covers.matchCoverTitle} onClick={() => actions.coverPicker(album)}>
-            <Sparkles />
-          </IconButton>
-        )}
-        {!album.is_placeholder && (
-          <IconButton variant="secondary" size="sm" label="MusicBrainz" onClick={() => actions.musicBrainz(album)}>
-            <Search />
-          </IconButton>
+          <>
+            <IconButton
+              variant="secondary"
+              size="sm"
+              label={loc.covers.matchCover}
+              title={loc.covers.matchCoverTitle}
+              onClick={() => actions.coverPicker(album)}
+            >
+              <Sparkles />
+            </IconButton>
+            <IconButton variant="secondary" size="sm" label="MusicBrainz" onClick={() => actions.musicBrainz(album)}>
+              <Search />
+            </IconButton>
+          </>
         )}
       </div>
     </Card>
   );
-}, sameTile);
+});

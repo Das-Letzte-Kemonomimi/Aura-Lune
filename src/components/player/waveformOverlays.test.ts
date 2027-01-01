@@ -14,7 +14,7 @@ function recorder() {
 
 function loop(view: WaveView, pointA: number | null, pointB: number | null) {
   const { ctx, rects } = recorder();
-  drawLoopZone(ctx, { view, width: WIDTH, height: 60, durationMs: 100_000, pointA, pointB, color: '#0ff' });
+  drawLoopZone(ctx, { view, width: WIDTH, height: 60, durationMs: 100_000 }, pointA, pointB, '#0ff');
   return rects();
 }
 
@@ -42,7 +42,7 @@ describe('drawMarks', () => {
   it('draws the bookmarks that are in view', () => {
     const { ctx, rects } = recorder();
     const view = scrollingView(WIDTH, 1000, 0.5);
-    drawMarks(ctx, { view, width: WIDTH, height: 60, durationMs: 100_000, positionsMs: [1_000, 55_000], color: '#fa0' });
+    drawMarks(ctx, { view, width: WIDTH, height: 60, durationMs: 100_000 }, [1_000, 55_000], '#fa0');
     expect(rects()).toEqual([[249.5, 1]]);
   });
 });
@@ -60,14 +60,14 @@ describe('beats and time on the DJ wave', () => {
 
   it('draws the beats in view where they are heard', () => {
     const { ctx, rects } = recorder();
-    drawBeatLines(ctx, { ...area(100), beats });
+    drawBeatLines(ctx, area(100), beats);
     // 4 s in view: 48 s to 52 s
     expect(rects().map(([x]) => x)).toEqual([0, 50, 100, 150, 200, 250, 300, 350, 400]);
   });
 
   it('keeps only the first beat of each bar where the beats would run together', () => {
     const { ctx, rects } = recorder();
-    drawBeatLines(ctx, { ...area(10), beats });
+    drawBeatLines(ctx, area(10), beats);
     // 2 s per bar, 40 s in view
     expect(rects()).toHaveLength(21);
     expect(rects()[1][0] - rects()[0][0]).toBe(20);

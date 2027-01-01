@@ -1,7 +1,8 @@
+import { rgba, stamp, type Rgb } from '../canvasArt';
 import { createField } from './field';
 import { DEPTH_LAYERS, wrap } from './motion';
 import { lit } from './pulse';
-import { bakeSprite, createSprites, type Rgb } from './sprites';
+import { bakeSprite, createSprites } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 interface Disc {
@@ -28,10 +29,10 @@ const RADIUS = 30;
 const MAX_SCALE = 1.4;
 
 /** Out-of-focus light: an even disc with a brighter rim, as a lens draws it. */
-function paintDisc(ctx: CanvasRenderingContext2D, [red, green, blue]: Rgb, radius: number) {
+function paintDisc(ctx: CanvasRenderingContext2D, color: Rgb, radius: number) {
   const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
   for (const [distance, alpha] of [[0, 0.38], [0.6, 0.4], [0.82, 0.47], [0.9, 0.6], [0.94, 0.42], [1, 0]]) {
-    gradient.addColorStop(distance, `rgba(${red}, ${green}, ${blue}, ${alpha})`);
+    gradient.addColorStop(distance, rgba(color, alpha));
   }
   ctx.fillStyle = gradient;
   ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
@@ -66,13 +67,10 @@ export function bokehScene(stage: AmbienceStage): AmbienceScene {
       d.y = wrap(d.y + d.driftY * k, stage.height, margin);
       d.phase += d.speed * k;
       const sprite = baked[depth][d.color];
-      if (!sprite) return;
       const breath = Math.sin(d.phase);
       const half = RADIUS * layer.size * d.scale * (1 + breath * 0.05);
       ctx.globalAlpha = lit(layer.alpha * (0.74 + breath * 0.26), stage.pulse, 0.2 * layer.alpha);
-      ctx.drawImage(sprite, d.x - half, d.y - half, half * 2, half * 2);
+      stamp(ctx, sprite, d.x, d.y, half);
     });
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   };
 }

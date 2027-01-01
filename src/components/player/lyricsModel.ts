@@ -49,10 +49,10 @@ export const OVERLAY_POSITION_STORAGE_KEY = 'auralune_desktop_lyrics_pos';
 export function parseOverlayPosition(raw: string): OverlayPosition | undefined {
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null) return undefined;
-    const { x, y } = parsed as Record<string, unknown>;
-    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return undefined;
-    return { x, y };
+    if (typeof parsed !== 'object' || parsed === null || !('x' in parsed && 'y' in parsed)) return undefined;
+    const { x, y } = parsed;
+    if (typeof x !== 'number' || typeof y !== 'number') return undefined;
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
   } catch {
     return undefined;
   }

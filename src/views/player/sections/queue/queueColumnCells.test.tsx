@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { renderQueueCell, QUEUE_LIBRARY_ACTIONS, type QueueCellEnv, type QueueCellRow } from './queueColumnCells';
-import { createLibraryCellEnv } from '../../../library/sections/libraryColumnCells';
+import { renderQueueCell, type QueueCellRow } from './queueColumnCells';
+import { makeQueueEnv } from './testQueueEnv';
 import type { LibraryColumnId } from '../../../library/sections/libraryColumnsModel';
 import { getTranslations } from '../../../../i18n';
 import type { TrackRecord } from '../../../../types/library';
@@ -33,32 +33,28 @@ const track: TrackRecord = {
   is_favorite: true,
 };
 
-function makeEnv() {
-  const actions = { playNext: vi.fn(), remove: vi.fn(), openFolder: vi.fn(), openMenu: vi.fn() };
-  const env: QueueCellEnv = {
-    loc,
-    actions,
-    library: createLibraryCellEnv(loc, QUEUE_LIBRARY_ACTIONS, (ms) => `${Math.round(ms / 1000)}s`, 1_800_000_000),
-  };
-  return { env, actions };
-}
-
 const libraryRow: QueueCellRow = {
-  id: 'q-1',
+  item: {
+    id: 'q-1',
+    track_id: 7,
+    uri: '/music/a/song.flac',
+    title: 'Song',
+    artist: 'Singer',
+    album: 'Record',
+    duration_ms: 200_000,
+  },
+  meta: {
+    track,
+    album: null,
+    albumTitle: 'Record',
+    cover: null,
+    format: 'FLAC',
+    sampleRate: 96000,
+    bitDepth: 24,
+  },
   originalIdx: 0,
   displayIdx: 0,
   trackNumber: 1,
-  title: 'Song',
-  artist: 'Singer',
-  album: 'Record',
-  uri: '/music/a/song.flac',
-  cover: null,
-  format: 'FLAC',
-  sampleRate: 96000,
-  bitDepth: 24,
-  formattedDuration: '3:20',
-  track,
-  albumRecord: undefined,
   isCurrent: false,
   isSelected: false,
   compact: false,
@@ -67,26 +63,20 @@ const libraryRow: QueueCellRow = {
   albumShown: true,
 };
 
-const streamRow: QueueCellRow = {
+/** A song of a streaming provider with this quality label. */
+const streamRow = (format = 'YT - STREAM', sampleRate?: number): QueueCellRow => ({
   ...libraryRow,
-  id: 'q-2',
-  title: 'Radio Mix',
-  artist: '',
-  album: null,
-  uri: 'auralune-provider://youtube/track/abc',
-  format: 'YT - STREAM',
-  sampleRate: undefined,
-  bitDepth: undefined,
-  track: undefined,
-};
+  item: { ...libraryRow.item, id: 'q-2', track_id: null, uri: 'auralune-provider://youtube/track/abc', title: 'Radio Mix', artist: '', album: null },
+  meta: { track: undefined, album: null, albumTitle: null, cover: null, format, sampleRate, bitDepth: undefined },
+});
 
-function cell(id: LibraryColumnId, row: QueueCellRow, env = makeEnv().env) {
+function cell(id: LibraryColumnId, row: QueueCellRow, env = makeQueueEnv().env) {
   return render(<div>{renderQueueCell(id, row, env)}</div>);
 }
 
 describe('renderQueueCell', () => {
   it('shows the position, album and duration from the queue item', () => {
-    const { env } = makeEnv();
+    const { env } = makeQueueEnv();
     const { container } = render(
       <div>
         <div data-testid="index">{renderQueueCell('index', { ...libraryRow, trackNumber: 5 }, env)}</div>
@@ -100,11 +90,11 @@ describe('renderQueueCell', () => {
   });
 
   it('falls back to Unknown Artist and a dash for items without metadata', () => {
-    const { env } = makeEnv();
+    const { env } = makeQueueEnv();
     const { container } = render(
       <div>
-        <div data-testid="artist">{renderQueueCell('artist', streamRow, env)}</div>
-        <div data-testid="album">{renderQueueCell('album', streamRow, env)}</div>
+        <div data-testid="artist">{renderQueueCell('artist', streamRow(), env)}</div>
+        <div data-testid="album">{renderQueueCell('album', streamRow(), env)}</div>
       </div>,
     );
     expect(container.querySelector('[data-testid="artist"]')?.textContent).toBe(loc.player.unknownArtist);
@@ -115,7 +105,7 @@ describe('renderQueueCell', () => {
     const { rerender } = cell('title', libraryRow);
     expect(screen.queryByText('Singer • Record')).toBeNull();
 
-    rerender(<div>{renderQueueCell('title', { ...libraryRow, artistShown: false, albumShown: false }, makeEnv().env)}</div>);
+    rerender(<div>{renderQueueCell('title', { ...libraryRow, artistShown: false, albumShown: false }, makeQueueEnv().env)}</div>);
     expect(screen.getByText('Singer • Record')).toBeTruthy();
   });
 
@@ -128,19 +118,19 @@ describe('renderQueueCell', () => {
   });
 
   it('shows the stream format label without a quality line', () => {
-    cell('quality', streamRow);
+    cell('quality', streamRow());
     expect(screen.getByText('YT - STREAM')).toBeTruthy();
     expect(screen.queryByText(/kHz/)).toBeNull();
   });
 
   it('says the sample rate of a provider track once, on the quality line', () => {
-    cell('quality', { ...streamRow, format: 'YT - OPUS 256kbps 48kHz · Premium', sampleRate: 48000 });
+    cell('quality', streamRow('YT - OPUS 256kbps 48kHz · Premium', 48000));
     expect(screen.getByText('YT - OPUS 256kbps · Premium')).toBeTruthy();
     expect(screen.getByText('48 kHz')).toBeTruthy();
   });
 
   it('keeps the whole provider label and drops the quality line in a compact row', () => {
-    cell('quality', { ...streamRow, format: 'YT - OPUS 145kbps 48kHz', sampleRate: 48000, compact: true });
+    cell('quality', { ...streamRow('YT - OPUS 145kbps 48kHz', 48000), compact: true });
     expect(screen.getByText('YT - OPUS 145kbps 48kHz')).toBeTruthy();
     expect(screen.queryByText('48 kHz')).toBeNull();
   });
@@ -152,30 +142,34 @@ describe('renderQueueCell', () => {
     cell('bpm', libraryRow);
     expect(screen.getByText('122')).toBeTruthy();
     cleanup();
-    cell('genre', streamRow);
+    cell('genre', streamRow());
     expect(screen.getByText('—')).toBeTruthy();
   });
 
   it('opens the containing folder from a local path but not from a stream', () => {
-    const { env, actions } = makeEnv();
+    const { env, actions } = makeQueueEnv();
     const { unmount } = cell('path', libraryRow, env);
     fireEvent.click(screen.getByRole('button', { name: /song\.flac/ }));
     expect(actions.openFolder).toHaveBeenCalledWith('/music/a/song.flac', expect.anything());
     unmount();
 
-    cell('path', streamRow, env);
+    cell('path', streamRow(), env);
     expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('offers play next, remove and the row menu', () => {
-    const { env, actions } = makeEnv();
+    const { env, actions } = makeQueueEnv();
     cell('actions', { ...libraryRow, originalIdx: 3 }, env);
 
     fireEvent.click(screen.getByRole('button', { name: loc.queue.playNext }));
-    expect(actions.playNext).toHaveBeenCalledWith(3, expect.anything());
+    expect(actions.playNext).toHaveBeenCalledWith(3);
     fireEvent.click(screen.getByRole('button', { name: loc.queue.remove }));
     expect(actions.remove).toHaveBeenCalledWith('q-1', expect.anything());
     fireEvent.click(screen.getByRole('button', { name: loc.queue.moreActions }));
-    expect(actions.openMenu).toHaveBeenCalledWith(3, 'q-1', expect.objectContaining({ top: 0, left: 0 }), expect.anything());
+    expect(actions.openMenu).toHaveBeenCalledWith(
+      expect.objectContaining({ item: libraryRow.item, originalIdx: 3 }),
+      expect.objectContaining({ top: 0, left: 0 }),
+      true,
+    );
   });
 });

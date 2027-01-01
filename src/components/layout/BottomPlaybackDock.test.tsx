@@ -28,14 +28,13 @@ describe('BottomPlaybackDock component', () => {
 
   afterEach(() => {
     cleanup();
+    vi.clearAllMocks();
   });
 
   const loc = getTranslations('en');
 
   const defaultProps: BottomPlaybackDockProps = {
-    isVisible: true,
     activeTab: 'library',
-    language: 'en',
     loc,
     status: {
       ...DEFAULT_PLAYBACK_STATUS,
@@ -44,7 +43,7 @@ describe('BottomPlaybackDock component', () => {
       duration_ms: 180000,
       volume: 0.8,
     },
-    currentPlayingTrack: {
+    libraryTrack: {
       id: 1,
       path: '/music/song.flac',
       title: 'Echoes in the Rain',
@@ -54,7 +53,8 @@ describe('BottomPlaybackDock component', () => {
     effectiveDisplayTitle: 'Echoes in the Rain',
     effectiveDisplayArtist: 'Aura Lune',
     currentCover: null,
-    filePath: '/music/song.flac',
+    isCoverLoading: false,
+    isStream: false,
     queue: {
       items: [],
       current_index: 0,
@@ -70,27 +70,21 @@ describe('BottomPlaybackDock component', () => {
     onPlayPause: vi.fn(),
     onNext: vi.fn(),
     onCycleLoopMode: vi.fn(),
-    onSeek: vi.fn(),
     onSeekPreview: vi.fn(),
     onSeekCommit: vi.fn(),
+    onSeekCancel: vi.fn(),
     onToggleMute: vi.fn(),
     onVolumeChange: vi.fn(),
     formatVolumeValue: (gain: number) => `${Math.round(gain * 100)}%`,
     onToggleMiniPlayer: vi.fn(),
     onOpenBigScreen: vi.fn(),
     layout: 'classic',
+    onToggleFavorite: vi.fn(),
     isLyricsOpen: false,
     onOpenLyrics: vi.fn(),
     isQueueOpen: false,
     onToggleQueue: vi.fn(),
   };
-
-  it('renders nothing when isVisible is false', () => {
-    const { container } = render(
-      <BottomPlaybackDock {...defaultProps} isVisible={false} />
-    );
-    expect(container.firstChild).toBeNull();
-  });
 
   it('renders track title, artist, and triggers playback actions', () => {
     const onPlayPause = vi.fn();
@@ -152,6 +146,20 @@ describe('BottomPlaybackDock component', () => {
     // Keyboard navigation (ArrowRight)
     fireEvent.keyUp(seekSlider, { key: 'ArrowRight', target: { value: '95000' } });
     expect(onSeekCommit).toHaveBeenCalledWith(95000);
+  });
+
+  it.each(['ArrowUp', 'ArrowDown'])('seeks after %s too, which moves the slider once the volume has other keys', (key) => {
+    render(<BottomPlaybackDock {...defaultProps} />);
+    const slider = screen.getByRole('slider', { name: loc.bottomDock.seekLabel });
+    fireEvent.change(slider, { target: { value: '31000' } });
+    fireEvent.keyUp(slider, { key, target: { value: '31000' } });
+    expect(defaultProps.onSeekCommit).toHaveBeenCalledWith(31_000);
+  });
+
+  it('gives up a seek whose touch the system took over', () => {
+    render(<BottomPlaybackDock {...defaultProps} />);
+    fireEvent.pointerCancel(screen.getByRole('slider', { name: loc.bottomDock.seekLabel }));
+    expect(defaultProps.onSeekCancel).toHaveBeenCalledTimes(1);
   });
 
   it('triggers onToggleMute when clicking volume icon button', () => {
@@ -241,7 +249,7 @@ describe('BottomPlaybackDock component', () => {
     render(
       <BottomPlaybackDock
         {...defaultProps}
-        filePath="https://x.test/stream"
+        isStream
       />
     );
     expect(screen.getByText(loc.bottomDock.live)).toBeDefined();

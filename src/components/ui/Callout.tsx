@@ -3,9 +3,9 @@ import { cn } from '../../utils/cn';
 import { calloutTones, textTones, type Tone } from './tones';
 
 /** A tone, or `danger` (the same as `red`) for errors. */
-export type CalloutTone = Tone | 'danger';
+type CalloutTone = Tone | 'danger';
 
-export interface CalloutProps extends React.ComponentProps<'div'> {
+interface CalloutProps extends React.ComponentProps<'div'> {
   tone?: CalloutTone;
   /** Icon shown before the content, in the tone's accent colour. */
   icon?: React.ReactNode;

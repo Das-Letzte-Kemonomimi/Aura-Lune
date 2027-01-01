@@ -1,15 +1,13 @@
-import type { AlbumRecord, AlbumWithStatsRecord } from '../types/library';
+import type { AlbumWithStatsRecord } from '../types/library';
 import { albumYearSortValue, compareOptionalNumber } from '../views/library/sections/albumModel';
 import { normalizeStr } from '../utils/textNormalize';
 import type { AlbumCoverFilter, AlbumSortField } from './libraryListTypes';
 
-type Album = AlbumRecord | AlbumWithStatsRecord;
-
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
-const searchTextCache = new WeakMap<Album, { title: string; artist: string }>();
+const searchTextCache = new WeakMap<AlbumWithStatsRecord, { title: string; artist: string }>();
 
-function searchTextOf(album: Album): { title: string; artist: string } {
+function searchTextOf(album: AlbumWithStatsRecord): { title: string; artist: string } {
   const cached = searchTextCache.get(album);
   if (cached) return cached;
   const text = { title: normalizeStr(album.title), artist: normalizeStr(album.album_artist) };
@@ -17,16 +15,16 @@ function searchTextOf(album: Album): { title: string; artist: string } {
   return text;
 }
 
-function compareAlbums(a: Album, b: Album, field: AlbumSortField): number {
+function compareAlbums(a: AlbumWithStatsRecord, b: AlbumWithStatsRecord, field: AlbumSortField): number {
   switch (field) {
     case 'title':
       return collator.compare(a.title || '', b.title || '');
     case 'artist':
       return collator.compare(a.album_artist || '', b.album_artist || '');
     case 'tracks':
-      return ('track_count' in a ? a.track_count : 0) - ('track_count' in b ? b.track_count : 0);
+      return a.track_count - b.track_count;
     case 'duration':
-      return ('duration_ms' in a ? a.duration_ms : 0) - ('duration_ms' in b ? b.duration_ms : 0);
+      return a.duration_ms - b.duration_ms;
     default:
       return 0;
   }
@@ -34,14 +32,14 @@ function compareAlbums(a: Album, b: Album, field: AlbumSortField): number {
 
 /** The albums that match the search and the cover filter, in the chosen order. */
 export function listAlbums(
-  albums: Album[],
+  albums: AlbumWithStatsRecord[],
   { search, albumCoverFilter, albumSortField, albumSortOrder }: {
     search: string;
     albumCoverFilter: AlbumCoverFilter;
     albumSortField: AlbumSortField;
     albumSortOrder: 'asc' | 'desc';
   },
-): Album[] {
+): AlbumWithStatsRecord[] {
   const q = normalizeStr(search.trim());
   const list = albums.filter((album) => {
     if (albumCoverFilter === 'with-cover' && !album.cover_path) return false;

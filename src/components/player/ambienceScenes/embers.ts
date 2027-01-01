@@ -1,7 +1,8 @@
+import { stamp, type Rgb } from '../canvasArt';
 import { createField } from './field';
 import { DEPTH_LAYERS, windAt, type DepthLayer } from './motion';
 import { lit } from './pulse';
-import { bakeLight, bakeSprite, createSprites, type Rgb } from './sprites';
+import { bakeLight, bakeSprite, createSprites, withFade } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 interface Ember {
@@ -43,9 +44,7 @@ export function embersScene(stage: AmbienceStage): AmbienceScene {
     ),
     // One narrow strip, stretched over the whole width.
     fire: bakeSprite(4, FIRE_HEIGHT, resolution, (sprite) => {
-      const gradient = sprite.createLinearGradient(0, FIRE_HEIGHT / 2, 0, -FIRE_HEIGHT / 2);
-      for (let i = 0; i <= 8; i += 1) gradient.addColorStop(i / 8, `rgba(255, 96, 28, ${(0.26 * (1 - i / 8) ** 2).toFixed(4)})`);
-      sprite.fillStyle = gradient;
+      sprite.fillStyle = withFade(sprite.createLinearGradient(0, FIRE_HEIGHT / 2, 0, -FIRE_HEIGHT / 2), [255, 96, 28], 0.26);
       sprite.fillRect(-2, -FIRE_HEIGHT / 2, 4, FIRE_HEIGHT);
     }),
   }));
@@ -85,10 +84,8 @@ export function embersScene(stage: AmbienceStage): AmbienceScene {
     tick += k;
     const baked = sprites();
     ctx.globalCompositeOperation = 'lighter';
-    if (baked.fire) {
-      ctx.globalAlpha = lit(0.85 + Math.sin(tick * 0.045) * 0.08 + Math.sin(tick * 0.117) * 0.07, stage.pulse, 0.15);
-      ctx.drawImage(baked.fire, 0, stage.height - FIRE_HEIGHT, stage.width, FIRE_HEIGHT);
-    }
+    ctx.globalAlpha = lit(0.85 + Math.sin(tick * 0.045) * 0.08 + Math.sin(tick * 0.117) * 0.07, stage.pulse, 0.15);
+    ctx.drawImage(baked.fire, 0, stage.height - FIRE_HEIGHT, stage.width, FIRE_HEIGHT);
 
     eachEmber((e, layer, depth) => {
       e.age += k;
@@ -102,7 +99,6 @@ export function embersScene(stage: AmbienceStage): AmbienceScene {
       e.y += speedY * k;
 
       const sprite = baked.embers[depth][Math.min(HEAT.length - 1, Math.floor(part * HEAT.length))];
-      if (!sprite) return;
       ctx.globalAlpha = (1 - part ** 3) * lit(layer.alpha * (0.78 + Math.sin(e.flicker) * 0.22), stage.pulse, 0.25);
       // The sprite's vertical axis follows the flight, and a faster ember is longer.
       const speed = Math.hypot(speedX, speedY);
@@ -110,10 +106,7 @@ export function embersScene(stage: AmbienceStage): AmbienceScene {
       const along = across * (1 + speed * 0.35);
       ctx.setTransform(-speedY * across, speedX * across, speedX * along, speedY * along, e.x * stage.resolution, e.y * stage.resolution);
       const half = GLOW_RADIUS * layer.size;
-      ctx.drawImage(sprite, -half, -half, half * 2, half * 2);
+      stamp(ctx, sprite, 0, 0, half);
     });
-    ctx.globalAlpha = 1;
-    ctx.setTransform(stage.resolution, 0, 0, stage.resolution, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
   };
 }

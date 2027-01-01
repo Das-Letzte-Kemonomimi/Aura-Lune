@@ -1,4 +1,3 @@
-import React from 'react';
 import { Pause, Play } from '../../ui/icons';
 import type { Translations } from '../../../i18n';
 import { useLivePositionMs } from '../../../state/livePlayback';
@@ -11,19 +10,19 @@ interface StemStudioTransportProps {
   durationMs: number;
   isPlaying: boolean;
   onPlayPause: () => void;
-  onSeek?: (positionMs: number) => void;
+  onSeek: (positionMs: number) => void;
   t: Translations;
 }
 
 /** Play/pause, position and seek bar at the bottom of the stem studio. Only this part follows the live position. */
-export const StemStudioTransport: React.FC<StemStudioTransportProps> = ({
+export function StemStudioTransport({
   currentTimeMs: givenTimeMs,
   durationMs,
   isPlaying,
   onPlayPause,
   onSeek,
   t,
-}) => {
+}: StemStudioTransportProps) {
   const currentTimeMs = useLivePositionMs(givenTimeMs);
   const elapsed = `${formatTime(currentTimeMs)} / ${formatTime(durationMs)}`;
   return (
@@ -49,7 +48,7 @@ export const StemStudioTransport: React.FC<StemStudioTransportProps> = ({
           min={0}
           max={durationMs || 100}
           value={currentTimeMs}
-          onChange={(v) => onSeek?.(v)}
+          onChange={onSeek}
           aria-label={t.stems.seekLabel}
           aria-valuetext={elapsed}
         />
@@ -60,4 +59,4 @@ export const StemStudioTransport: React.FC<StemStudioTransportProps> = ({
       </div>
     </Card>
   );
-};
+}

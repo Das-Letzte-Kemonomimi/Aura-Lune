@@ -9,8 +9,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { ROOT, isMain } from './lib/cli.mjs';
 import { App } from './readme-media/app.mjs';
 import { encodeAnimation, encodeStill, recordDisplay } from './readme-media/encode.mjs';
 import { createDemoLibrary, findLibrary, readTracks, relocateTrack } from './readme-media/profile.mjs';
@@ -19,7 +19,6 @@ import { COMMON_PREFS, SCENES, selectScenes } from './readme-media/scenes.mjs';
 import { Cleanup, createWorkspace, openApp } from './readme-media/session.mjs';
 import { matchTracks, parseTime, pickSong, resolveSong } from './readme-media/song.mjs';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
 const MEDIA = path.join(ROOT, 'docs/media');
 const BINARY = path.join(ROOT, 'target/debug/auralune-desktop');
 const DEFAULT_SONG = path.join(ROOT, 'tests/fixtures/Skrzydła Białe.flac');
@@ -205,10 +204,9 @@ async function main() {
   const cleanup = new Cleanup();
   const stopped = new AbortController();
   for (const [name, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
-    process.once(name, async () => {
+    process.once(name, () => {
       stopped.abort(new Error('Stopped'));
-      await cleanup.run();
-      process.exit(code);
+      void cleanup.run().then(() => process.exit(code));
     });
   }
   try {
@@ -222,7 +220,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+if (isMain(import.meta)) {
   main().catch((e) => {
     console.error(e.message);
     process.exitCode = 1;

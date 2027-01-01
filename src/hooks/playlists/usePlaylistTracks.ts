@@ -1,247 +1,154 @@
-import React, { useCallback } from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
-import type { Playlist } from '../../types/playlist';
-import type { TrackRecord } from '../../types/player';
+import type { MouseEvent } from 'react';
+import { invoke } from '../../api/ipc';
 import { fmt } from '../../utils/fmt';
 import {
+  mergePlaylistOrigins,
   originsAtPlaylistEntry,
   withPlaylistEntryRestored,
   withPlaylistReordered,
   withoutPlaylist,
   withoutPlaylistEntries,
-  withoutPlaylistEntry,
   type PlaylistOrigins,
 } from '../../utils/playlistOrigins';
-
-import type { UsePlaylistManagerProps } from '../usePlaylistManager';
+import { useAttempt } from '../useAttempt';
+import type { PlaylistStore, UsePlaylistManagerOptions } from '../usePlaylistManager';
+import { useStableCallback } from '../useStableCallback';
 
 /** How long the Undo button stays on the toast after a removal. */
 const UNDO_WINDOW_MS = 6000;
 
+/** The items with the chosen ones moved into the gap before `insertSlot`. */
 function applyPlaylistMove<T>(items: readonly T[], fromIndices: readonly number[], insertSlot: number): T[] {
-  const len = items.length;
-  const selected = new Set(fromIndices.filter((i) => Number.isInteger(i) && i >= 0 && i < len));
-  if (selected.size === 0 || len === 0) return [...items];
-
-  const clampedSlot = Math.max(0, Math.min(len, insertSlot));
-  const beforeSlot = [...selected].filter((i) => i < clampedSlot).length;
-  const target = clampedSlot - beforeSlot;
-
-  const moved: T[] = [];
-  const remaining: T[] = [];
-  items.forEach((item, idx) => {
-    if (selected.has(idx)) moved.push(item);
-    else remaining.push(item);
-  });
-  return [...remaining.slice(0, target), ...moved, ...remaining.slice(target)];
-}
-
-interface Options extends Pick<UsePlaylistManagerProps, 'loc' | 't' | 'showMessage' | 'closeAddToPlaylist'> {
-  selectedPlaylistIdRef: React.RefObject<number | null>;
-  setQueueOrigins: React.Dispatch<React.SetStateAction<PlaylistOrigins>>;
-  refreshPlaylists: () => Promise<Playlist[] | null>;
-  reloadPlaylistTracks: (playlistId: number) => Promise<void>;
-  playlistTracksRef: React.RefObject<TrackRecord[]>;
-  playlistTracksRequestRef: React.RefObject<number>;
-  queueOriginsRef: React.RefObject<PlaylistOrigins>;
-  setPlaylistTracks: React.Dispatch<React.SetStateAction<TrackRecord[]>>;
+  const chosen = new Set(fromIndices);
+  const isMoved = (_: T, index: number) => chosen.has(index);
+  const stays = (_: T, index: number) => !chosen.has(index);
+  const before = items.slice(0, insertSlot).filter(stays);
+  return [...before, ...items.filter(isMoved), ...items.filter(stays).slice(before.length)];
 }
 
 /** Adds, removes and reorders the tracks of a playlist. */
-export function usePlaylistTracks({
-  loc,
-  t,
-  showMessage,
-  closeAddToPlaylist,
-  selectedPlaylistIdRef,
-  setQueueOrigins,
-  refreshPlaylists,
-  reloadPlaylistTracks,
-  playlistTracksRef,
-  playlistTracksRequestRef,
-  queueOriginsRef,
-  setPlaylistTracks,
-}: Options) {
-  /** Shows added songs. They are saved by then, so a failed read is not a failed add. */
-  const showAddedTracks = useCallback(async (playlistId: number) => {
-    if (selectedPlaylistIdRef.current !== playlistId) return;
-    try {
-      await reloadPlaylistTracks(playlistId);
-    } catch (e: unknown) {
-      console.warn('Failed to reload the open playlist:', errorMessage(e));
-    }
-  }, [reloadPlaylistTracks, selectedPlaylistIdRef]);
+export function usePlaylistTracks(
+  {
+    openPlaylistIdRef,
+    playlistTracks,
+    showPlaylistTracks,
+    queueOrigins,
+    setQueueOrigins,
+    refreshPlaylists,
+    reloadIfOpen,
+  }: PlaylistStore,
+  { loc, showMessage, closeAddToPlaylist }: UsePlaylistManagerOptions,
+) {
+  const attempt = useAttempt({ showMessage, loc });
 
-  const handleAddTrackToPlaylist = useCallback(async (playlistId: number, trackId: number) => {
-    try {
+  /** Shows a saved change of a playlist, in the open playlist and in the list. */
+  const showChange = async (playlistId: number) => {
+    await reloadIfOpen(playlistId);
+    await refreshPlaylists();
+  };
+
+  const undoAction = (playlistId: number, putBack: () => Promise<unknown>, origins: (now: PlaylistOrigins) => PlaylistOrigins) => ({
+    label: loc.queue.undo,
+    durationMs: UNDO_WINDOW_MS,
+    onClick: () =>
+      void attempt(async () => {
+        await putBack();
+        setQueueOrigins(origins);
+        await showChange(playlistId);
+      }),
+  });
+
+  /** Undo for a change of many entries: writes the songs as they are now. None while they are not known. */
+  const undoToCurrentTracks = (playlistId: number) => {
+    if (openPlaylistIdRef.current !== playlistId || playlistTracks.length === 0) return;
+    const trackIds = playlistTracks.map((track) => track.id);
+    const ownOrigins = new Map([...queueOrigins].filter(([, origin]) => origin.playlistId === playlistId));
+    return undoAction(
+      playlistId,
+      () => invoke('replace_playlist_tracks', { playlistId, trackIds }),
+      // Only for this playlist: the queue may have been filled from another one since.
+      (now) => mergePlaylistOrigins(withoutPlaylist(now, playlistId), ownOrigins, false),
+    );
+  };
+
+  const handleAddTrackToPlaylist = useStableCallback(async (playlistId: number, trackId: number) => {
+    await attempt(async () => {
       await invoke('add_track_to_playlist', { playlistId, trackId });
-      closeAddToPlaylist?.();
-      await refreshPlaylists();
-      await showAddedTracks(playlistId);
-      showMessage(t.notifications.addedToPlaylistMsg);
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [closeAddToPlaylist, showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists, showAddedTracks]);
+      closeAddToPlaylist();
+      await showChange(playlistId);
+      showMessage(loc.notifications.addedToPlaylistMsg);
+    });
+  });
 
   /** Resolves to `false` when the songs were not added. */
-  const handleAddTracksToPlaylist = useCallback(async (playlistId: number, trackIds: number[]): Promise<boolean> => {
+  const handleAddTracksToPlaylist = useStableCallback(async (playlistId: number, trackIds: number[]) => {
     if (trackIds.length === 0) return true;
-    try {
-      await invoke<number>('add_tracks_to_playlist', { playlistId, trackIds });
-      await showAddedTracks(playlistId);
-      await refreshPlaylists();
+    return attempt(async () => {
+      await invoke('add_tracks_to_playlist', { playlistId, trackIds });
+      await showChange(playlistId);
       showMessage(fmt(loc.notifications.addedTracksToPlaylistMsg, String(trackIds.length)));
-      return true;
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-      return false;
-    }
-  }, [loc.notifications.addedTracksToPlaylistMsg, refreshPlaylists, showAddedTracks, showMessage, t.common.errorPrefix]);
+    });
+  });
 
-  const handleRemoveTracksFromPlaylist = useCallback(async (playlistId: number, entryIndices: number[]) => {
+  const handleRemoveTracksFromPlaylist = useStableCallback(async (playlistId: number, entryIndices: number[]) => {
     if (entryIndices.length === 0) return;
-    const prevTracks = playlistTracksRef.current;
-    const prevTrackIds = prevTracks.map((tr) => tr.id);
-    const prevOrigins = queueOriginsRef.current;
-    const hadLoadedSnapshot = selectedPlaylistIdRef.current === playlistId && prevTracks.length > 0;
-    try {
+    const undo = undoToCurrentTracks(playlistId);
+    await attempt(async () => {
       await invoke('remove_tracks_from_playlist', { playlistId, entryIndices });
       setQueueOrigins((prev) => withoutPlaylistEntries(prev, playlistId, entryIndices));
-      if (selectedPlaylistIdRef.current === playlistId) {
-        await reloadPlaylistTracks(playlistId);
-      }
-      await refreshPlaylists();
-      showMessage(
-        fmt(loc.notifications.removedTracksFromPlaylistMsg, String(entryIndices.length)),
-        false,
-        hadLoadedSnapshot
-          ? {
-              label: t.queue.undo,
-              durationMs: UNDO_WINDOW_MS,
-              onClick: () => {
-                void (async () => {
-                  try {
-                    await invoke('replace_playlist_tracks', { playlistId, trackIds: prevTrackIds });
-                    setQueueOrigins(prevOrigins);
-                    if (selectedPlaylistIdRef.current === playlistId) {
-                      await reloadPlaylistTracks(playlistId);
-                    }
-                    await refreshPlaylists();
-                  } catch (err: unknown) {
-                    showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-                  }
-                })();
-              },
-            }
-          : undefined,
-      );
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [loc.notifications.removedTracksFromPlaylistMsg, refreshPlaylists, reloadPlaylistTracks, setQueueOrigins, showMessage, t.common.errorPrefix, t.queue.undo, playlistTracksRef, queueOriginsRef, selectedPlaylistIdRef]);
+      await showChange(playlistId);
+      showMessage(fmt(loc.notifications.removedTracksFromPlaylistMsg, String(entryIndices.length)), false, undo);
+    });
+  });
 
-  const handleMovePlaylistTracks = useCallback(async (playlistId: number, fromIndices: number[], insertSlot: number) => {
-    if (fromIndices.length === 0) return;
-    const prevTracks = playlistTracksRef.current;
-    const totalLen = prevTracks.length;
-    if (selectedPlaylistIdRef.current === playlistId && totalLen > 0) {
-      // Songs still being read have the old order.
-      playlistTracksRequestRef.current += 1;
-      setPlaylistTracks(applyPlaylistMove(prevTracks, fromIndices, insertSlot));
-    }
-    try {
-      await invoke('move_playlist_tracks', { playlistId, fromIndices, insertSlot });
-      setQueueOrigins((prev) => withPlaylistReordered(prev, playlistId, fromIndices, insertSlot, totalLen));
-      if (selectedPlaylistIdRef.current === playlistId) await reloadPlaylistTracks(playlistId);
-      await refreshPlaylists();
-    } catch (err: unknown) {
-      if (selectedPlaylistIdRef.current === playlistId) {
-        setPlaylistTracks(prevTracks);
-      }
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [refreshPlaylists, reloadPlaylistTracks, setQueueOrigins, showMessage, t.common.errorPrefix, playlistTracksRef, playlistTracksRequestRef, setPlaylistTracks, selectedPlaylistIdRef]);
-
-  const handleReplacePlaylistTracks = useCallback(async (
-    playlistId: number,
-    trackIds: number[],
-    toastMsg?: string,
-    allowUndo = false,
-  ) => {
-    const prevTracks = playlistTracksRef.current;
-    const prevTrackIds = prevTracks.map((tr) => tr.id);
-    const prevOrigins = queueOriginsRef.current;
-    const canUndo = allowUndo && selectedPlaylistIdRef.current === playlistId && prevTracks.length > 0;
-    try {
-      await invoke('replace_playlist_tracks', { playlistId, trackIds });
-      setQueueOrigins((prev) => withoutPlaylist(prev, playlistId));
-      if (selectedPlaylistIdRef.current === playlistId) {
-        await reloadPlaylistTracks(playlistId);
-      }
-      await refreshPlaylists();
-      showMessage(
-        toastMsg ?? loc.notifications.playlistOrderSavedMsg,
-        false,
-        canUndo
-          ? {
-              label: t.queue.undo,
-              durationMs: UNDO_WINDOW_MS,
-              onClick: () => {
-                void (async () => {
-                  try {
-                    await invoke('replace_playlist_tracks', { playlistId, trackIds: prevTrackIds });
-                    setQueueOrigins(prevOrigins);
-                    if (selectedPlaylistIdRef.current === playlistId) {
-                      await reloadPlaylistTracks(playlistId);
-                    }
-                    await refreshPlaylists();
-                  } catch (err: unknown) {
-                    showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-                  }
-                })();
-              },
-            }
-          : undefined,
-      );
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [loc.notifications.playlistOrderSavedMsg, refreshPlaylists, reloadPlaylistTracks, setQueueOrigins, showMessage, t.common.errorPrefix, t.queue.undo, playlistTracksRef, queueOriginsRef, selectedPlaylistIdRef]);
-
-  const handleRemoveTrackFromPlaylist = useCallback(async (playlistId: number, entryIndex: number, trackId: number, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    try {
-      // What the removal makes the queue forget, kept for the undo.
-      const forgotten = originsAtPlaylistEntry(queueOriginsRef.current, playlistId, entryIndex);
-      await invoke('remove_track_from_playlist', { playlistId, entryIndex, trackId });
-      setQueueOrigins((prev) => withoutPlaylistEntry(prev, playlistId, entryIndex));
-      if (selectedPlaylistIdRef.current === playlistId) {
-        await reloadPlaylistTracks(playlistId);
-      }
-      await refreshPlaylists();
-      showMessage(t.notifications.removedFromPlaylistMsg, false, {
-        label: t.queue.undo,
-        durationMs: UNDO_WINDOW_MS,
-        onClick: () => {
-          void (async () => {
-            try {
-              await invoke('insert_track_into_playlist', { playlistId, entryIndex, trackId });
-              setQueueOrigins((prev) => withPlaylistEntryRestored(prev, playlistId, entryIndex, forgotten));
-              if (selectedPlaylistIdRef.current === playlistId) {
-                await reloadPlaylistTracks(playlistId);
-              }
-              await refreshPlaylists();
-            } catch (err: unknown) {
-              showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-            }
-          })();
-        },
+  const handleMovePlaylistTracks = useStableCallback(
+    async (playlistId: number, fromIndices: number[], insertSlot: number) => {
+      if (fromIndices.length === 0) return;
+      const before = playlistTracks;
+      const show = (tracks: typeof before) => {
+        if (openPlaylistIdRef.current === playlistId) showPlaylistTracks(tracks);
+      };
+      show(applyPlaylistMove(before, fromIndices, insertSlot));
+      const isMoved = await attempt(async () => {
+        await invoke('move_playlist_tracks', { playlistId, fromIndices, insertSlot });
+        setQueueOrigins((prev) => withPlaylistReordered(prev, playlistId, fromIndices, insertSlot, before.length));
+        await showChange(playlistId);
       });
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [setQueueOrigins, showMessage, t.notifications.removedFromPlaylistMsg, t.queue.undo, t.common.errorPrefix, refreshPlaylists, reloadPlaylistTracks, queueOriginsRef, selectedPlaylistIdRef]);
+      if (!isMoved) show(before);
+    },
+  );
+
+  const handleReplacePlaylistTracks = useStableCallback(
+    async (playlistId: number, trackIds: number[], toastMsg?: string, allowUndo?: boolean) => {
+      const undo = allowUndo ? undoToCurrentTracks(playlistId) : undefined;
+      await attempt(async () => {
+        await invoke('replace_playlist_tracks', { playlistId, trackIds });
+        setQueueOrigins((prev) => withoutPlaylist(prev, playlistId));
+        await showChange(playlistId);
+        showMessage(toastMsg ?? loc.notifications.playlistOrderSavedMsg, false, undo);
+      });
+    },
+  );
+
+  const handleRemoveTrackFromPlaylist = useStableCallback(
+    async (playlistId: number, entryIndex: number, trackId: number, e?: MouseEvent) => {
+      e?.stopPropagation();
+      const args = { playlistId, entryIndex, trackId };
+      // What the removal makes the queue forget, kept for the undo.
+      const forgotten = originsAtPlaylistEntry(queueOrigins, playlistId, entryIndex);
+      await attempt(async () => {
+        await invoke('remove_track_from_playlist', args);
+        setQueueOrigins((prev) => withoutPlaylistEntries(prev, playlistId, [entryIndex]));
+        await showChange(playlistId);
+        const undo = undoAction(
+          playlistId,
+          () => invoke('insert_track_into_playlist', args),
+          (now) => withPlaylistEntryRestored(now, playlistId, entryIndex, forgotten),
+        );
+        showMessage(loc.notifications.removedFromPlaylistMsg, false, undo);
+      });
+    },
+  );
 
   return {
     handleAddTrackToPlaylist,

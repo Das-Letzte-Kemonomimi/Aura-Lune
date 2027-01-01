@@ -4,7 +4,7 @@ import { Badge, Button, Callout, Card, ProgressBar } from '../../../components/u
 import type { Translations } from '../../../i18n';
 import type { ToolStatus } from '../../../types/tools';
 import { fmt } from '../../../utils/fmt';
-import { toolMinVersionLabel, toolPrimaryAction, toolSourceLabel, toolSourceTone } from './toolsModel';
+import { TOOL_MIN_VERSIONS, TOOL_SOURCE_TONES, toolPrimaryAction, toolSourceLabel } from './toolsModel';
 
 export interface ToolCardProps {
   loc: Translations;
@@ -52,7 +52,7 @@ export const ToolCard: React.FC<ToolCardProps> = ({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-bold text-fg">{name}</span>
-              <Badge tone={toolSourceTone(tool.source)} size="sm">
+              <Badge tone={TOOL_SOURCE_TONES[tool.source]} size="sm">
                 {toolSourceLabel(tool.source, loc)}
               </Badge>
               {tool.version && (
@@ -103,7 +103,7 @@ export const ToolCard: React.FC<ToolCardProps> = ({
 
       {tooOld && (
         <Callout tone="amber" icon={<AlertCircle size={15} />}>
-          {fmt(t.tooOld, toolMinVersionLabel(tool.id))}
+          {fmt(t.tooOld, TOOL_MIN_VERSIONS[tool.id])}
         </Callout>
       )}
 

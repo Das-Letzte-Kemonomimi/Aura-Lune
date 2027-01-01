@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { usePlaybackQueue } from './usePlaybackQueue';
+import { usePlaybackQueue, type UsePlaybackQueueOptions } from './usePlaybackQueue';
 import { invokeMock } from '../test/ipcMock';
 import { getTranslations } from '../i18n';
+import type { TrackRecord } from '../types/library';
 
 beforeEach(() => {
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
@@ -58,6 +59,20 @@ beforeEach(() => {
   });
 });
 
+const track3 = { id: 3, path: '/music/track3.flac', title: 'Track 3', artist: 'Artist 3', album_id: null } as TrackRecord;
+
+function renderQueue(overrides: Partial<UsePlaybackQueueOptions> = {}) {
+  const options: UsePlaybackQueueOptions = {
+    onTrackSelected: vi.fn(),
+    albums: [],
+    onPlaylistSaved: vi.fn().mockResolvedValue(undefined),
+    showMessage: vi.fn(),
+    loc: getTranslations('en'),
+    ...overrides,
+  };
+  return renderHook(() => usePlaybackQueue(options));
+}
+
 describe('usePlaybackQueue hook', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -65,7 +80,7 @@ describe('usePlaybackQueue hook', () => {
   });
 
   it('refreshes queue and populates items from Tauri backend', async () => {
-    const { result } = renderHook(() => usePlaybackQueue());
+    const { result } = renderQueue();
 
     await act(async () => {
       await result.current.refreshQueue();
@@ -78,14 +93,14 @@ describe('usePlaybackQueue hook', () => {
   });
 
   it('keeps every action stable when the queue changes', async () => {
-    const onNotify = vi.fn();
-    const { result } = renderHook(() => usePlaybackQueue({ onNotify }));
+    const { result } = renderQueue();
     await act(() => result.current.refreshQueue());
     const actions = () =>
       Object.fromEntries(Object.entries(result.current).filter(([, value]) => typeof value === 'function'));
     const before = actions();
 
-    act(() => result.current.setQueue((prev) => ({ ...prev, current_index: 1, shuffle_cursor: 1, items_revision: 6 })));
+    act(() => result.current.syncQueueFromStatus({ current_index: 1, shuffle_cursor: 1 }));
+    expect(result.current.queue.current_index).toBe(1);
 
     const after = actions();
     const changed = Object.keys(before).filter((name) => before[name] !== after[name]);
@@ -94,7 +109,7 @@ describe('usePlaybackQueue hook', () => {
 
   it('notifies on track selected when playing queue index without refetching full queue', async () => {
     const onTrackSelected = vi.fn();
-    const { result } = renderHook(() => usePlaybackQueue({ onTrackSelected }));
+    const { result } = renderQueue({ onTrackSelected });
 
     await act(async () => {
       await result.current.refreshQueue();
@@ -105,18 +120,16 @@ describe('usePlaybackQueue hook', () => {
       await result.current.playQueueIndex(1);
     });
 
-    expect(onTrackSelected).toHaveBeenCalledWith({
-      uri: '/music/track2.flac',
-      trackId: 2,
-      title: 'Track 2',
-    });
+    expect(onTrackSelected).toHaveBeenCalledWith(
+      expect.objectContaining({ uri: '/music/track2.flac', track_id: 2, title: 'Track 2' }),
+    );
     expect(invokeMock).not.toHaveBeenCalledWith('get_queue');
   });
 
   it('fetches the queue again when the clicked track is gone', async () => {
-    const onNotify = vi.fn();
+    const showMessage = vi.fn();
     const onTrackSelected = vi.fn();
-    const { result } = renderHook(() => usePlaybackQueue({ onNotify, onTrackSelected }));
+    const { result } = renderQueue({ showMessage, onTrackSelected });
     await act(() => result.current.refreshQueue());
     const [first, removed] = result.current.queue.items;
     invokeMock.mockClear();
@@ -138,15 +151,14 @@ describe('usePlaybackQueue hook', () => {
     expect(result.current.queue.items.map((i) => i.id)).toEqual(['item-1']);
     expect(result.current.queue.current_index).toBe(0);
     expect(onTrackSelected).not.toHaveBeenCalled();
-    expect(onNotify).toHaveBeenCalledWith(
+    expect(showMessage).toHaveBeenCalledWith(
       expect.stringContaining('This track is no longer in the queue'),
       true,
-      undefined,
     );
   });
 
   it.each(['error', 'null'])('keeps the playing row when a click ends in %s and the queue cannot be fetched', async (outcome) => {
-    const { result } = renderHook(() => usePlaybackQueue());
+    const { result } = renderQueue();
     await act(() => result.current.refreshQueue());
     invokeMock.mockClear();
     invokeMock.mockImplementation(async (cmd: string) => {
@@ -164,7 +176,7 @@ describe('usePlaybackQueue hook', () => {
 
   it('guards against negative index playback early', async () => {
     const onTrackSelected = vi.fn();
-    const { result } = renderHook(() => usePlaybackQueue({ onTrackSelected }));
+    const { result } = renderQueue({ onTrackSelected });
 
     let res: unknown;
     await act(async () => {
@@ -176,7 +188,7 @@ describe('usePlaybackQueue hook', () => {
   });
 
   it('optimistically reorders and removes items without full-queue get_queue round-trip', async () => {
-    const { result } = renderHook(() => usePlaybackQueue());
+    const { result } = renderQueue();
 
     await act(async () => {
       await result.current.refreshQueue();
@@ -202,7 +214,7 @@ describe('usePlaybackQueue hook', () => {
   });
 
   it('leaves no row current when the playing row is removed, and takes the real order for "play next" then', async () => {
-    const { result } = renderHook(() => usePlaybackQueue());
+    const { result } = renderQueue();
 
     await act(async () => {
       await result.current.refreshQueue();
@@ -221,21 +233,13 @@ describe('usePlaybackQueue hook', () => {
 
     invokeMock.mockClear();
     await act(async () => {
-      await result.current.addNextToQueue({
-        id: 'item-3',
-        track_id: 3,
-        uri: '/music/track3.flac',
-        title: 'Track 3',
-        artist: 'Artist 3',
-        album: null,
-        duration_ms: 1000,
-      });
+      await result.current.addTrackNextToQueue(track3);
     });
     expect(invokeMock).toHaveBeenCalledWith('get_queue');
   });
 
   it('syncs current_index from status in O(1) when items_revision matches, and refetches only when revision differs', async () => {
-    const { result } = renderHook(() => usePlaybackQueue());
+    const { result } = renderQueue();
 
     await act(async () => {
       await result.current.refreshQueue();
@@ -244,8 +248,8 @@ describe('usePlaybackQueue hook', () => {
 
     act(() => {
       result.current.syncQueueFromStatus({
-        currentIndex: 1,
-        itemsRevision: 5,
+        current_index: 1,
+        items_revision: 5,
       });
     });
 
@@ -254,8 +258,8 @@ describe('usePlaybackQueue hook', () => {
 
     await act(async () => {
       result.current.syncQueueFromStatus({
-        currentIndex: 0,
-        itemsRevision: 99,
+        current_index: 0,
+        items_revision: 99,
       });
     });
 
@@ -263,7 +267,7 @@ describe('usePlaybackQueue hook', () => {
   });
 
   it('adds multiple queue items in a single batch IPC command', async () => {
-    const { result } = renderHook(() => usePlaybackQueue());
+    const { result } = renderQueue();
     invokeMock.mockClear();
 
     const batch = [
@@ -292,6 +296,32 @@ describe('usePlaybackQueue hook', () => {
 
     expect(invokeMock).toHaveBeenCalledWith('add_items_to_queue', { items: batch });
     expect(invokeMock).not.toHaveBeenCalledWith('add_to_queue', expect.anything());
+  });
+});
+
+describe('usePlaybackQueue with several edits at once', () => {
+  it('shows both songs that were added before the first one was confirmed', async () => {
+    const { result } = renderQueue();
+    await act(() => result.current.refreshQueue());
+    let confirm = () => {};
+    const confirmed = new Promise<void>((resolve) => (confirm = resolve));
+    let itemCount = 2;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd !== 'add_to_queue') return null;
+      const ack = { items_revision: 4 + itemCount, current_index: 0, shuffle_cursor: 0, item_count: ++itemCount };
+      await confirmed;
+      return ack;
+    });
+
+    act(() => {
+      void result.current.addTrackToQueue(track3);
+      void result.current.addTrackToQueue({ ...track3, id: 4, title: 'Track 4' });
+    });
+    expect(result.current.queue.items.map((item) => item.title)).toEqual(['Track 1', 'Track 2', 'Track 3', 'Track 4']);
+
+    await act(async () => confirm());
+    expect(result.current.queue.items).toHaveLength(4);
+    expect(result.current.queue.items_revision).toBe(7);
   });
 });
 
@@ -333,9 +363,9 @@ describe('usePlaybackQueue undo', () => {
 
   async function setup() {
     const notices: { message: string; isError?: boolean; action?: { label: string; onClick: () => void } }[] = [];
-    const hook = renderHook(() =>
-      usePlaybackQueue({ onNotify: (message, isError, action) => notices.push({ message, isError, action }) }),
-    );
+    const hook = renderQueue({
+      showMessage: (message, isError, action) => notices.push({ message, isError, action }),
+    });
     await act(async () => {
       await hook.result.current.refreshQueue();
     });
@@ -387,7 +417,7 @@ describe('usePlaybackQueue undo', () => {
     const toast = notices.at(-1);
     // Something else changed the queue after the clear.
     await act(async () => {
-      await result.current.addToQueue(rows[0]);
+      await result.current.addTrackToQueue(track3);
     });
     invokeMock.mockClear();
 
@@ -463,7 +493,7 @@ describe('usePlaybackQueue reloads that overlap an edit', () => {
   });
 
   async function setup() {
-    const hook = renderHook(() => usePlaybackQueue());
+    const hook = renderQueue();
     await act(() => hook.result.current.refreshQueue());
     reloads = 0;
     return { ...hook, ids: () => hook.result.current.queue.items.map((i) => i.id) };
@@ -541,17 +571,17 @@ describe('usePlaybackQueue reloads that overlap an edit', () => {
     hold = false;
     invokeMock.mockImplementation(working);
     backend.ids = ['c', 'b', 'a'];
-    await act(async () => result.current.syncQueueFromStatus({ itemsRevision: 2 }));
+    await act(async () => result.current.syncQueueFromStatus({ items_revision: 2 }));
     expect(ids()).toEqual(['c', 'b', 'a']);
   });
 
   it('does not put an older shuffle order over a newer move', async () => {
     const { result } = await setup();
-    act(() =>
-      result.current.setQueue((prev) => ({ ...prev, shuffle: true, shuffle_order: [0, 1, 2], items_revision: 1 })),
-    );
     let sendOrder = () => {};
     const working = invokeMock.getMockImplementation()!;
+    const shuffled = { ...result.current.queue, shuffle: true, shuffle_order: [0, 1, 2] };
+    invokeMock.mockResolvedValueOnce(shuffled);
+    await act(() => result.current.refreshQueue());
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
       if (cmd === 'get_queue_shuffle_order') {
         await new Promise<void>((resolve) => (sendOrder = resolve));

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { soundscapeEngine,  } from './soundscapeAudio';
+import { soundscapeEngine } from './soundscapeAudio';
 
 describe('soundscapeAudio', () => {
   beforeEach(() => {
@@ -103,13 +103,13 @@ describe('soundscapeAudio', () => {
       const mix = soundscapeEngine.getVolumes();
 
       soundscapeEngine.setEnabled(false);
-      expect(soundscapeEngine.isEnabled()).toBe(false);
+      expect(soundscapeEngine.getIsMuted()).toBe(true);
       expect(soundscapeEngine.isSoundscapeActive()).toBe(false);
       expect(suspend).toHaveBeenCalled();
       expect(soundscapeEngine.getVolumes()).toEqual(mix);
 
       soundscapeEngine.setEnabled(true);
-      expect(soundscapeEngine.isEnabled()).toBe(true);
+      expect(soundscapeEngine.getIsMuted()).toBe(false);
       expect(soundscapeEngine.isSoundscapeActive()).toBe(true);
       expect(resume).toHaveBeenCalled();
       expect(soundscapeEngine.getVolumes()).toEqual(mix);
@@ -124,6 +124,18 @@ describe('soundscapeAudio', () => {
 
       soundscapeEngine.setEnabled(true);
       expect(vi.getTimerCount()).toBeGreaterThan(0);
+    });
+
+    it('resumes even while an earlier suspend is still on its way', () => {
+      soundscapeEngine.setChannelVolume('rain', 0.7);
+      // A real context keeps reporting `running` until the audio thread has gone to sleep.
+      const delayedSuspend = vi.spyOn(FakeAudioContext.prototype, 'suspend').mockImplementation(() => Promise.resolve());
+      soundscapeEngine.setChannelVolume('rain', 0);
+      expect(delayedSuspend).toHaveBeenCalled();
+      resume.mockClear();
+      soundscapeEngine.setChannelVolume('rain', 0.7);
+      expect(resume).toHaveBeenCalled();
+      delayedSuspend.mockRestore();
     });
 
     it('persists the switch state with the other soundscape settings', () => {

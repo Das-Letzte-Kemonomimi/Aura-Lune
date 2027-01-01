@@ -153,6 +153,15 @@ describe('addI18nKey', () => {
   });
 });
 
+describe('keys below an existing text', () => {
+  it('are refused instead of replacing the text', () => {
+    expect(() => addI18nKey(root, 'common.brand.short', { en: 'RG' }, { fillEn: true })).toThrow(/'common.brand' is a text/);
+    expect(() => renameI18nKey(root, 'nav.queue', 'common.brand.queue')).toThrow(/'common.brand' is a text/);
+    expect(readLocale(root, 'en').common.brand).toBe('ReplayGain');
+    expect(readLocale(root, 'en').nav.queue).toBe('Queue');
+  });
+});
+
 describe('renameI18nKey', () => {
   it('renames keys and subtrees across all locales and reports src/ references', () => {
     const leafRes = renameI18nKey(root, 'common.greet', 'common.welcome');

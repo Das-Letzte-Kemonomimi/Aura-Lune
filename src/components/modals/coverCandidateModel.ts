@@ -8,20 +8,15 @@ export const LOW_SCORE_THRESHOLD = 50;
 
 /** Returns a new array sorted by `match_score` descending, preserving relative order on ties. */
 export function sortCoverCandidates(candidates: readonly CoverCandidate[]): CoverCandidate[] {
-  return [...candidates].sort((a, b) => (b.match_score ?? 0) - (a.match_score ?? 0));
+  return [...candidates].sort((a, b) => b.match_score - a.match_score);
 }
 
 /** True only for the top-ranked candidate when it clears the confident-match threshold. */
-export function isBestCoverCandidate(
-  candidate: Pick<CoverCandidate, 'match_score'>,
-  index: number,
-): boolean {
-  return index === 0 && (candidate.match_score ?? 0) >= BEST_MATCH_MIN_SCORE;
+export function isBestCoverCandidate(candidate: Pick<CoverCandidate, 'match_score'>, index: number): boolean {
+  return index === 0 && candidate.match_score >= BEST_MATCH_MIN_SCORE;
 }
 
 /** True when a candidate is a weak fallback match that should be visually dimmed. */
-export function isLowScoreCoverCandidate(
-  candidate: Pick<CoverCandidate, 'match_score'>,
-): boolean {
-  return (candidate.match_score ?? 0) < LOW_SCORE_THRESHOLD;
+export function isLowScoreCoverCandidate(candidate: Pick<CoverCandidate, 'match_score'>): boolean {
+  return candidate.match_score < LOW_SCORE_THRESHOLD;
 }

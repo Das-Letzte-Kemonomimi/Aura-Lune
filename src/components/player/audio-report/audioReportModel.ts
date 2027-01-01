@@ -205,7 +205,7 @@ export function paintPlane(pixels: Uint8ClampedArray, plane: Uint8Array, columns
   }
 }
 
-export interface AxisTick {
+interface AxisTick {
   label: string;
   /** Place along the axis, 0–1 from the start (or the bottom). */
   at: number;

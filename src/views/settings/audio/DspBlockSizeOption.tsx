@@ -1,9 +1,13 @@
 import React from 'react';
 import { TextField } from '../../../components/ui';
-import type { AudioSettingsProps } from './audioSettingsProps';
+import type { Translations } from '../../../i18n';
 import { PresetOptionCard } from './PresetOptionCard';
 
-export type DspBlockSizeOptionProps = Pick<AudioSettingsProps, 'loc' | 'dspBlockSize' | 'onSetDspBlockSize'>;
+export interface DspBlockSizeOptionProps {
+  loc: Translations;
+  dspBlockSize: number;
+  onSetDspBlockSize: (frames: number) => void;
+}
 
 const DEFAULT_BLOCK_SIZE = 2048;
 

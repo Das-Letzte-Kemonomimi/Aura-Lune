@@ -7,72 +7,56 @@ import {
   Maximize2,
   Minimize2,
   MoreHorizontal,
-  Sparkles,
-  Upload,
 } from '../../../components/ui/icons';
-import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { IconButton, MenuDivider, MenuItem, Popover } from '../../../components/ui';
 import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
 import { fmt } from '../../../utils/fmt';
 import { QuickLoadForm } from './QuickLoadForm';
-import { albumForCover, isStreamTrack, trackForStats } from './playerMoreModel';
+import { CoverMenuItems, type CoverMenuItemsProps } from './CoverMenuItems';
+import { isStreamTrack, trackForStats } from './playerMoreModel';
 
-export type PlayerMoreMenuProps = Pick<
-  PlayerViewProps,
-  | 'loc'
-  | 'isQuickLoadOpen'
-  | 'setIsQuickLoadOpen'
-  | 'filePath'
-  | 'setFilePath'
-  | 'handleLoadFile'
-  | 'currentPlayingTrack'
-  | 'currentAlbum'
-  | 'albums'
-  | 'setStatsModalTrack'
-  | 'handleOpenContainingFolder'
-  | 'handleOpenCoverPicker'
-  | 'handleUploadCustomCoverDirect'
-  | 'nowPlayingPlaylist'
-  | 'handleRemoveNowPlayingFromPlaylist'
-  | 'setIsBigScreen'
-  | 'toggleMiniPlayer'
-> & {
-  status: PlaybackStatus;
-};
+export type PlayerMoreMenuProps = CoverMenuItemsProps &
+  Pick<
+    PlayerViewProps,
+    | 'isQuickLoadOpen'
+    | 'setIsQuickLoadOpen'
+    | 'filePath'
+    | 'setFilePath'
+    | 'handleLoadFile'
+    | 'setStatsModalTrack'
+    | 'handleOpenContainingFolder'
+    | 'nowPlayingPlaylist'
+    | 'handleRemoveNowPlayingFromPlaylist'
+    | 'setIsBigScreen'
+    | 'toggleMiniPlayer'
+  >;
 
 /** Everything about the song or the window that is not needed while listening. */
-export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo(({
-  albums,
-  currentAlbum,
-  currentPlayingTrack,
-  filePath,
-  handleLoadFile,
-  handleOpenContainingFolder,
-  handleOpenCoverPicker,
-  handleRemoveNowPlayingFromPlaylist,
-  handleUploadCustomCoverDirect,
-  isQuickLoadOpen,
-  loc,
-  nowPlayingPlaylist,
-  setFilePath,
-  setIsBigScreen,
-  setIsQuickLoadOpen,
-  setStatsModalTrack,
-  status,
-  toggleMiniPlayer,
-}) => {
+export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo((props) => {
+  const {
+    currentAlbum,
+    currentPlayingTrack,
+    filePath,
+    handleLoadFile,
+    handleOpenContainingFolder,
+    handleRemoveNowPlayingFromPlaylist,
+    isQuickLoadOpen,
+    loc,
+    nowPlayingPlaylist,
+    setFilePath,
+    setIsBigScreen,
+    setIsQuickLoadOpen,
+    setStatsModalTrack,
+    status,
+    toggleMiniPlayer,
+  } = props;
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const closeQuickLoad = useCallback(() => setIsQuickLoadOpen(false), [setIsQuickLoadOpen]);
   const titled = useShortcutTitle(loc);
   const location = currentPlayingTrack?.path || status.current_track?.uri || filePath || '';
-  const isStream = isStreamTrack(status);
-  /** Closes the menu, then acts. */
-  const pick = (action: () => void) => () => {
-    close();
-    action();
-  };
+  const isStream = isStreamTrack(status, filePath);
 
   return (
     // The path form opens from the same button, after the menu closes (and from the command palette).
@@ -87,6 +71,7 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo(({
         <Popover
           open={open}
           onClose={close}
+          closeOnSelect
           fixed
           maxHeightPx={480}
           label={loc.player.more}
@@ -106,17 +91,17 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo(({
             </IconButton>
           }
         >
-          <MenuItem icon={<FileAudio size={16} />} onClick={pick(() => setIsQuickLoadOpen(true))}>
+          <MenuItem icon={<FileAudio size={16} />} onClick={() => setIsQuickLoadOpen(true)}>
             {loc.player.openFile}
           </MenuItem>
           {location && !isStream && (
-            <MenuItem icon={<FolderOpen size={16} />} onClick={(e) => { close(); handleOpenContainingFolder(location, e); }}>
+            <MenuItem icon={<FolderOpen size={16} />} onClick={(e) => handleOpenContainingFolder(location, e)}>
               {loc.queue.openContainingFolder}
             </MenuItem>
           )}
           <MenuItem
             icon={<BarChart3 size={16} />}
-            onClick={pick(() => setStatsModalTrack(currentPlayingTrack ?? trackForStats(status, filePath, loc.player.unknownArtist)))}
+            onClick={() => setStatsModalTrack(currentPlayingTrack ?? trackForStats(status, filePath, loc.player.unknownArtist))}
           >
             {loc.player.trackStats} ({currentPlayingTrack?.play_count ?? 0} {loc.player.plays})
           </MenuItem>
@@ -125,7 +110,7 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo(({
               danger
               icon={<ListX size={16} />}
               title={fmt(loc.playlists.removeCurrentTitle, nowPlayingPlaylist.playlistName)}
-              onClick={pick(handleRemoveNowPlayingFromPlaylist)}
+              onClick={handleRemoveNowPlayingFromPlaylist}
             >
               {loc.playlists.removeCurrent}
             </MenuItem>
@@ -133,23 +118,14 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo(({
           {!isStream && !currentAlbum?.is_placeholder && (
             <>
               <MenuDivider />
-              <MenuItem
-                icon={<Sparkles size={16} />}
-                title={loc.covers.matchCoverTitle}
-                onClick={pick(() => handleOpenCoverPicker(albumForCover(currentAlbum, currentPlayingTrack, albums, status)))}
-              >
-                {loc.covers.matchCover}
-              </MenuItem>
-              <MenuItem icon={<Upload size={16} />} onClick={pick(() => handleUploadCustomCoverDirect(currentAlbum))}>
-                {loc.covers.uploadCustomCover}
-              </MenuItem>
+              <CoverMenuItems {...props} />
             </>
           )}
           <MenuDivider />
-          <MenuItem icon={<Maximize2 size={16} />} title={titled('fullscreen', loc.shortcuts.fullscreen)} onClick={pick(() => setIsBigScreen(true))}>
+          <MenuItem icon={<Maximize2 size={16} />} title={titled('fullscreen', loc.shortcuts.fullscreen)} onClick={() => setIsBigScreen(true)}>
             {loc.player.fullScreen}
           </MenuItem>
-          <MenuItem icon={<Minimize2 size={16} />} title={titled('miniPlayer', loc.shortcuts.miniPlayer)} onClick={pick(toggleMiniPlayer)}>
+          <MenuItem icon={<Minimize2 size={16} />} title={titled('miniPlayer', loc.shortcuts.miniPlayer)} onClick={toggleMiniPlayer}>
             {loc.nav.miniPlayer}
           </MenuItem>
         </Popover>
@@ -159,5 +135,3 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo(({
     </Popover>
   );
 });
-
-PlayerMoreMenu.displayName = 'PlayerMoreMenu';

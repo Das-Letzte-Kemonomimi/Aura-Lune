@@ -73,7 +73,7 @@ export interface BarListItem {
   actions?: React.ReactNode;
 }
 
-export interface BarListProps {
+interface BarListProps {
   /** Accessible name of the list. */
   label: string;
   items: readonly BarListItem[];

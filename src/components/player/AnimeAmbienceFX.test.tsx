@@ -60,7 +60,7 @@ describe('AnimeAmbienceFX', () => {
 });
 
 describe('moving with the music', () => {
-  const sent = () => invokeMock.mock.calls.map(([command]) => command).filter((command) => /_visualizer$/.test(command));
+  const sent = () => invokeMock.mock.calls.map(([command]) => command).filter((command) => command.endsWith('_visualizer'));
 
   afterEach(() => {
     act(() => setHostActivity('active'));

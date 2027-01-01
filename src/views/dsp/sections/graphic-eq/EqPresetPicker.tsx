@@ -8,7 +8,7 @@ import { presetLabel } from '../../../../utils/dspPresetLabels';
 import { groupEqPresets } from '../../../../utils/eqPresetGroups';
 import { EqMiniCurve } from '../../../../components/eq/EqMiniCurve';
 
-export interface EqPresetPickerProps {
+interface EqPresetPickerProps {
   loc: Translations;
   presets: readonly EqualizerPreset[];
   /** Id of the active preset: a listed id, the `custom` sentinel, or an unknown id. */
@@ -18,9 +18,8 @@ export interface EqPresetPickerProps {
   onSelect: (presetId: string) => void;
 }
 
-interface GalleryBodyProps extends Omit<EqPresetPickerProps, 'currentBands'> {
+interface GalleryBodyProps extends EqPresetPickerProps {
   isCustom: boolean;
-  currentBands: readonly number[];
   onPicked: () => void;
 }
 

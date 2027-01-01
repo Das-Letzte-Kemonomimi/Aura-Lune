@@ -21,7 +21,6 @@ export function MiniPlayerHost() {
   return (
     <MiniPlayerWidget
       loc={getTranslations(language)}
-      language={language}
       title={playback.effectiveDisplayTitle}
       artist={playback.effectiveDisplayArtist}
       album={playback.currentAlbum?.title || status.current_track?.album}
@@ -35,7 +34,6 @@ export function MiniPlayerHost() {
       onPlayPause={playbackActions.handlePlayPause}
       onPrev={playbackActions.handlePrevious}
       onNext={playbackActions.handleNext}
-      onSeek={playbackActions.handleSeek}
       onSeekPreview={playbackActions.handleSeekPreview}
       onSeekCommit={playbackActions.handleSeekCommit}
       onSeekCancel={playbackActions.handleSeekCancel}

@@ -1,4 +1,4 @@
-import type { TrackRecord } from '../../../types/library';
+import type { AlbumRecord, TrackRecord } from '../../../types/library';
 import { parseCamelotKey } from '../../../utils/harmonicMixing';
 
 /** Hi-res audio: 24-bit or more, or a sample rate of 88.2 kHz and up. */
@@ -6,7 +6,7 @@ export const isHiRes = (t: Pick<TrackRecord, 'bit_depth' | 'sample_rate'>): bool
   Boolean(t.bit_depth && t.bit_depth >= 24) || t.sample_rate >= 88200;
 
 /** Every explicit sort of the track table, in toolbar order. */
-export const TRACK_SORT_FIELDS = [
+const TRACK_SORT_FIELDS = [
   'title',
   'artist',
   'album',
@@ -35,7 +35,7 @@ export type TrackSortField = (typeof TRACK_SORT_FIELDS)[number];
 export type LibrarySortField = 'default' | TrackSortField;
 export const LIBRARY_SORT_FIELDS: readonly LibrarySortField[] = ['default', ...TRACK_SORT_FIELDS];
 
-const DESC_FIRST: ReadonlySet<LibrarySortField> = new Set<LibrarySortField>([
+const DESC_FIRST: ReadonlySet<LibrarySortField> = new Set([
   'plays',
   'added',
   'rating',
@@ -49,13 +49,6 @@ const DESC_FIRST: ReadonlySet<LibrarySortField> = new Set<LibrarySortField>([
 
 /** Direction a newly chosen sort starts in: "most/newest/biggest first" fields start descending. */
 export const defaultSortOrder = (field: LibrarySortField): 'asc' | 'desc' => (DESC_FIRST.has(field) ? 'desc' : 'asc');
-
-/** Album text a sort needs; `year` 0 means unknown. */
-export interface SortAlbumInfo {
-  title: string;
-  albumArtist: string;
-  year: number;
-}
 
 /**
  * Approximate average bitrate in kbps from file size and duration (`bytes * 8 / ms` = kbit/s).
@@ -72,22 +65,53 @@ export function camelotSortValue(rawKey: string | null | undefined): number | nu
   return key ? key.number * 2 + (key.letter === 'B' ? 1 : 0) : null;
 }
 
+/** Values to compare in order, or `null` when the track has nothing to sort by. */
+type SortKey = readonly (string | number)[] | null;
+
+const text = (s: string | null | undefined): SortKey => (s?.trim() ? [s] : null);
+const positive = (n: number | null | undefined): SortKey => (n && n > 0 ? [n] : null);
+const known = (n: number | null): SortKey => (n === null ? null : [n]);
+
+/** What each field compares. Tracks carry no year or album title of their own, so their album comes along. */
+const SORT_KEYS: Record<TrackSortField, (t: TrackRecord, album: AlbumRecord | undefined) => SortKey> = {
+  title: (t) => [t.title],
+  artist: (t) => [t.artist],
+  album: (_, album) => text(album?.title),
+  album_artist: (t, album) => text(t.album_artist) ?? text(album?.album_artist),
+  genre: (t) => text(t.genre),
+  composer: (t) => text(t.composer),
+  year: (t, album) => positive(t.year) ?? positive(album?.year),
+  track_no: (t) => (t.track_no === null ? null : [t.disc_no ?? 0, t.track_no]),
+  duration: (t) => [t.duration_ms],
+  format: (t) => [t.format],
+  quality: (t) => [t.bit_depth ?? 0, t.sample_rate, t.format],
+  bitrate: (t) => known(trackBitrateKbps(t)),
+  bpm: (t) => positive(t.bpm),
+  key: (t) => known(camelotSortValue(t.initial_key)),
+  plays: (t) => [t.play_count ?? 0],
+  play_time: (t) => [t.total_play_time_ms ?? 0],
+  last_played: (t) => positive(t.last_played_at),
+  rating: (t) => positive(t.rating),
+  added: (t) => [t.added_at ?? 0],
+  date: (t) => [t.modified_time],
+  file_size: (t) => [t.file_size],
+};
+
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
-/** Compares two optional values; a missing one (`null`) sorts last whatever the direction. */
-function compareOptional<T>(a: T | null, b: T | null, sign: number, compare: (x: T, y: T) => number): number {
-  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
-  return sign * compare(a, b);
+/** Compares two keys; a missing one sorts last whatever the direction. */
+function compareKeys(a: SortKey, b: SortKey, sign: number): number {
+  if (!a || !b) return Number(!a) - Number(!b);
+  for (const [i, x] of a.entries()) {
+    const y = b[i];
+    const diff = typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y));
+    if (diff !== 0) return sign * diff;
+  }
+  return 0;
 }
 
-const byNumber = (x: number, y: number): number => x - y;
-const byText = (x: string, y: string): number => collator.compare(x, y);
-const textOrNull = (s: string | null | undefined): string | null => (s && s.trim() ? s : null);
-const positiveOrNull = (n: number | null | undefined): number | null => (n && n > 0 ? n : null);
-
 /**
- * Builds a comparator for an explicit track sort. `albumOf` looks up the album text of an `album_id`
- * (tracks carry no year or album title of their own).
+ * Builds a comparator for an explicit track sort.
  *
  * Missing values (no genre, BPM, key, year, last play, rating, …) always sort last, in either direction.
  * Ties fall back to album order (album artist → album → disc → track → title), so sorting by genre or
@@ -96,92 +120,44 @@ const positiveOrNull = (n: number | null | undefined): number | null => (n && n 
 export function trackComparator(
   field: TrackSortField,
   order: 'asc' | 'desc',
-  albumOf: (albumId: number) => SortAlbumInfo | undefined,
+  albumsById: ReadonlyMap<number, AlbumRecord>,
 ): (a: TrackRecord, b: TrackRecord) => number {
   const sign = order === 'asc' ? 1 : -1;
-  const album = (t: TrackRecord): SortAlbumInfo | undefined => (t.album_id == null ? undefined : albumOf(t.album_id));
-  const albumArtistOf = (t: TrackRecord): string | null => textOrNull(t.album_artist) ?? textOrNull(album(t)?.albumArtist);
-  const albumTitleOf = (t: TrackRecord): string | null => textOrNull(album(t)?.title);
-  // Key parsing runs a regex; cache it per track for the length of one sort.
-  const keyCache = new Map<number, number | null>();
-  const keyOf = (t: TrackRecord): number | null => {
-    let v = keyCache.get(t.id);
-    if (v === undefined) {
-      v = camelotSortValue(t.initial_key);
-      keyCache.set(t.id, v);
-    }
-    return v;
+  // Each track's keys are made once per sort: parsing a musical key runs a regex.
+  const cache = new Map<TrackRecord, { primary: SortKey; albumOrder: SortKey[] }>();
+  const keysOf = (t: TrackRecord) => {
+    const cached = cache.get(t);
+    if (cached) return cached;
+    const album = t.album_id === null ? undefined : albumsById.get(t.album_id);
+    const keys = {
+      primary: SORT_KEYS[field](t, album),
+      albumOrder: [SORT_KEYS.album_artist(t, album), SORT_KEYS.album(t, album), [t.disc_no ?? 0, t.track_no ?? 0, t.title]],
+    };
+    cache.set(t, keys);
+    return keys;
   };
 
-  const albumOrder = (a: TrackRecord, b: TrackRecord): number =>
-    compareOptional(albumArtistOf(a), albumArtistOf(b), 1, byText) ||
-    compareOptional(albumTitleOf(a), albumTitleOf(b), 1, byText) ||
-    (a.disc_no ?? 0) - (b.disc_no ?? 0) ||
-    (a.track_no ?? 0) - (b.track_no ?? 0) ||
-    collator.compare(a.title || '', b.title || '');
-
-  const primary = (a: TrackRecord, b: TrackRecord): number => {
-    switch (field) {
-      case 'title':
-        return sign * collator.compare(a.title || '', b.title || '');
-      case 'artist':
-        return sign * collator.compare(a.artist || '', b.artist || '');
-      case 'album':
-        return compareOptional(albumTitleOf(a), albumTitleOf(b), sign, byText);
-      case 'album_artist':
-        return compareOptional(albumArtistOf(a), albumArtistOf(b), sign, byText);
-      case 'genre':
-        return compareOptional(textOrNull(a.genre), textOrNull(b.genre), sign, byText);
-      case 'composer':
-        return compareOptional(textOrNull(a.composer), textOrNull(b.composer), sign, byText);
-      case 'year':
-        return compareOptional(positiveOrNull(a.year) ?? positiveOrNull(album(a)?.year), positiveOrNull(b.year) ?? positiveOrNull(album(b)?.year), sign, byNumber);
-      case 'track_no':
-        return (
-          compareOptional(a.track_no ?? null, b.track_no ?? null, sign, () => 0) ||
-          sign * ((a.disc_no ?? 0) - (b.disc_no ?? 0) || (a.track_no ?? 0) - (b.track_no ?? 0))
-        );
-      case 'duration':
-        return sign * (a.duration_ms - b.duration_ms);
-      case 'format':
-        return sign * collator.compare(a.format || '', b.format || '');
-      case 'quality':
-        return (
-          sign *
-          ((a.bit_depth ?? 0) - (b.bit_depth ?? 0) ||
-            a.sample_rate - b.sample_rate ||
-            collator.compare(a.format || '', b.format || ''))
-        );
-      case 'bitrate':
-        return compareOptional(trackBitrateKbps(a), trackBitrateKbps(b), sign, byNumber);
-      case 'bpm':
-        return compareOptional(positiveOrNull(a.bpm), positiveOrNull(b.bpm), sign, byNumber);
-      case 'key':
-        return compareOptional(keyOf(a), keyOf(b), sign, byNumber);
-      case 'plays':
-        return sign * ((a.play_count || 0) - (b.play_count || 0));
-      case 'play_time':
-        return sign * ((a.total_play_time_ms || 0) - (b.total_play_time_ms || 0));
-      case 'last_played':
-        return compareOptional(positiveOrNull(a.last_played_at), positiveOrNull(b.last_played_at), sign, byNumber);
-      case 'rating':
-        return compareOptional(positiveOrNull(a.rating), positiveOrNull(b.rating), sign, byNumber);
-      case 'added':
-        return sign * ((a.added_at || 0) - (b.added_at || 0));
-      case 'date':
-        return sign * ((a.modified_time || 0) - (b.modified_time || 0));
-      case 'file_size':
-        return sign * ((a.file_size || 0) - (b.file_size || 0));
+  return (a, b) => {
+    const [x, y] = [keysOf(a), keysOf(b)];
+    const diff = compareKeys(x.primary, y.primary, sign);
+    if (diff !== 0) return diff;
+    for (const [i, key] of x.albumOrder.entries()) {
+      const tie = compareKeys(key, y.albumOrder[i], 1);
+      if (tie !== 0) return tie;
     }
+    return 0;
   };
-
-  return (a, b) => primary(a, b) || albumOrder(a, b);
 }
 
 /** Sample rate in kHz without a needless decimal: "44.1 kHz", "48 kHz". */
 export function formatSampleRate(hz: number): string {
   if (!(hz > 0)) return '';
   return `${Number((hz / 1000).toFixed(1))} kHz`;
+}
+
+/** Sample rate and bit depth of a quality cell: "96 kHz / 24-bit". */
+export function formatQualityDetail(hz: number, bitDepth: number | null | undefined): string {
+  return `${formatSampleRate(hz)}${bitDepth ? ` / ${bitDepth}-bit` : ''}`;
 }
 
 /** Disc and track number: "03", or "2-03" for a later disc; empty without a track number. */
@@ -193,7 +169,7 @@ export function formatTrackNumber(t: Pick<TrackRecord, 'disc_no' | 'track_no'>):
 
 /** Signed ReplayGain value: "+1.2 dB", "-6.0 dB"; empty when the track has none. */
 export function formatReplayGain(gain: number | null | undefined): string {
-  if (gain === null || gain === undefined || !Number.isFinite(gain)) return '';
+  if (typeof gain !== 'number' || !Number.isFinite(gain)) return '';
   return `${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB`;
 }
 

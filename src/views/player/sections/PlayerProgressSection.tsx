@@ -1,31 +1,43 @@
 import React, { useCallback, useMemo } from 'react';
 import { WaveformCanvas } from '../../../components/player/WaveformCanvas';
 import { waveformMarkers, type WaveformMarker } from '../../../components/player/waveformMarkers';
-import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { fmt } from '../../../utils/fmt';
-import { useStableCallback } from '../../../hooks/useStableCallback';
+import { formatTimeMs } from '../../../utils/timeFormat';
 
-export type PlayerProgressSectionProps = Pick<PlayerViewProps, 'loopPointA' | 'loopPointB' | 'setIsLoopEditorOpen' | 'loc' | 'formatTimeMs' | 'showMessage' | 'trackWaveformPeaks' | 'trackWaveformBands' | 'trackWaveformZoom' | 'isWaveformLoading' | 'language' | 'handleSeek' | 'handleSeekPreview' | 'handleSeekCommit' | 'handleSeekCancel' | 'currentBookmark' | 'currentTrackBookmarks'> & {
-  status: PlaybackStatus;
+export type PlayerProgressSectionProps = Pick<
+  PlayerViewProps,
+  | 'loc'
+  | 'status'
+  | 'loopPointA'
+  | 'loopPointB'
+  | 'setIsLoopEditorOpen'
+  | 'showMessage'
+  | 'trackWaveformPeaks'
+  | 'trackWaveformBands'
+  | 'trackWaveformZoom'
+  | 'isWaveformLoading'
+  | 'handleSeek'
+  | 'handleSeekPreview'
+  | 'handleSeekCommit'
+  | 'handleSeekCancel'
+  | 'currentBookmark'
+  | 'currentTrackBookmarks'
+> & {
   /** Height of the wave in px. */
   height?: number;
 };
-
-const NO_PEAKS: number[] = [];
 
 /** The waveform of the playing track: its only seek bar on this screen, with loop points and bookmarks. */
 export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React.memo(({
   currentBookmark,
   currentTrackBookmarks,
-  formatTimeMs,
   handleSeek,
   handleSeekCancel,
   handleSeekCommit,
   handleSeekPreview,
   height = 64,
   isWaveformLoading,
-  language,
   loc,
   loopPointA,
   loopPointB,
@@ -36,8 +48,6 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
   trackWaveformPeaks,
   trackWaveformZoom,
 }) => {
-  const durationMs = status.duration_ms || 0;
-
   const markers = useMemo(
     () => waveformMarkers({ loc, loopPointA, loopPointB, currentBookmark, bookmarks: currentTrackBookmarks, canEditLoop: true }),
     [loc, loopPointA, loopPointB, currentBookmark, currentTrackBookmarks],
@@ -49,7 +59,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
       else if (marker.kind === 'loopB') showMessage(fmt(loc.player.jumpToPointBMsg, formatTimeMs(marker.positionMs)));
       else if (marker.kind === 'bookmark') showMessage(`📌 ${marker.label}`);
     },
-    [handleSeek, showMessage, loc, formatTimeMs],
+    [handleSeek, showMessage, loc],
   );
   const onMarkerEdit = useCallback(
     (marker: WaveformMarker) => {
@@ -58,32 +68,22 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
     [setIsLoopEditorOpen],
   );
 
-  const seek = useStableCallback((fraction: number) => handleSeek(Math.round(fraction * durationMs)));
-  const previewSeek = useStableCallback((fraction: number) => handleSeekPreview?.(Math.round(fraction * durationMs)));
-  const commitSeek = useStableCallback((fraction: number) => handleSeekCommit?.(Math.round(fraction * durationMs)));
-
   return (
     // The times are on the counter; the style switch sits in the display's footer.
     <WaveformCanvas
-      peaks={trackWaveformPeaks ?? NO_PEAKS}
-      spectralBands={trackWaveformBands || undefined}
+      loc={loc}
+      peaks={trackWaveformPeaks}
+      spectralBands={trackWaveformBands}
       zoomData={trackWaveformZoom}
       isLoading={isWaveformLoading}
       isPlaying={status.state === 'Playing'}
-      followLivePlayback
-      progress={durationMs > 0 ? (status.position_ms / durationMs) * 100 : 0}
-      durationMs={durationMs}
+      durationMs={status.duration_ms || 0}
       positionMs={status.position_ms}
       loopPointA={loopPointA}
       loopPointB={loopPointB}
       height={height}
-      colorPlayedStart="var(--accent-pink)"
-      colorPlayedEnd="var(--accent-purple)"
-      showStyleSelector={false}
-      currentLang={language}
-      onSeek={seek}
-      onSeekPreview={handleSeekPreview && previewSeek}
-      onSeekCommit={handleSeekCommit && commitSeek}
+      onSeekPreview={handleSeekPreview}
+      onSeekCommit={handleSeekCommit}
       onSeekCancel={handleSeekCancel}
       markers={markers}
       onMarkerJump={onMarkerJump}
@@ -92,5 +92,3 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
     />
   );
 });
-
-PlayerProgressSection.displayName = 'PlayerProgressSection';

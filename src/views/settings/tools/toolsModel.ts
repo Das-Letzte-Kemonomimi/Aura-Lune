@@ -1,17 +1,12 @@
 import type { Tone } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
-import type { ExternalToolsStatus, ToolSource, ToolStatus } from '../../../types/tools';
+import type { ExternalToolsStatus, ToolId, ToolSource, ToolStatus } from '../../../types/tools';
 
-/** Lowest Deno release yt-dlp enables by default (mirrors `DENO_MIN_VERSION` in the backend). */
-export const DENO_MIN_VERSION_LABEL = '2.3';
-
-/** First yt-dlp release with the JS runtime options (mirrors `YTDLP_MIN_VERSION` in the backend). */
-export const YTDLP_MIN_VERSION_LABEL = '2025.11.12';
-
-/** The oldest version of a tool that works, as shown in the "too old" notice. */
-export function toolMinVersionLabel(id: ToolStatus['id']): string {
-  return id === 'deno' ? DENO_MIN_VERSION_LABEL : YTDLP_MIN_VERSION_LABEL;
-}
+/**
+ * The oldest version of a tool that works, as shown in the "too old" notice. Mirrors `DENO_MIN_VERSION`
+ * (enabled in yt-dlp by default) and `YTDLP_MIN_VERSION` (has the JS runtime options) in the backend.
+ */
+export const TOOL_MIN_VERSIONS: Record<ToolId, string> = { deno: '2.3', yt_dlp: '2025.11.12' };
 
 export type ToolPrimaryAction =
   /** Download the app-managed copy; `emphasis` is false when a working system copy exists. */
@@ -29,16 +24,7 @@ export function toolPrimaryAction(tool: ToolStatus): ToolPrimaryAction {
 }
 
 /** Badge colour for where the copy in use comes from. */
-export function toolSourceTone(source: ToolSource): Tone {
-  switch (source) {
-    case 'managed':
-      return 'cyan';
-    case 'system':
-      return 'purple';
-    case 'missing':
-      return 'amber';
-  }
-}
+export const TOOL_SOURCE_TONES: Record<ToolSource, Tone> = { managed: 'cyan', system: 'purple', missing: 'amber' };
 
 /** Display name of the JS runtime that yt-dlp is given (`deno` / `node` from the backend). */
 export function jsRuntimeLabel(name: string): string {
@@ -48,15 +34,8 @@ export function jsRuntimeLabel(name: string): string {
 }
 
 /** Short label for where the tool in use comes from (tool cards and the Providers status line). */
-export function toolSourceLabel(source: ToolSource, loc: Translations): string {
-  switch (source) {
-    case 'managed':
-      return loc.tools.sourceManaged;
-    case 'system':
-      return loc.tools.sourceSystem;
-    case 'missing':
-      return loc.tools.sourceMissing;
-  }
+export function toolSourceLabel(source: ToolSource, { tools: t }: Translations): string {
+  return { managed: t.sourceManaged, system: t.sourceSystem, missing: t.sourceMissing }[source];
 }
 
 /** Whether YouTube is held back by a missing yt-dlp or JavaScript runtime. */

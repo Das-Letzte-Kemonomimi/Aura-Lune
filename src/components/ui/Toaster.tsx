@@ -7,7 +7,7 @@ import { calloutTones, textTones, type Tone } from './tones';
 
 const LEVEL_TONES: Record<ToastLevel, Tone> = { info: 'purple', error: 'red' };
 
-export interface ToasterProps {
+interface ToasterProps {
   toasts: readonly Toast[];
   onDismiss: (id: number) => void;
   /** Accessible name of each dismiss button (usually `loc.common.close`). */

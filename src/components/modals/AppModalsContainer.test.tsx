@@ -6,10 +6,8 @@ import { AppModalsContainer } from './AppModalsContainer';
 vi.mock('./SleepTimerModal', () => ({ SleepTimerModal: () => <div role="dialog" aria-label="Sleep timer" /> }));
 // A dialog whose code never finishes loading.
 vi.mock('./KeyboardShortcutsModal', () => new Promise(() => {}));
-vi.mock('./hosts/appModalHosts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./hosts/appModalHosts')>()),
-  MenuActionHosts: () => null,
-}));
+vi.mock('./SongActionsHost', () => ({ SongActionsHost: () => null }));
+vi.mock('./DescribePlaylistHost', () => ({ DescribePlaylistHost: () => null }));
 
 afterEach(cleanup);
 

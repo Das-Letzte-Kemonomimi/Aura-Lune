@@ -2,10 +2,10 @@ import React from 'react';
 import { cn } from '../../utils/cn';
 import { parseMarkdown, type BlockNode, type InlineNode } from '../../utils/markdown';
 
-export interface MarkdownTextProps {
+interface MarkdownTextProps {
   source: string;
   /** Called when a link (https) is clicked; the host opens it in the system browser. */
-  onOpenLink?: (href: string) => void;
+  onOpenLink: (href: string) => void;
 }
 
 /** Monospace chip; `em` keeps it proportional to the surrounding text size. */
@@ -39,7 +39,7 @@ function renderInline(
             className="cursor-pointer text-accent-cyan underline"
             onClick={(e) => {
               e.preventDefault();
-              onOpenLink?.(node.href);
+              onOpenLink(node.href);
             }}
           >
             {renderInline(node.children, onOpenLink)}

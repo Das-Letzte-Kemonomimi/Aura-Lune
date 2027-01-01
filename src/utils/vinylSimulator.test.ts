@@ -40,6 +40,15 @@ describe('vinylSimulator', () => {
   });
 });
 
+it('hands subscribers a new config object for every change, so React re-renders', () => {
+  const seen = new Set<object>();
+  const unsubscribe = vinylSimulator.subscribe((config) => seen.add(config));
+  vinylSimulator.setIntensity(0.4);
+  vinylSimulator.setIntensity(0.5);
+  unsubscribe();
+  expect(seen.size).toBe(3);
+});
+
 describe('vinylSimulator audio graph', () => {
   /** Minimal AudioContext stand-in recording buffer/node allocations and suspend/resume. */
   class FakeAudioContext {
@@ -138,8 +147,9 @@ describe('vinylSimulator audio graph', () => {
     expect(ctx.suspendCalls).toBe(1);
     expect(ctx.state).toBe('suspended');
 
+    const resumesBefore = ctx.resumeCalls;
     sim.setPlaybackState(true);
-    expect(ctx.resumeCalls).toBe(1);
+    expect(ctx.resumeCalls).toBe(resumesBefore + 1);
     expect(ctx.state).toBe('running');
     sim.setEnabled(false);
   });

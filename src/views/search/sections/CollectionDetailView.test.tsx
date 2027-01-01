@@ -27,7 +27,15 @@ function track(title: string, extra: Partial<CatalogItem> = {}): CatalogItem {
 const TRACKS = [track('First'), track('Second')];
 
 function renderCollection(extra: Partial<CollectionDetail> = {}, currentPlayingUri?: string) {
-  const handlers = { onBack: vi.fn(), onPlayTracks: vi.fn(), onQueueTracks: vi.fn() };
+  const handlers = {
+    onBack: vi.fn(),
+    onPlayTracks: vi.fn(),
+    onQueueTracks: vi.fn(),
+    onPlaylistChanged: vi.fn(),
+    onPlaylistDeleted: vi.fn(),
+    onDownload: vi.fn(),
+    showMessage: vi.fn(),
+  };
   render(
     <CollectionDetailView
       loc={loc}
@@ -41,7 +49,7 @@ function renderCollection(extra: Partial<CollectionDetail> = {}, currentPlayingU
         tracks: TRACKS,
         ...extra,
       }}
-      isLoading={false}
+      startingItemId={null}
       playingUris={currentPlayingUri ? [currentPlayingUri] : []}
       {...handlers}
     />,

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
+import { mockDownloadsManager } from '../../test/downloadsManager';
 import { NewDownloadForm } from '../downloads/sections/NewDownloadForm';
 import { DownloadDefaultsGroup } from './DownloadDefaultsGroup';
 
@@ -13,55 +14,20 @@ const loc = getTranslations('en');
 function Both({ enqueueError = null }: { enqueueError?: string | null }) {
   const [defaultFormat, setDefaultFormat] = useState('original');
   const [defaultBitrate, setDefaultBitrate] = useState('0');
-  const downloads = {
-    defaultDir: '/music',
+  const downloads = mockDownloadsManager({
     defaultFormat,
     setDefaultFormat,
     defaultBitrate,
     setDefaultBitrate,
-    defaultFolderStructure: 'playlist',
-    setDefaultFolderStructure: vi.fn(),
-    autoQueue: false,
-    setAutoQueue: vi.fn(),
-    autoPlayFirst: false,
-    setAutoPlayFirst: vi.fn(),
-    maxConcurrency: 1 as const,
-    setMaxConcurrency: vi.fn(),
-    pickFolder: vi.fn(async () => null),
     enqueueError,
-    setEnqueueError: vi.fn(),
-  };
+  });
   return (
     <>
       <div data-testid="settings">
         <DownloadDefaultsGroup loc={loc} downloads={downloads} />
       </div>
       <div data-testid="form">
-        <NewDownloadForm
-          loc={loc}
-          defaultDir="/music"
-          onChangeDefaultDir={vi.fn()}
-          defaultFormat={defaultFormat}
-          onChangeDefaultFormat={setDefaultFormat}
-          defaultBitrate={defaultBitrate}
-          onChangeDefaultBitrate={setDefaultBitrate}
-          defaultFolderStructure="playlist"
-          onChangeDefaultFolderStructure={vi.fn()}
-          autoQueue={false}
-          onChangeAutoQueue={vi.fn()}
-          autoPlayFirst={false}
-          onChangeAutoPlayFirst={vi.fn()}
-          probeResult={null}
-          isProbing={false}
-          probeError={null}
-          isEnqueuing={false}
-          enqueueError={null}
-          onProbe={vi.fn()}
-          onClearProbe={vi.fn()}
-          onEnqueue={vi.fn()}
-          onPickFolder={vi.fn()}
-          ytdlpMissing={false}
-        />
+        <NewDownloadForm loc={loc} downloads={{ ...downloads, enqueueError: null }} />
       </div>
     </>
   );

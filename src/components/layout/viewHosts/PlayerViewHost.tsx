@@ -19,7 +19,6 @@ import { useTrackArtists } from '../../../hooks/useTrackArtists';
 import { useSnapshot } from '../../../state/snapshotStore';
 import { sleepCountdownStore } from '../../../state/volatileStores';
 import { playlistOriginOf } from '../../../utils/playlistOrigins';
-import { formatTime, formatTimeMs } from '../../../utils/timeFormat';
 import { PlayerView } from '../../../views/player/PlayerView';
 import { PlayerWelcomePanel } from '../../../views/player/sections/PlayerWelcomePanel';
 
@@ -59,8 +58,8 @@ export function PlayerViewHost() {
 
   // An empty library comes with a sample song, which does not count as music of the listener's own.
   const hasNoMusic =
-    shell.bootState?.isReady &&
-    library.librarySummary?.total_tracks === 0 &&
+    shell.bootState.isReady &&
+    library.librarySummary.total_tracks === 0 &&
     (!playingItem || playingItem.id === SAMPLE_TRACK_ID);
 
   return (
@@ -212,8 +211,6 @@ export function PlayerViewHost() {
       handleRestoreOriginalTrack={dspActions.handleRestoreOriginalTrack}
       handleLoadFile={libraryActions.handleLoadFile}
       handlePickFiles={libraryActions.handlePickFiles}
-      formatTime={formatTime}
-      formatTimeMs={formatTimeMs}
       showMessage={prefsActions.showMessage}
     />
   );

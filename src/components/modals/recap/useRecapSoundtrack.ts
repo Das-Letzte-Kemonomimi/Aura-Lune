@@ -59,7 +59,7 @@ function closeChannel(channel: Channel) {
 }
 
 function startChannel(channel: Channel) {
-  Promise.resolve(channel.audio.play()).catch((e: unknown) =>
+  channel.audio.play().catch((e: unknown) =>
     console.warn('Recap soundtrack could not start:', errorMessage(e)),
   );
   void fadeChannel(channel, SOUNDTRACK_VOLUME, SOUNDTRACK_FADE_MS);
@@ -85,11 +85,11 @@ export function useRecapSoundtrack({ enabled, trackId, paused }: RecapSoundtrack
   // Pause the main player while the soundtrack is on; resume it afterwards only if we paused it.
   useEffect(() => {
     if (!enabled) return;
-    let cancelled = false;
+    const off = new AbortController();
     const job = (async () => {
       try {
         const status = await invoke<PlaybackStatus>('get_status');
-        if (cancelled || status?.state !== 'Playing') return false;
+        if (off.signal.aborted || status.state !== 'Playing') return false;
         await invoke('pause');
         return true;
       } catch (e: unknown) {
@@ -98,10 +98,10 @@ export function useRecapSoundtrack({ enabled, trackId, paused }: RecapSoundtrack
       }
     })();
     return () => {
-      cancelled = true;
+      off.abort();
       void job.then((didPause) => {
         if (!didPause) return;
-        Promise.resolve(invoke('play')).catch((e: unknown) =>
+        invoke('play').catch((e: unknown) =>
           console.warn('Recap soundtrack could not resume the player:', errorMessage(e)),
         );
       });

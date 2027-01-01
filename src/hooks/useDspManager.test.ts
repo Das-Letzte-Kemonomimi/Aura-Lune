@@ -187,6 +187,17 @@ describe('useDspManager', () => {
     });
   });
 
+  it('no longer shows a vibe as chosen once a preset was loaded', async () => {
+    const { result } = setupHook();
+    await act(() => result.current.handleApplyDspVibe('nightcore'));
+    expect(result.current.activeDspVibe).toBe('nightcore');
+
+    mockInvoke.mockResolvedValue({ ...mockStatus, tempo_ratio: 1 });
+    await act(() => result.current.handleLoadPreset({ id: 1, name: 'Mine', engine: 'RubberBand' } as DspPresetRecord));
+
+    expect(result.current.activeDspVibe).toBeNull();
+  });
+
   it('starts with R3 when it is the saved start-up engine', async () => {
     mockInvoke.mockImplementation(async (cmd: string, args?: { key?: string }) => {
       if (cmd === 'get_app_setting') return args?.key === 'dsp_default_engine' ? 'RubberBandR3' : null;
@@ -263,7 +274,7 @@ describe('useDspManager', () => {
     it('saves a loaded preset', async () => {
       const { result } = await setupRemembering('true');
       const preset = { id: 1, name: 'Mine', engine: 'SoundTouch', pitch_semitones: 3, tempo_ratio: 1.1, rate_ratio: 0.9 };
-      await settle(() => result.current.handleLoadPreset(preset as DspPresetRecord));
+      await settle(() => result.current.handleLoadPreset(preset));
       expect(saves()).toEqual([saved('SoundTouch', 3, 1.1, 0.9)]);
     });
 
@@ -303,6 +314,7 @@ describe('useDspManager', () => {
       const { result } = setupHook();
       await waitFor(() => expect(result.current.preampDb).toBe(-3.5));
       expect(result.current.preampAuto).toBe(true);
+      expect(mockInvoke).toHaveBeenCalledWith('set_preamp', { preampDb: -3.5 });
     });
 
     it('sends the clamped preamp and saves it', async () => {

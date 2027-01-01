@@ -1,12 +1,16 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { QueueItem } from '../types/queue';
-import { getDocumentZoom } from '../utils/canvasDraw';
+import { clientPointToLocal, getDocumentZoom } from '../utils/canvasDraw';
 import { findDisplayedRow } from '../views/player/sections/queue/queueModel';
+import { useStableCallback } from './useStableCallback';
+import { useWindowEvent } from './useWindowEvent';
 
 export interface UseQueuePointerDragOptions {
   enabled: boolean;
+  /** What scrolls. */
   containerRef: React.RefObject<HTMLElement | null>;
-  listboxRef?: React.RefObject<HTMLElement | null>;
+  /** What holds the rows, whose top is the first row. */
+  listboxRef: React.RefObject<HTMLElement | null>;
   rowStride: number;
   items: readonly QueueItem[];
   displayIndices: readonly number[] | null;
@@ -19,19 +23,29 @@ const DRAG_THRESHOLD_PX = 5;
 const EDGE_SCROLL_ZONE_PX = 44;
 const MAX_SCROLL_STEP_PX = 18;
 
-/** Display positions of the rows with these ids, top to bottom. */
-function displayedRows(
-  ids: ReadonlySet<string>,
-  items: readonly QueueItem[],
-  displayIndices: readonly number[] | null,
-): number[] {
-  const rows: number[] = [];
-  const count = displayIndices ? displayIndices.length : items.length;
-  for (let d = 0; d < count; d += 1) {
-    const item = items[displayIndices ? displayIndices[d] : d];
-    if (item && ids.has(item.id)) rows.push(d);
-  }
-  return rows;
+const NOTHING_DRAGGED: ReadonlySet<string> = new Set();
+
+/** One press on a drag handle, until the pointer is released. */
+interface DragSession {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastY: number;
+  itemId: string;
+  fromIdx: number;
+  draggedIds: ReadonlySet<string>;
+  /** Whether the pointer has moved far enough to be a drag. */
+  activated: boolean;
+}
+
+/** How far to scroll per frame while the pointer is near the upper or lower edge. */
+function edgeScrollStep(clientY: number, { top, bottom }: DOMRect): number {
+  const above = top + EDGE_SCROLL_ZONE_PX - clientY;
+  const below = clientY - (bottom - EDGE_SCROLL_ZONE_PX);
+  const depth = Math.min(1, Math.max(above, below) / EDGE_SCROLL_ZONE_PX);
+  if (depth <= 0) return 0;
+  return Math.sign(below - above) * Math.ceil(depth * MAX_SCROLL_STEP_PX);
 }
 
 export function useQueuePointerDrag({
@@ -45,245 +59,133 @@ export function useQueuePointerDrag({
   onMoveSingle,
   onMoveBatch,
 }: UseQueuePointerDragOptions) {
-  const [dragState, setDragState] = useState<{
-    active: boolean;
-    count: number;
-    draggedIdSet: ReadonlySet<string>;
-  }>({
-    active: false,
-    count: 0,
-    draggedIdSet: new Set(),
-  });
-
+  const [draggedIdSet, setDraggedIdSet] = useState(NOTHING_DRAGGED);
+  const isDragging = draggedIdSet.size > 0;
   const dropLineRef = useRef<HTMLDivElement | null>(null);
   const dragPillRef = useRef<HTMLDivElement | null>(null);
-
-  const sessionRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    lastClientX: number;
-    lastClientY: number;
-    itemId: string;
-    fromIdx: number;
-    rowCount: number;
-    draggedIdSet: Set<string>;
-    activated: boolean;
-    insertSlot: number;
-  } | null>(null);
-
-  const autoScrollRafRef = useRef<number | null>(null);
+  const sessionRef = useRef<DragSession | null>(null);
+  const scrollFrameRef = useRef(0);
 
   const displayCount = displayIndices ? displayIndices.length : items.length;
 
-  const latestPropsRef = useRef({
-    enabled,
-    rowStride,
-    items,
-    displayIndices,
-    displayCount,
-    onMoveSingle,
-    onMoveBatch,
-  });
-  useLayoutEffect(() => {
-    latestPropsRef.current = {
-      enabled,
-      rowStride,
-      items,
-      displayIndices,
-      displayCount,
-      onMoveSingle,
-      onMoveBatch,
-    };
-  }, [enabled, rowStride, items, displayIndices, displayCount, onMoveSingle, onMoveBatch]);
+  /** Display positions of the rows with these ids, top to bottom. */
+  const displayedRows = (ids: ReadonlySet<string>): number[] => {
+    const order = displayIndices ?? items.map((_, index) => index);
+    return order.flatMap((index, row) => (ids.has(items[index].id) ? [row] : []));
+  };
 
-  const updateDropSlotFromPointer = useCallback(
-    (clientX: number, clientY: number) => {
-      const s = sessionRef.current;
-      const el = containerRef.current;
-      if (!s || !el) return;
-
-      const listEl = listboxRef?.current;
-      const relY = listEl
-        ? clientY - listEl.getBoundingClientRect().top
-        : clientY - el.getBoundingClientRect().top + el.scrollTop;
-      const stride = latestPropsRef.current.rowStride;
-      const len = latestPropsRef.current.displayCount;
-      const slot = Math.max(0, Math.min(len, Math.round(relY / stride)));
-      s.insertSlot = slot;
-
-      if (dropLineRef.current) {
-        dropLineRef.current.style.transform = `translateY(${slot * stride - 1}px)`;
-      }
-      if (dragPillRef.current) {
-        const zoom = getDocumentZoom();
-        dragPillRef.current.style.transform = `translate3d(${Math.round(clientX / zoom + 14)}px, ${Math.round(clientY / zoom + 12)}px, 0)`;
-      }
-    },
-    [containerRef, listboxRef],
-  );
-
-  const stopAutoScroll = useCallback(() => {
-    if (autoScrollRafRef.current !== null) {
-      cancelAnimationFrame(autoScrollRafRef.current);
-      autoScrollRafRef.current = null;
+  /** The gap the pointer is over, counted from 0 above the first row; also moves the line and the label there. */
+  const showDropSlot = ({ lastX, lastY }: DragSession): number | null => {
+    const list = listboxRef.current;
+    if (!list) return null;
+    const { y } = clientPointToLocal(list, lastX, lastY);
+    const slot = Math.max(0, Math.min(displayCount, Math.round(y / rowStride)));
+    if (dropLineRef.current) {
+      dropLineRef.current.style.transform = `translateY(${slot * rowStride - 1}px)`;
     }
-  }, []);
+    if (dragPillRef.current) {
+      const zoom = getDocumentZoom();
+      dragPillRef.current.style.transform = `translate3d(${Math.round(lastX / zoom + 14)}px, ${Math.round(lastY / zoom + 12)}px, 0)`;
+    }
+    return slot;
+  };
 
-  const stepAutoScroll = useCallback(() => {
-    const s = sessionRef.current;
-    const el = containerRef.current;
-    if (!s || !s.activated || !el) {
-      autoScrollRafRef.current = null;
+  const scrollAtEdge = useStableCallback(() => {
+    const session = sessionRef.current;
+    const container = containerRef.current;
+    if (!session || !container) return;
+    const step = edgeScrollStep(session.lastY, container.getBoundingClientRect());
+    if (step !== 0) {
+      container.scrollTop += step;
+      showDropSlot(session);
+    }
+    scrollFrameRef.current = requestAnimationFrame(scrollAtEdge);
+  });
+  useEffect(() => () => cancelAnimationFrame(scrollFrameRef.current), []);
+
+  const endSession = () => {
+    sessionRef.current = null;
+    cancelAnimationFrame(scrollFrameRef.current);
+    setDraggedIdSet(NOTHING_DRAGGED);
+  };
+
+  const drop = (session: DragSession) => {
+    // The list may have changed since the pointer last moved.
+    const slot = showDropSlot(session);
+    if (slot === null || !enabled) return;
+    if (session.draggedIds.size > 1) {
+      const rows = displayedRows(session.draggedIds);
+      // A dragged row left the list during the drag: the drop no longer means what was picked up.
+      if (rows.length === session.draggedIds.size) void onMoveBatch(rows, slot);
       return;
     }
+    const from = findDisplayedRow({ id: session.itemId, displayIdx: session.fromIdx }, items, displayIndices);
+    if (from < 0) return;
+    // A row that moves down leaves its own place empty above the gap.
+    const to = Math.min(displayCount - 1, slot > from ? slot - 1 : slot);
+    if (to !== from) void onMoveSingle(from, to);
+  };
 
-    const rect = el.getBoundingClientRect();
-    let delta = 0;
-    if (s.lastClientY < rect.top + EDGE_SCROLL_ZONE_PX) {
-      const ratio = Math.min(1, (rect.top + EDGE_SCROLL_ZONE_PX - s.lastClientY) / EDGE_SCROLL_ZONE_PX);
-      delta = -Math.ceil(ratio * MAX_SCROLL_STEP_PX);
-    } else if (s.lastClientY > rect.bottom - EDGE_SCROLL_ZONE_PX) {
-      const ratio = Math.min(1, (s.lastClientY - (rect.bottom - EDGE_SCROLL_ZONE_PX)) / EDGE_SCROLL_ZONE_PX);
-      delta = Math.ceil(ratio * MAX_SCROLL_STEP_PX);
-    }
-
-    if (delta !== 0) {
-      el.scrollTop += delta;
-      updateDropSlotFromPointer(s.lastClientX, s.lastClientY);
-    }
-    autoScrollRafRef.current = requestAnimationFrame(stepAutoScroll);
-  }, [containerRef, updateDropSlotFromPointer]);
-
-  const finishSession = useCallback(
-    (commit: boolean) => {
-      const s = sessionRef.current;
-      // The list may have changed since the pointer last moved.
-      if (commit && s?.activated) updateDropSlotFromPointer(s.lastClientX, s.lastClientY);
-      sessionRef.current = null;
-      stopAutoScroll();
-      setDragState({ active: false, count: 0, draggedIdSet: new Set() });
-
-      const latest = latestPropsRef.current;
-      if (!commit || !s || !s.activated || !latest.enabled) return;
-
-      const { insertSlot } = s;
-      if (s.rowCount > 1) {
-        const rows = displayedRows(s.draggedIdSet, latest.items, latest.displayIndices);
-        // A dragged row left the list during the drag: the drop no longer means what was picked up.
-        if (rows.length === s.rowCount) void latest.onMoveBatch(rows, insertSlot);
-        return;
-      }
-
-      const fromIdx = findDisplayedRow({ id: s.itemId, displayIdx: s.fromIdx }, latest.items, latest.displayIndices);
-      if (fromIdx < 0) return;
-      // Convert slot (0..=len) into single-item target index (0..len-1)
-      const targetIdx = insertSlot > fromIdx ? insertSlot - 1 : insertSlot;
-      const clamped = Math.max(0, Math.min(latest.displayCount - 1, targetIdx));
-      if (clamped !== fromIdx) void latest.onMoveSingle(fromIdx, clamped);
-    },
-    [stopAutoScroll, updateDropSlotFromPointer],
-  );
-
+  // The line and the label are only there from the first render of the drag on.
+  const placeMarks = useStableCallback(() => {
+    if (sessionRef.current) showDropSlot(sessionRef.current);
+  });
   useLayoutEffect(() => {
-    if (!dragState.active || !sessionRef.current) return;
-    updateDropSlotFromPointer(sessionRef.current.lastClientX, sessionRef.current.lastClientY);
-  }, [dragState.active, updateDropSlotFromPointer]);
+    if (isDragging) placeMarks();
+  }, [isDragging, placeMarks]);
 
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      const s = sessionRef.current;
-      if (!s || e.pointerId !== s.pointerId) return;
-      s.lastClientX = e.clientX;
-      s.lastClientY = e.clientY;
-
-      if (!s.activated) {
-        const dist = Math.hypot(e.clientX - s.startX, e.clientY - s.startY);
-        if (dist < DRAG_THRESHOLD_PX) return;
-        s.activated = true;
-        setDragState({
-          active: true,
-          count: s.rowCount,
-          draggedIdSet: s.draggedIdSet,
-        });
-        if (autoScrollRafRef.current === null) {
-          autoScrollRafRef.current = requestAnimationFrame(stepAutoScroll);
-        }
-      }
-
-      updateDropSlotFromPointer(e.clientX, e.clientY);
-    };
-
-    const onUp = (e: PointerEvent) => {
-      const s = sessionRef.current;
-      if (!s || e.pointerId !== s.pointerId) return;
-      finishSession(true);
-    };
-
-    const onCancel = (e: PointerEvent) => {
-      const s = sessionRef.current;
-      if (!s || e.pointerId !== s.pointerId) return;
-      finishSession(false);
-    };
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && sessionRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        finishSession(false);
-      }
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onCancel);
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('keydown', onKeyDown, true);
-      stopAutoScroll();
-    };
-  }, [finishSession, stepAutoScroll, stopAutoScroll, updateDropSlotFromPointer]);
-
-  const handlePointerDown = useCallback(
-    (displayIdx: number, itemId: string, e: React.PointerEvent) => {
-      if (!latestPropsRef.current.enabled || e.button !== 0) return;
+  useWindowEvent('pointermove', (e) => {
+    const session = sessionRef.current;
+    if (e.pointerId !== session?.pointerId) return;
+    session.lastX = e.clientX;
+    session.lastY = e.clientY;
+    if (!session.activated) {
+      if (Math.hypot(e.clientX - session.startX, e.clientY - session.startY) < DRAG_THRESHOLD_PX) return;
+      session.activated = true;
+      setDraggedIdSet(session.draggedIds);
+      scrollFrameRef.current = requestAnimationFrame(scrollAtEdge);
+    }
+    showDropSlot(session);
+  });
+  useWindowEvent('pointerup', (e) => {
+    const session = sessionRef.current;
+    if (e.pointerId !== session?.pointerId) return;
+    endSession();
+    if (session.activated) drop(session);
+  });
+  useWindowEvent('pointercancel', (e) => {
+    if (e.pointerId === sessionRef.current?.pointerId) endSession();
+  });
+  useWindowEvent(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || !sessionRef.current) return;
       e.preventDefault();
       e.stopPropagation();
-
-      let rowCount = 1;
-      let draggedIdSet = new Set([itemId]);
-      if (selectedIds.has(itemId) && selectedIds.size > 1) {
-        const rows = displayedRows(selectedIds, items, displayIndices);
-        rowCount = rows.length;
-        draggedIdSet = new Set(rows.map((d) => items[displayIndices ? displayIndices[d] : d].id));
-      }
-
-      sessionRef.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        lastClientX: e.clientX,
-        lastClientY: e.clientY,
-        itemId,
-        fromIdx: displayIdx,
-        rowCount,
-        draggedIdSet,
-        activated: false,
-        insertSlot: displayIdx,
-      };
+      endSession();
     },
-    [displayIndices, items, selectedIds],
+    { capture: true },
   );
 
-  return {
-    isDragging: dragState.active,
-    dragCount: dragState.count,
-    draggedIdSet: dragState.draggedIdSet,
-    dropLineRef,
-    dragPillRef,
-    handlePointerDown,
-  };
+  const handlePointerDown = useStableCallback((displayIdx: number, itemId: string, e: React.PointerEvent) => {
+    if (!enabled || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const draggedIds = selectedIds.has(itemId)
+      ? new Set(displayedRows(selectedIds).map((row) => items[displayIndices ? displayIndices[row] : row].id))
+      : new Set([itemId]);
+    sessionRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      itemId,
+      fromIdx: displayIdx,
+      draggedIds,
+      activated: false,
+    };
+  });
+
+  return { isDragging, dragCount: draggedIdSet.size, draggedIdSet, dropLineRef, dragPillRef, handlePointerDown };
 }

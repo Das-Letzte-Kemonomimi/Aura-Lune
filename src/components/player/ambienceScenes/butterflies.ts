@@ -1,3 +1,4 @@
+import { stamp, withStops } from '../canvasArt';
 import { createField } from './field';
 import { DEPTH_LAYERS, wrap } from './motion';
 import { bakeSprite, createSprites } from './sprites';
@@ -62,10 +63,11 @@ function paintWings(ctx: CanvasRenderingContext2D, { inner, outer, edge, glow }:
     ctx.bezierCurveTo(3, 10, 0.8, 6, 0, 3);
     ctx.closePath();
   };
-  const fill = ctx.createRadialGradient(0, 0, 1, 0, 0, 18);
-  fill.addColorStop(0, inner);
-  fill.addColorStop(0.55, outer);
-  fill.addColorStop(1, edge);
+  const fill = withStops(ctx.createRadialGradient(0, 0, 1, 0, 0, 18), [
+    [0, inner],
+    [0.55, outer],
+    [1, edge],
+  ]);
   ctx.lineJoin = 'round';
   for (const wing of [hind, fore]) {
     wing();
@@ -121,9 +123,9 @@ export function butterfliesScene(stage: AmbienceStage): AmbienceScene {
   const sprites = createSprites(stage, (resolution) =>
     DEPTH_LAYERS.map(({ size, blur }) => ({
       wings: TINTS.map((tint) =>
-        bakeSprite(WING_WIDTH * size, WING_HEIGHT * size, resolution, (sprite, sharpness) => paintWings(sprite, tint, size, sharpness), { blur: blur * 0.6 }),
+        bakeSprite(WING_WIDTH * size, WING_HEIGHT * size, resolution, (sprite, sharpness) => paintWings(sprite, tint, size, sharpness), blur * 0.6),
       ),
-      body: bakeSprite(BODY_WIDTH * size, BODY_HEIGHT * size, resolution, (sprite) => paintBody(sprite, size), { blur: blur * 0.6 }),
+      body: bakeSprite(BODY_WIDTH * size, BODY_HEIGHT * size, resolution, (sprite) => paintBody(sprite, size), blur * 0.6),
     })),
   );
   let nextTint = 0;
@@ -166,7 +168,6 @@ export function butterfliesScene(stage: AmbienceStage): AmbienceScene {
 
       const { wings, body } = baked[depth];
       const wing = wings[b.tint];
-      if (!wing || !body) return;
       const scale = b.scale * resolution;
       const angle = b.heading + Math.PI / 2;
       const cos = Math.cos(angle) * scale;
@@ -182,11 +183,7 @@ export function butterfliesScene(stage: AmbienceStage): AmbienceScene {
         ctx.drawImage(wing, 0, -height / 2, width, height);
       }
       ctx.setTransform(cos, sin, -sin, cos, x, y);
-      const bodyWidth = BODY_WIDTH * layer.size;
-      const bodyHeight = BODY_HEIGHT * layer.size;
-      ctx.drawImage(body, -bodyWidth / 2, -bodyHeight / 2, bodyWidth, bodyHeight);
+      stamp(ctx, body, 0, 0, (BODY_WIDTH / 2) * layer.size, (BODY_HEIGHT / 2) * layer.size);
     });
-    ctx.globalAlpha = 1;
-    ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
   };
 }

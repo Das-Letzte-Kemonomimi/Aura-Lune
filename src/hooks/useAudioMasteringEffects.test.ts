@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { useAudioMasteringEffects } from './useAudioMasteringEffects';
-import type { PlaybackStatus } from '../types/player';
 import { getTranslations } from '../i18n';
 import { invokeMock } from '../test/ipcMock';
 
@@ -9,27 +8,11 @@ import { invokeMock } from '../test/ipcMock';
 describe('useAudioMasteringEffects', () => {
   const loc = getTranslations('en');
 
-  const baseStatus: PlaybackStatus = {
-    state: 'Playing',
-    position_ms: 1000,
-    duration_ms: 60000,
-    volume: 1.0,
-    engine: 'RubberBand',
-    capabilities: {
-      engine: 'RubberBand',
-      name: 'RubberBand',
-      min_pitch_semitones: -12,
-      max_pitch_semitones: 12,
-      min_tempo_ratio: 0.5,
-      max_tempo_ratio: 2.0,
-      supports_formants: true,
-      description: 'RubberBand DSP',
-    },
-    pitch_semitones: 0,
-    tempo_ratio: 1.0,
-    rate_ratio: 1.0,
-    equalizer_bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    equalizer_enabled: false,
+  /** The hook once the saved values are in. */
+  const mount = async (showMessage = vi.fn()) => {
+    const { result } = renderHook(() => useAudioMasteringEffects({ showMessage, loc }));
+    await act(async () => {});
+    return result;
   };
 
   beforeEach(() => {
@@ -38,9 +21,7 @@ describe('useAudioMasteringEffects', () => {
   });
 
   it('clamps crossfade to the engine range before applying and saving', async () => {
-    const { result } = renderHook(() =>
-      useAudioMasteringEffects({ status: baseStatus, setStatus: vi.fn(), showMessage: vi.fn(), loc })
-    );
+    const result = await mount();
     await act(async () => {
       await result.current.handleCrossfadeDurationChange(12000);
     });
@@ -54,9 +35,7 @@ describe('useAudioMasteringEffects', () => {
       if (cmd === 'set_crossfade_duration') throw new Error('engine down');
       return null;
     });
-    const { result } = renderHook(() =>
-      useAudioMasteringEffects({ status: baseStatus, setStatus: vi.fn(), showMessage: vi.fn(), loc })
-    );
+    const result = await mount();
     await act(async () => {
       await result.current.handleCrossfadeDurationChange(3000);
     });
@@ -72,9 +51,7 @@ describe('useAudioMasteringEffects', () => {
       saved.push(args?.value ?? '');
       return null;
     });
-    const { result } = renderHook(() =>
-      useAudioMasteringEffects({ status: baseStatus, setStatus: vi.fn(), showMessage: vi.fn(), loc })
-    );
+    const result = await mount();
     await act(async () => {
       await Promise.all([
         result.current.handleCrossfadeDurationChange(1000),
@@ -87,14 +64,7 @@ describe('useAudioMasteringEffects', () => {
 
   it('toggles limiter on and off', async () => {
     const showMessage = vi.fn();
-    const { result } = renderHook(() =>
-      useAudioMasteringEffects({
-        status: baseStatus,
-        setStatus: vi.fn(),
-        showMessage,
-        loc,
-      })
-    );
+    const result = await mount(showMessage);
 
     await act(async () => {
       await result.current.handleToggleLimiter(false);
@@ -118,9 +88,7 @@ describe('useAudioMasteringEffects', () => {
       if (cmd === command) throw new Error('engine down');
       return null;
     });
-    const { result } = renderHook(() =>
-      useAudioMasteringEffects({ status: baseStatus, setStatus: vi.fn(), showMessage: vi.fn(), loc })
-    );
+    const result = await mount();
     const before = result.current[shown];
 
     await act(async () => {
@@ -130,16 +98,22 @@ describe('useAudioMasteringEffects', () => {
     expect(result.current[shown]).toBe(before);
   });
 
-  it('applies bass boost through its own stage and never touches the EQ', async () => {
-    const setStatus = vi.fn();
-    const { result } = renderHook(() =>
-      useAudioMasteringEffects({
-        status: { ...baseStatus, equalizer_bands: [1, -2, 3, 0, 0, 0, 0, 0, 0, 0] },
-        setStatus,
-        showMessage: vi.fn(),
-        loc,
-      })
+  it('keeps the newest stereo width while the answers to older ones come in', async () => {
+    const answers: (() => void)[] = [];
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === 'set_stereo_widener' ? new Promise<void>((resolve) => answers.push(resolve)) : Promise.resolve(null),
     );
+    const result = await mount();
+    act(() => void result.current.handleStereoWidenerAmountChange(0.3));
+    act(() => void result.current.handleStereoWidenerAmountChange(0.6));
+
+    await act(async () => answers.at(-2)?.());
+
+    expect(result.current.stereoWidenerAmount).toBe(0.6);
+  });
+
+  it('applies bass boost through its own stage and never touches the EQ', async () => {
+    const result = await mount();
 
     await act(async () => {
       await result.current.handleBassBoostChange(4.0);
@@ -153,8 +127,19 @@ describe('useAudioMasteringEffects', () => {
     expect(invokeMock).toHaveBeenCalledWith('set_bass_boost', { boostDb: 4 });
     expect(invokeMock).toHaveBeenCalledWith('set_app_setting', { key: 'bass_boost', value: '0' });
     expect(invokeMock).toHaveBeenCalledWith('set_bass_boost', { boostDb: 0 });
-    const touchedEq = invokeMock.mock.calls.some(([cmd]) => String(cmd).startsWith('set_equalizer'));
+    const touchedEq = invokeMock.mock.calls.some(([cmd]) => cmd.startsWith('set_equalizer'));
     expect(touchedEq).toBe(false);
-    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it('remembers the saved Bass Boost level while the switch is off', async () => {
+    invokeMock.mockImplementation(async (cmd: string, args?: { key?: string }) =>
+      cmd === 'get_app_setting' && args?.key === 'bass_boost' ? '9' : null,
+    );
+    const result = await mount();
+    await waitFor(() => expect(result.current.bassBoost).toBe(9));
+
+    await act(() => result.current.handleBassBoostChange(0));
+
+    expect(result.current.lastBassBoostRef.current).toBe(9);
   });
 });

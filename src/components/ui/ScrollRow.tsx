@@ -2,7 +2,7 @@ import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../../utils/cn';
 
-export interface ScrollRowProps extends React.ComponentProps<'div'> {
+interface ScrollRowProps extends React.ComponentProps<'div'> {
   /** Scrolls the current item (`aria-current` or `aria-pressed`) into view whenever this changes. */
   currentKey?: string | number | null;
 }

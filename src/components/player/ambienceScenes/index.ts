@@ -17,8 +17,6 @@ import { sakuraScene } from './sakura';
 import { snowScene } from './snow';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
-export type { AmbienceScene, AmbienceStage } from './stage';
-
 const SCENES: Record<Exclude<AmbienceMode, 'off'>, (stage: AmbienceStage) => AmbienceScene> = {
   sakura: sakuraScene,
   neon_rain: neonRainScene,
@@ -40,5 +38,12 @@ const SCENES: Record<Exclude<AmbienceMode, 'off'>, (stage: AmbienceStage) => Amb
 
 /** Builds the particles of one effect only. The caller clears the canvas before each frame. */
 export function createAmbienceScene(mode: Exclude<AmbienceMode, 'off'>, stage: AmbienceStage): AmbienceScene {
-  return SCENES[mode](stage);
+  const drawScene = SCENES[mode](stage);
+  return (k) => {
+    drawScene(k);
+    const { ctx, resolution } = stage;
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
+  };
 }

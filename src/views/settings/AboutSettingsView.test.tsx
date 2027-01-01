@@ -32,7 +32,6 @@ const renderAbout = (onOpenHealthCheck = vi.fn(), showMessage = vi.fn()) =>
       appIconStyle="classic"
       appVersion="1.2.3"
       buildInfo={null}
-      language="en"
       loc={loc}
       onOpenHealthCheck={onOpenHealthCheck}
       showMessage={showMessage}

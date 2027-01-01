@@ -1,3 +1,5 @@
+import { isRecord } from './json';
+
 /**
  * Which playlist each queue item was queued from. Playing a playlist builds an ordinary queue, so the
  * queue itself does not know its source; the frontend remembers the ids of the items it created.
@@ -31,7 +33,7 @@ export function parsePlaylistOrigins(raw: string): PlaylistOrigins | undefined {
   const origins = new Map<string, PlaylistOrigin>();
   for (const entry of parsed) {
     if (!Array.isArray(entry) || entry.length !== 2) return undefined;
-    const [id, origin] = entry as [unknown, unknown];
+    const [id, origin]: unknown[] = entry;
     if (typeof id !== 'string' || id.length === 0 || !isPlaylistOrigin(origin)) return undefined;
     origins.set(id, origin);
   }
@@ -53,12 +55,14 @@ export interface PlaylistRef {
 export function buildPlaylistOrigins(
   playlist: PlaylistRef,
   items: readonly { id: string; track_id: number | null }[],
+  /** The playlist position of each item, where the queue is not in playlist order (shuffled). */
+  playlistIndexes?: readonly number[],
 ): Map<string, PlaylistOrigin> {
   const origins = new Map<string, PlaylistOrigin>();
-  // The queue was built from the playlist in order, so an item's index in the list is its playlist index.
-  items.forEach((item, playlistIndex) => {
-    if (item.track_id === null) return;
-    origins.set(item.id, { playlistId: playlist.id, playlistName: playlist.name, trackId: item.track_id, playlistIndex });
+  items.forEach(({ id, track_id: trackId }, index) => {
+    if (trackId === null) return;
+    const playlistIndex = playlistIndexes ? playlistIndexes[index] : index;
+    origins.set(id, { playlistId: playlist.id, playlistName: playlist.name, trackId, playlistIndex });
   });
   return origins;
 }
@@ -84,18 +88,42 @@ export function playlistOriginOf(
 }
 
 /**
- * Applies the removal of entry `entryIndex` of `playlistId`: forgets the queue item made from it and moves
- * the later entries of that playlist down by one. Returns `origins` itself when nothing was affected.
+ * Applies `change` to every origin from `playlistId`; `null` forgets it. Returns `origins` itself
+ * when nothing changed.
  */
-export function withoutPlaylistEntry(origins: PlaylistOrigins, playlistId: number, entryIndex: number): PlaylistOrigins {
-  let next: Map<string, PlaylistOrigin> | null = null;
+function changePlaylist(
+  origins: PlaylistOrigins,
+  playlistId: number,
+  change: (origin: PlaylistOrigin) => PlaylistOrigin | null,
+): PlaylistOrigins {
+  const next = new Map(origins);
+  let hasChanged = false;
   for (const [id, origin] of origins) {
-    if (origin.playlistId !== playlistId || origin.playlistIndex < entryIndex) continue;
-    next ??= new Map(origins);
-    if (origin.playlistIndex === entryIndex) next.delete(id);
-    else next.set(id, { ...origin, playlistIndex: origin.playlistIndex - 1 });
+    if (origin.playlistId !== playlistId) continue;
+    const changed = change(origin);
+    if (changed === origin) continue;
+    hasChanged = true;
+    if (changed) next.set(id, changed);
+    else next.delete(id);
   }
-  return next ?? origins;
+  return hasChanged ? next : origins;
+}
+
+const movedTo = (origin: PlaylistOrigin, playlistIndex: number): PlaylistOrigin =>
+  playlistIndex === origin.playlistIndex ? origin : { ...origin, playlistIndex };
+
+/** Applies the removal of `entryIndices`: forgets the queue items made from them and closes the gaps. */
+export function withoutPlaylistEntries(
+  origins: PlaylistOrigins,
+  playlistId: number,
+  entryIndices: readonly number[],
+): PlaylistOrigins {
+  const dropped = new Set(entryIndices);
+  return changePlaylist(origins, playlistId, (origin) => {
+    if (dropped.has(origin.playlistIndex)) return null;
+    const removedBefore = [...dropped].filter((index) => index < origin.playlistIndex).length;
+    return movedTo(origin, origin.playlistIndex - removedBefore);
+  });
 }
 
 /** The queue items made from entry `entryIndex` of `playlistId` (what a removal of that entry forgets). */
@@ -104,17 +132,14 @@ export function originsAtPlaylistEntry(
   playlistId: number,
   entryIndex: number,
 ): Map<string, PlaylistOrigin> {
-  const found = new Map<string, PlaylistOrigin>();
-  for (const [id, origin] of origins) {
-    if (origin.playlistId === playlistId && origin.playlistIndex === entryIndex) found.set(id, origin);
-  }
-  return found;
+  return new Map(
+    [...origins].filter(([, origin]) => origin.playlistId === playlistId && origin.playlistIndex === entryIndex),
+  );
 }
 
 /**
- * Undoes [`withoutPlaylistEntry`]: moves the entries of `playlistId` at or after `entryIndex` up by one
- * and puts `removed` (what [`originsAtPlaylistEntry`] found before the removal) back. Returns `origins`
- * itself when nothing changes.
+ * Undoes [`withoutPlaylistEntries`] for one entry: moves the entries at or after `entryIndex` up by one
+ * and puts `removed` (what [`originsAtPlaylistEntry`] found before the removal) back.
  */
 export function withPlaylistEntryRestored(
   origins: PlaylistOrigins,
@@ -122,42 +147,24 @@ export function withPlaylistEntryRestored(
   entryIndex: number,
   removed: ReadonlyMap<string, PlaylistOrigin>,
 ): PlaylistOrigins {
-  let next: Map<string, PlaylistOrigin> | null = null;
-  for (const [id, origin] of origins) {
-    if (origin.playlistId !== playlistId || origin.playlistIndex < entryIndex) continue;
-    next ??= new Map(origins);
-    next.set(id, { ...origin, playlistIndex: origin.playlistIndex + 1 });
-  }
-  if (removed.size === 0) return next ?? origins;
-  next ??= new Map(origins);
-  for (const [id, origin] of removed) next.set(id, origin);
-  return next;
+  const shifted = changePlaylist(origins, playlistId, (origin) =>
+    origin.playlistIndex >= entryIndex ? movedTo(origin, origin.playlistIndex + 1) : origin,
+  );
+  return removed.size === 0 ? shifted : new Map([...shifted, ...removed]);
 }
 
-/** Forgets every queue item made from `playlistId`. Returns `origins` itself when none matched. */
+/** Forgets every queue item made from `playlistId`. */
 export function withoutPlaylist(origins: PlaylistOrigins, playlistId: number): PlaylistOrigins {
-  return filterOrigins(origins, (o) => o.playlistId === playlistId);
+  return changePlaylist(origins, playlistId, () => null);
 }
 
-/** Updates `playlistName` on every origin entry matching `playlistId`. */
-export function withPlaylistRenamed(
-  origins: PlaylistOrigins,
-  playlistId: number,
-  newName: string,
-): PlaylistOrigins {
-  let next: Map<string, PlaylistOrigin> | null = null;
-  for (const [id, origin] of origins) {
-    if (origin.playlistId !== playlistId || origin.playlistName === newName) continue;
-    next ??= new Map(origins);
-    next.set(id, { ...origin, playlistName: newName });
-  }
-  return next ?? origins;
+export function withPlaylistRenamed(origins: PlaylistOrigins, playlistId: number, newName: string): PlaylistOrigins {
+  return changePlaylist(origins, playlistId, (origin) =>
+    origin.playlistName === newName ? origin : { ...origin, playlistName: newName },
+  );
 }
 
-/**
- * Remaps `playlistIndex` for entries of `playlistId` according to the same permutation as
- * `move_playlist_tracks`. Returns `origins` itself if no entries matched or positions stayed identical.
- */
+/** Applies a move of `fromIndices` to before `insertSlot`, as `move_playlist_tracks` does it. */
 export function withPlaylistReordered(
   origins: PlaylistOrigins,
   playlistId: number,
@@ -165,104 +172,27 @@ export function withPlaylistReordered(
   insertSlot: number,
   totalLen: number,
 ): PlaylistOrigins {
-  if (fromIndices.length === 0 || totalLen <= 0) return origins;
-  const selected = new Set(fromIndices.filter((i) => Number.isInteger(i) && i >= 0 && i < totalLen));
-  if (selected.size === 0) return origins;
-
-  const clampedSlot = Math.max(0, Math.min(totalLen, insertSlot));
-  const sortedMoved = [...selected].sort((a, b) => a - b);
-  const beforeSlot = sortedMoved.filter((i) => i < clampedSlot).length;
-  const target = clampedSlot - beforeSlot;
-
-  const remaining: number[] = [];
-  for (let i = 0; i < totalLen; i++) {
-    if (!selected.has(i)) remaining.push(i);
-  }
-  const newOrder = [...remaining.slice(0, target), ...sortedMoved, ...remaining.slice(target)];
-  const oldToNew = new Map<number, number>();
-  newOrder.forEach((oldIdx, newIdx) => oldToNew.set(oldIdx, newIdx));
-
-  let next: Map<string, PlaylistOrigin> | null = null;
-  for (const [id, origin] of origins) {
-    if (origin.playlistId !== playlistId) continue;
-    const mapped = oldToNew.get(origin.playlistIndex);
-    if (mapped === undefined || mapped === origin.playlistIndex) continue;
-    next ??= new Map(origins);
-    next.set(id, { ...origin, playlistIndex: mapped });
-  }
-  return next ?? origins;
-}
-
-/**
- * Applies a batch removal of `entryIndices` on `playlistId`: drops removed entries and shifts
- * surviving entries down to contiguous `0..n` indices.
- */
-export function withoutPlaylistEntries(
-  origins: PlaylistOrigins,
-  playlistId: number,
-  entryIndices: readonly number[],
-): PlaylistOrigins {
-  if (entryIndices.length === 0) return origins;
-  const dropped = new Set(entryIndices);
-  const sortedDropped = [...dropped].sort((a, b) => a - b);
-
-  let next: Map<string, PlaylistOrigin> | null = null;
-  for (const [id, origin] of origins) {
-    if (origin.playlistId !== playlistId) continue;
-    if (dropped.has(origin.playlistIndex)) {
-      next ??= new Map(origins);
-      next.delete(id);
-      continue;
-    }
-    let shift = 0;
-    for (const d of sortedDropped) {
-      if (d < origin.playlistIndex) shift += 1;
-      else break;
-    }
-    if (shift > 0) {
-      next ??= new Map(origins);
-      next.set(id, { ...origin, playlistIndex: origin.playlistIndex - shift });
-    }
-  }
-  return next ?? origins;
-}
-
-/** Builds queue item origins for a shuffled playlist while preserving original `playlistIndex`. */
-export function buildShuffledPlaylistOrigins(
-  playlist: PlaylistRef,
-  items: readonly { id: string; trackId: number | null; originalIndex: number }[],
-): Map<string, PlaylistOrigin> {
-  const origins = new Map<string, PlaylistOrigin>();
-  for (const item of items) {
-    if (item.trackId === null) continue;
-    origins.set(item.id, {
-      playlistId: playlist.id,
-      playlistName: playlist.name,
-      trackId: item.trackId,
-      playlistIndex: item.originalIndex,
-    });
-  }
-  return origins;
-}
-
-function filterOrigins(origins: PlaylistOrigins, drop: (origin: PlaylistOrigin) => boolean): PlaylistOrigins {
-  let next: Map<string, PlaylistOrigin> | null = null;
-  for (const [id, origin] of origins) {
-    if (!drop(origin)) continue;
-    next ??= new Map(origins);
-    next.delete(id);
-  }
-  return next ?? origins;
+  const moving = new Set(fromIndices);
+  const entries = Array.from({ length: totalLen }, (_, index) => index);
+  const stays = (index: number) => !moving.has(index);
+  const order = [
+    ...entries.slice(0, Math.max(0, insertSlot)).filter(stays),
+    ...entries.filter((index) => moving.has(index)),
+    ...entries.slice(Math.max(0, insertSlot)).filter(stays),
+  ];
+  const newIndexes = new Map(order.map((oldIndex, newIndex) => [oldIndex, newIndex]));
+  return changePlaylist(origins, playlistId, (origin) =>
+    movedTo(origin, newIndexes.get(origin.playlistIndex) ?? origin.playlistIndex),
+  );
 }
 
 function isPlaylistOrigin(value: unknown): value is PlaylistOrigin {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const origin = value as Record<string, unknown>;
   return (
-    Number.isSafeInteger(origin.playlistId) &&
-    typeof origin.playlistName === 'string' &&
-    Number.isSafeInteger(origin.trackId) &&
-    Number.isSafeInteger(origin.playlistIndex) &&
-    Number(origin.playlistIndex) >= 0
+    isRecord(value) &&
+    Number.isSafeInteger(value.playlistId) &&
+    typeof value.playlistName === 'string' &&
+    Number.isSafeInteger(value.trackId) &&
+    Number.isSafeInteger(value.playlistIndex) &&
+    Number(value.playlistIndex) >= 0
   );
 }

@@ -1,17 +1,18 @@
 import React from 'react';
-import { SegmentedControl, SettingRow, SettingsGroup } from '../../../components/ui';
-import type { AudioSettingsProps } from './audioSettingsProps';
+import { SettingsGroup } from '../../../components/ui';
+import type { Translations } from '../../../i18n';
+import type { VolumeCurve } from '../../../utils/volumeCurve';
+import { SegmentedRow } from '../ChoiceRow';
 
-export type VolumeCardProps = Pick<
-  AudioSettingsProps,
-  | 'loc'
-  | 'instantVolume'
-  | 'onToggleInstantVolume'
-  | 'volumeUnit'
-  | 'onSetVolumeUnit'
-  | 'volumeCurve'
-  | 'onSetVolumeCurve'
->;
+export interface VolumeCardProps {
+  loc: Translations;
+  instantVolume: boolean;
+  onToggleInstantVolume: () => void;
+  volumeUnit: 'percent' | 'db';
+  onSetVolumeUnit: (unit: 'percent' | 'db') => void;
+  volumeCurve: VolumeCurve;
+  onSetVolumeCurve: (curve: VolumeCurve) => void;
+}
 
 /** Volume slider response, display unit and curve. */
 export const VolumeCard: React.FC<VolumeCardProps> = ({
@@ -24,61 +25,36 @@ export const VolumeCard: React.FC<VolumeCardProps> = ({
   volumeUnit,
 }) => (
   <SettingsGroup label={loc.settings.volumeSectionTitle}>
-    {/* Volume mode: instant vs smooth */}
-    <SettingRow
-      compact
+    <SegmentedRow
       title={loc.settings.volumeSliderResponse}
-      control={
-        <SegmentedControl
-          size="sm"
-          label={loc.settings.volumeSliderResponse}
-          items={[
-            { value: 'smooth', label: loc.settings.volumeSliderSmooth },
-            { value: 'instant', label: loc.settings.volumeSliderInstant },
-          ]}
-          value={instantVolume ? 'instant' : 'smooth'}
-          onChange={(mode) => {
-            if ((mode === 'instant') !== instantVolume) onToggleInstantVolume();
-          }}
-        />
-      }
+      items={[
+        { value: 'smooth', label: loc.settings.volumeSliderSmooth },
+        { value: 'instant', label: loc.settings.volumeSliderInstant },
+      ]}
+      value={instantVolume ? 'instant' : 'smooth'}
+      onChange={(mode) => {
+        if ((mode === 'instant') !== instantVolume) onToggleInstantVolume();
+      }}
     />
-
-    {/* Volume display unit: percent vs decibels */}
-    <SettingRow
-      compact
+    <SegmentedRow
       title={loc.settings.volumeUnitTitle}
-      control={
-        <SegmentedControl
-          size="sm"
-          label={loc.settings.volumeUnitTitle}
-          items={[
-            { value: 'percent', label: '%' },
-            { value: 'db', label: 'dB' },
-          ]}
-          value={volumeUnit}
-          onChange={onSetVolumeUnit}
-        />
-      }
+      items={[
+        { value: 'percent', label: '%' },
+        { value: 'db', label: 'dB' },
+      ]}
+      value={volumeUnit}
+      onChange={onSetVolumeUnit}
     />
-
-    {/* Volume slider curve: how the slider position maps to loudness */}
-    <SettingRow
-      compact
+    {/* How the slider position maps to loudness */}
+    <SegmentedRow
       title={loc.settings.volumeCurveTitle}
       description={volumeCurve === 'db-linear' ? loc.settings.volumeCurveDbLinearDesc : loc.settings.volumeCurveCubicDesc}
-      control={
-        <SegmentedControl
-          size="sm"
-          label={loc.settings.volumeCurveTitle}
-          items={[
-            { value: 'cubic', label: loc.settings.volumeCurveCubic },
-            { value: 'db-linear', label: loc.settings.volumeCurveDbLinear },
-          ]}
-          value={volumeCurve}
-          onChange={onSetVolumeCurve}
-        />
-      }
+      items={[
+        { value: 'cubic', label: loc.settings.volumeCurveCubic },
+        { value: 'db-linear', label: loc.settings.volumeCurveDbLinear },
+      ]}
+      value={volumeCurve}
+      onChange={onSetVolumeCurve}
     />
   </SettingsGroup>
 );

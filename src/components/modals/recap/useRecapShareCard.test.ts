@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { invokeMock } from '../../../test/ipcMock';
 import type { ShareCard } from './shareCard';
+import type * as ShareCardModule from './shareCard';
 import { useRecapShareCard } from './useRecapShareCard';
 
 vi.mock('./shareCard', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./shareCard')>()),
+  ...(await importOriginal<typeof ShareCardModule>()),
   renderShareCardPng: vi.fn(async () => 'data:image/png;base64,iVBORw0KGgo='),
 }));
 

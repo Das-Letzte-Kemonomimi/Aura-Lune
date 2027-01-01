@@ -38,8 +38,8 @@ export function browseSearchCategories(providerId: string): Promise<BrowseCatego
 export function fetchSearchCategoryCovers(
   providerId: string,
   categories: BrowseCategory[],
-): Promise<Record<string, string>> {
-  return invoke<Record<string, string>>('search_fetch_category_covers', {
+): Promise<Partial<Record<string, string>>> {
+  return invoke<Partial<Record<string, string>>>('search_fetch_category_covers', {
     providerId,
     categories,
   });

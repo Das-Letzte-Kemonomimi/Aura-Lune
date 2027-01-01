@@ -1,18 +1,17 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
+import React, { useEffect, useRef, useState } from 'react';
+import { invoke } from '../api/ipc';
 import type { ScanSummaryDto } from '../types/library';
-import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import { useAttempt, type Messenger } from './useAttempt';
 import { useLibraryFolders } from './useLibraryFolders';
 import { useLibraryRefresh } from './useLibraryRefresh';
+import { useStableCallback } from './useStableCallback';
 import { useTauriEvent } from './useTauriEvent';
 
-export interface UseLibraryScannerOptions {
+export interface UseLibraryScannerOptions extends Messenger {
   loadLibrary: (options?: { skipAutoActivate?: boolean }) => Promise<void>;
   /** When the library was last loaded from here. */
   lastSelfReloadAtRef: React.RefObject<number>;
-  showMessage: (msg: string, isError?: boolean) => void;
-  loc: Translations;
 }
 
 /** Changes that arrive this soon after a load share one more load. */
@@ -20,21 +19,16 @@ const SELF_RELOAD_QUIET_MS = 1500;
 
 /** Brings files into the library: scans, the music folders and the refresh. */
 export function useLibraryScanner({ loadLibrary, lastSelfReloadAtRef, showMessage, loc }: UseLibraryScannerOptions) {
+  const attempt = useAttempt({ showMessage, loc });
   const [isScanFolderOpen, setIsScanFolderOpen] = useState(false);
-  const [scanFolder, setScanFolder] = useState<string>('');
-  const [isScanning, setIsScanning] = useState<boolean>(false);
+  const [scanFolder, setScanFolder] = useState('');
+  const [isScanning, setIsScanning] = useState(false);
   const [scanResult, setScanResult] = useState<ScanSummaryDto | null>(null);
 
-  const isScanningRef = useRef(isScanning);
-  useEffect(() => {
-    isScanningRef.current = isScanning;
-  }, [isScanning]);
-  const lateReloadRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (lateReloadRef.current !== null) clearTimeout(lateReloadRef.current);
-  }, []);
+  const lateReloadRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(lateReloadRef.current), []);
   useTauriEvent<number>('auralune://library-tags-refreshed', (updated) => {
-    if (updated <= 0 || isScanningRef.current) return;
+    if (updated <= 0 || isScanning) return;
     const refreshedAt = Date.now();
     const wait = lastSelfReloadAtRef.current + SELF_RELOAD_QUIET_MS - refreshedAt;
     if (wait < 0) {
@@ -42,71 +36,57 @@ export function useLibraryScanner({ loadLibrary, lastSelfReloadAtRef, showMessag
       return;
     }
     // The last load may have read the albums just before this change: load once more, later.
-    if (lateReloadRef.current !== null) clearTimeout(lateReloadRef.current);
+    clearTimeout(lateReloadRef.current);
     lateReloadRef.current = setTimeout(() => {
-      lateReloadRef.current = null;
       if (lastSelfReloadAtRef.current <= refreshedAt) void loadLibrary();
     }, wait);
   });
 
+  /** Scans, loads the library again and says what was found. `false` when that failed. */
+  const scan = async (read: () => Promise<ScanSummaryDto>, skipAutoActivate: boolean, tell: (result: ScanSummaryDto) => void) => {
+    setIsScanning(true);
+    const isDone = await attempt(async () => {
+      const summary = await read();
+      setScanResult(summary);
+      await loadLibrary({ skipAutoActivate });
+      tell(summary);
+    });
+    setIsScanning(false);
+    return isDone;
+  };
+
   /** Adds files or folders to the library. `false` means nothing was scanned. */
-  const handleScanPaths = useCallback(async (
-    paths: string[],
-    options?: { skipAutoActivate?: boolean },
-  ): Promise<boolean> => {
-    if (!paths || paths.length === 0) return false;
-    setIsScanning(true);
-    try {
-      const summary = await invoke<ScanSummaryDto>('scan_paths', { paths });
-      setScanResult(summary);
-      await loadLibrary({ skipAutoActivate: options?.skipAutoActivate });
-
-      if (summary.errors > 0) {
-        showMessage(
-          `Added to the library: ${summary.new_or_updated_tracks} indexed (found: ${summary.total_files_found}, failed: ${summary.errors}).`,
-          summary.new_or_updated_tracks === 0,
-        );
-      } else {
-        showMessage(
-          `Added to the library: ${summary.new_or_updated_tracks} indexed (found: ${summary.total_files_found}).`,
-        );
-      }
-      return true;
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-      return false;
-    } finally {
-      setIsScanning(false);
-    }
-  }, [loadLibrary, loc.common.errorPrefix, showMessage]);
-
-  const handleScanLibrary = useCallback(async () => {
-    setIsScanning(true);
-    try {
-      const summary = await invoke<ScanSummaryDto>('scan_library', { folderPath: scanFolder });
-      setScanResult(summary);
-      await loadLibrary();
-      showMessage(
-        fmt(loc.notifications.scanFinished, String(summary.new_or_updated_tracks), String(summary.skipped_unchanged))
+  const handleScanPaths = useStableCallback(
+    async (paths: string[], options?: { skipAutoActivate?: boolean }): Promise<boolean> => {
+      if (paths.length === 0) return false;
+      return scan(
+        () => invoke<ScanSummaryDto>('scan_paths', { paths }),
+        options?.skipAutoActivate ?? false,
+        ({ new_or_updated_tracks: indexed, total_files_found: found, errors }) => {
+          const template = errors > 0 ? loc.notifications.filesAddedSomeFailed : loc.notifications.filesAdded;
+          showMessage(fmt(template, String(indexed), String(found), String(errors)), errors > 0 && indexed === 0);
+        },
       );
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    } finally {
-      setIsScanning(false);
-    }
-  }, [loadLibrary, loc.common.errorPrefix, loc.notifications.scanFinished, scanFolder, showMessage]);
+    },
+  );
 
-  const handlePickFolder = useCallback(async () => {
-    try {
+  const handleScanLibrary = useStableCallback(async () => {
+    await scan(
+      () => invoke<ScanSummaryDto>('scan_library', { folderPath: scanFolder }),
+      false,
+      ({ new_or_updated_tracks: indexed, skipped_unchanged: skipped }) =>
+        showMessage(fmt(loc.notifications.scanFinished, String(indexed), String(skipped))),
+    );
+  });
+
+  const handlePickFolder = useStableCallback(async () => {
+    await attempt(async () => {
       const selected = await invoke<string | null>('pick_folder');
-      if (selected) {
-        setScanFolder(selected);
-        await handleScanPaths([selected]);
-      }
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
-  }, [handleScanPaths, loc.common.errorPrefix, showMessage]);
+      if (!selected) return;
+      setScanFolder(selected);
+      await handleScanPaths([selected]);
+    });
+  });
 
   const refresh = useLibraryRefresh({ loadLibrary, showMessage, loc });
   const folders = useLibraryFolders({ startLibraryCheck: refresh.startLibraryCheck, loadLibrary });

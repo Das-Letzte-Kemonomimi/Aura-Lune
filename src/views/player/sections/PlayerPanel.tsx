@@ -1,19 +1,21 @@
 import React, { useRef } from 'react';
 import { LyricsView } from '../../../components/player/LyricsView';
 import { Card, Chip } from '../../../components/ui';
+import { tabAfterKey } from '../../../components/ui/tabKeys';
 import { Square, Tv } from '../../../components/ui/icons';
 import { PLAYER_TABS, type PlayerTab } from '../../../hooks/usePlayerTab';
 import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
 import { currentPositionMs } from '../../../state/livePlayback';
-import type { PlaybackStatus } from '../../../types/player';
 import { cn } from '../../../utils/cn';
 import type { PlayerViewProps } from '../PlayerView';
+import { lyricsTrack } from './playerDisplayModel';
 import { PlayerQueuePanel, type PlayerQueuePanelProps } from './PlayerQueuePanel';
 
-export type PlayerPanelProps = Omit<PlayerQueuePanelProps, 'isPlaybackPlaying'> &
+type PlayerPanelProps = PlayerQueuePanelProps &
   Pick<
     PlayerViewProps,
     | 'language'
+    | 'status'
     | 'playerTab'
     | 'setPlayerTab'
     | 'currentAlbum'
@@ -26,29 +28,15 @@ export type PlayerPanelProps = Omit<PlayerQueuePanelProps, 'isPlaybackPlaying'> 
     | 'showDesktopLyrics'
     | 'onToggleDesktopLyrics'
   > & {
-    status: PlaybackStatus;
-    panelRef?: React.Ref<HTMLDivElement>;
+    panelRef: React.Ref<HTMLDivElement>;
   };
 
 const tabId = (tab: PlayerTab) => `player-tab-${tab}`;
 const PANEL_ID = 'player-tab-panel';
 
 /** Queue and lyrics under the stage. A dot on a tab says that something of its own is on. */
-export const PlayerPanel: React.FC<PlayerPanelProps> = React.memo(({ panelRef, playerTab, setPlayerTab, ...props }) => {
-  const {
-    currentAlbum,
-    currentPlayingTrack,
-    effectiveDisplayArtist,
-    effectiveDisplayTitle,
-    filePath,
-    handleSeek,
-    handleToggleStopAfterCurrent,
-    language,
-    loc,
-    onToggleDesktopLyrics,
-    showDesktopLyrics,
-    status,
-  } = props;
+export const PlayerPanel: React.FC<PlayerPanelProps> = React.memo(({ panelRef, status, ...props }) => {
+  const { handleToggleStopAfterCurrent, loc, onToggleDesktopLyrics, playerTab, setPlayerTab, showDesktopLyrics } = props;
   const titled = useShortcutTitle(loc);
   const listRef = useRef<HTMLDivElement>(null);
   const stopAfter = Boolean(status.stop_after_current);
@@ -58,15 +46,10 @@ export const PlayerPanel: React.FC<PlayerPanelProps> = React.memo(({ panelRef, p
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const last = PLAYER_TABS.length - 1;
-    const index = PLAYER_TABS.indexOf(playerTab);
-    const next =
-      e.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
-      : e.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? last
-      : -1;
-    if (next < 0) return;
+    // Up and Down stay with the player's volume keys.
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') return;
+    const next = tabAfterKey(e.key, PLAYER_TABS.indexOf(playerTab), PLAYER_TABS.length);
+    if (next === null) return;
     e.preventDefault();
     e.stopPropagation();
     setPlayerTab(PLAYER_TABS[next]);
@@ -127,47 +110,15 @@ export const PlayerPanel: React.FC<PlayerPanelProps> = React.memo(({ panelRef, p
 
       <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(playerTab)}>
         {playerTab === 'queue' ? (
-          <PlayerQueuePanel
-            loc={props.loc}
-            queue={props.queue}
-            queueLookup={props.queueLookup}
-            isPlaybackPlaying={status.state === 'Playing'}
-            handleCycleLoopMode={props.handleCycleLoopMode}
-            handleToggleShuffle={props.handleToggleShuffle}
-            handleToggleInfinityQueue={props.handleToggleInfinityQueue}
-            infinityQueue={props.infinityQueue}
-            handlePickFiles={props.handlePickFiles}
-            setIsSaveQueueModalOpen={props.setIsSaveQueueModalOpen}
-            handleClearQueue={props.handleClearQueue}
-            setActiveTab={props.setActiveTab}
-            handlePlayQueueIndex={props.handlePlayQueueIndex}
-            handleOpenCoverPicker={props.handleOpenCoverPicker}
-            handleUploadCustomCoverDirect={props.handleUploadCustomCoverDirect}
-            handleOpenContainingFolder={props.handleOpenContainingFolder}
-            handleOpenAlbumInLibrary={props.handleOpenAlbumInLibrary}
-            setStatsModalTrack={props.setStatsModalTrack}
-            setTrackToAddToPlaylist={props.setTrackToAddToPlaylist}
-            setShowPlaylistModal={props.setShowPlaylistModal}
-            formatTime={props.formatTime}
-            handleMoveQueueItem={props.handleMoveQueueItem}
-            handleMoveQueueItems={props.handleMoveQueueItems}
-            handleMoveShuffleItems={props.handleMoveShuffleItems}
-            handleCleanupQueue={props.handleCleanupQueue}
-            handleRemoveFromQueue={props.handleRemoveFromQueue}
-            handleRemoveQueueItems={props.handleRemoveQueueItems}
-          />
+          <PlayerQueuePanel {...props} />
         ) : (
           <div className="h-105">
             <LyricsView
-              trackTitle={effectiveDisplayTitle}
-              trackArtist={effectiveDisplayArtist}
-              trackAlbum={currentAlbum?.title || status.current_track?.album || null}
-              trackPath={currentPlayingTrack?.path || status.current_track?.uri || filePath || null}
+              {...lyricsTrack({ status, ...props })}
               trackId={status.current_track?.track_id ?? null}
-              durationSec={status.duration_ms ? status.duration_ms / 1000 : null}
               currentPositionMs={currentPositionMs(status.position_ms)}
-              currentLang={language}
-              onSeek={handleSeek}
+              currentLang={props.language}
+              onSeek={props.handleSeek}
             />
           </div>
         )}
@@ -175,5 +126,3 @@ export const PlayerPanel: React.FC<PlayerPanelProps> = React.memo(({ panelRef, p
     </Card>
   );
 });
-
-PlayerPanel.displayName = 'PlayerPanel';

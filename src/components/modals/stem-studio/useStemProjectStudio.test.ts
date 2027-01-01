@@ -5,7 +5,7 @@ import { getTranslations } from '../../../i18n';
 import { invokeMock } from '../../../test/ipcMock';
 import { livePlayback } from '../../../state/livePlayback';
 import type { StemChannel, StemProject, StemProjectMix } from '../../../types/analysis';
-import { useStemProjectStudio } from './useStemProjectStudio';
+import { DEFAULT_MIX, useStemProjectStudio } from './useStemProjectStudio';
 
 type Handler = (event: { payload: unknown }) => void;
 const listeners = vi.hoisted(() => new Map<string, Handler>());
@@ -33,7 +33,6 @@ afterEach(() => {
 
 const opened = {
   projectId: 1,
-  isOpen: true,
   isPlaying: false,
   currentTimeMs: 0,
   playingTrackId: null as number | null,
@@ -58,9 +57,8 @@ describe('useStemProjectStudio', () => {
     await settle();
     expect(calls('load_stem_project')).toHaveLength(1);
 
-    view.rerender({ ...opened, isOpen: false });
-    view.rerender(opened);
-    await settle();
+    view.unmount();
+    await renderStudio();
     expect(calls('load_stem_project')).toHaveLength(2);
   });
 
@@ -79,14 +77,30 @@ describe('useStemProjectStudio', () => {
     expect(calls('load_stem_project').map(([, args]) => args.projectId)).toEqual([2]);
   });
 
+  const withSavedMix = (mix: Partial<StemProjectMix>) =>
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'get_stem_project') return project(1);
+      return command === 'get_stem_project_mixes' ? [{ project_id: 1, channels: {}, master_volume: 1, ...mix }] : undefined;
+    });
+
+  it('goes back to the default mix, and says so', async () => {
+    withSavedMix({ name: 'Karaoke', channels: { vocals: { volume: 0, pan: 0, mute: true, solo: false } } });
+    const view = await renderStudio();
+    act(() => view.result.current.loadMix('Karaoke'));
+    expect(view.result.current.mix.channels[0].mute).toBe(true);
+
+    act(() => view.result.current.loadMix(DEFAULT_MIX));
+    expect(view.result.current.activeMixName).toBe(DEFAULT_MIX);
+    expect(view.result.current.mix.channels).toEqual([vocals]);
+  });
+
   it('a mix saved with master volume 0 loads as 0', async () => {
+    withSavedMix({ name: 'Silent', master_volume: 0 });
     const view = await renderStudio();
     act(() => {
-      view.result.current.loadMix({
-        project_id: 1, name: 'Silent', is_default: false, channels: {}, master_volume: 0, updated_at: '',
-      });
+      view.result.current.loadMix('Silent');
     });
-    expect(view.result.current.masterVolume).toBe(0);
+    expect(view.result.current.mix.master_volume).toBe(0);
     expect(invokeMock).toHaveBeenLastCalledWith('apply_stem_project_mix', { channels: [vocals], masterVolume: 0 });
   });
 
@@ -104,7 +118,7 @@ describe('useStemProjectStudio', () => {
 
   it('saving a mix keeps the faders and lists the new mix', async () => {
     const view = await renderStudio();
-    act(() => view.result.current.updateChannels(1, (prev) => prev.map((ch) => ({ ...ch, volume: 0.2, mute: true }))));
+    act(() => view.result.current.changeChannel('vocals', () => ({ volume: 0.2, mute: true })));
 
     const saved = { project_id: 1, name: 'Karaoke' } as StemProjectMix;
     invokeMock.mockImplementation(async (command: string) => {
@@ -116,7 +130,7 @@ describe('useStemProjectStudio', () => {
     });
     await settle();
 
-    expect(view.result.current.channels).toEqual([{ ...vocals, volume: 0.2, mute: true }]);
+    expect(view.result.current.mix.channels).toEqual([{ ...vocals, volume: 0.2, mute: true }]);
     expect(view.result.current.activeMixName).toBe('Karaoke');
     expect(view.result.current.mixes).toEqual([saved]);
   });
@@ -124,8 +138,8 @@ describe('useStemProjectStudio', () => {
   it('sends the mix on screen again after the stems are reloaded', async () => {
     const view = await renderStudio();
     act(() => {
-      view.result.current.setMasterVolume(0.5);
-      view.result.current.updateChannels(0.5, (prev) => prev.map((ch) => ({ ...ch, volume: 0.2, mute: true })));
+      view.result.current.changeMix((mix) => ({ ...mix, master_volume: 0.5 }));
+      view.result.current.changeChannel('vocals', () => ({ volume: 0.2, mute: true }));
     });
     invokeMock.mockClear();
     await act(() => view.result.current.switchToStems(true));
@@ -149,5 +163,16 @@ describe('useStemProjectStudio', () => {
     );
     expect(view.result.current.project?.status).toBe('failed');
     expect(view.result.current.error).toBe('Disk full');
+  });
+
+  it('stops saying that a ZIP is being made when it fails', async () => {
+    const view = await renderStudio();
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'pick_save_destination') return '/out/stems.zip';
+      throw new Error('disk full');
+    });
+    await act(() => view.result.current.exportZip());
+    expect(view.result.current.exportNotice).toBeNull();
+    expect(view.result.current.error).toContain('disk full');
   });
 });

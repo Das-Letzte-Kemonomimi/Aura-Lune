@@ -16,7 +16,7 @@ interface CategoryDetailViewProps {
   onOpenCollection: (item: CatalogItem) => void;
 }
 
-export const CategoryDetailView: React.FC<CategoryDetailViewProps> = React.memo(({
+export const CategoryDetailView: React.FC<CategoryDetailViewProps> = ({
   loc,
   category,
   sections,
@@ -72,4 +72,4 @@ export const CategoryDetailView: React.FC<CategoryDetailViewProps> = React.memo(
       )}
     </div>
   );
-});
+};

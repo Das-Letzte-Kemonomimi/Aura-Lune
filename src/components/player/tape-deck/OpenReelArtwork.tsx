@@ -1,25 +1,34 @@
 import React from 'react';
-import { tapePathD, type TapeVisualTheme } from '../tapeThemes';
+import { tapePathD, type ReelTheme } from '../tapeThemes';
+import type { TapeRadii } from './useReelSpin';
 
 interface OpenReelPlateProps {
-  theme: TapeVisualTheme;
+  theme: ReelTheme;
+  radii: TapeRadii;
+  /** Keeps the gradient ids of two decks apart. */
+  uid: string;
+  packId: string;
+  spoolId: string;
   isPlaying: boolean;
-  leftTapeRadius: number;
-  rightTapeRadius: number;
-  packGradId: string;
-  chassisGradId: string;
 }
 
 /** The parts of the open-reel deck that do not turn. */
-export const OpenReelPlate: React.FC<OpenReelPlateProps> = ({
-  theme,
-  isPlaying,
-  leftTapeRadius,
-  rightTapeRadius,
-  packGradId,
-  chassisGradId,
-}) => (
+export const OpenReelPlate: React.FC<OpenReelPlateProps> = ({ theme, radii, uid, packId, spoolId, isPlaying }) => (
   <>
+    <defs>
+      {/* Brushed chassis plate */}
+      <linearGradient id={`${uid}-chassisGrad`} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="rgba(30, 27, 50, 0.9)" />
+        <stop offset="100%" stopColor="rgba(12, 10, 22, 0.95)" />
+      </linearGradient>
+      {/* Metal of the NAB reels, which are drawn in their own layers */}
+      <linearGradient id={spoolId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={theme.spoolStart} />
+        <stop offset="50%" stopColor={theme.spoolMid} />
+        <stop offset="100%" stopColor={theme.spoolEnd} />
+      </linearGradient>
+    </defs>
+
     {/* Outer deck plate with corner screws */}
     <rect
       x="10"
@@ -27,7 +36,7 @@ export const OpenReelPlate: React.FC<OpenReelPlateProps> = ({
       width="220"
       height="133"
       rx="10"
-      fill={`url(#${chassisGradId})`}
+      fill={`url(#${uid}-chassisGrad)`}
       stroke="rgba(255,255,255,0.08)"
       strokeWidth="1"
     />
@@ -83,7 +92,7 @@ export const OpenReelPlate: React.FC<OpenReelPlateProps> = ({
 
     {/* Tape path joining the reels, guide roller, head block, and pinch/capstan */}
     <path
-      d={tapePathD(leftTapeRadius, rightTapeRadius)}
+      d={tapePathD(radii)}
       fill="none"
       stroke={theme.tapePath}
       strokeWidth="2.8"
@@ -92,24 +101,21 @@ export const OpenReelPlate: React.FC<OpenReelPlateProps> = ({
     />
 
     {/* Left & right tape packs */}
-    <circle
-      cx="65"
-      cy="60"
-      r={leftTapeRadius}
-      fill={`url(#${packGradId})`}
-      stroke={theme.badgeBorder}
-      strokeOpacity="0.65"
-      strokeWidth="0.8"
-    />
-    <circle
-      cx="175"
-      cy="60"
-      r={rightTapeRadius}
-      fill={`url(#${packGradId})`}
-      stroke={theme.badgeBorder}
-      strokeOpacity="0.65"
-      strokeWidth="0.8"
-    />
+    {[
+      [65, radii.left],
+      [175, radii.right],
+    ].map(([cx, r]) => (
+      <circle
+        key={cx}
+        cx={cx}
+        cy="60"
+        r={r}
+        fill={`url(#${packId})`}
+        stroke={theme.badgeBorder}
+        strokeOpacity="0.65"
+        strokeWidth="0.8"
+      />
+    ))}
 
     {/* Lower transport / head shield */}
     <rect
@@ -142,19 +148,19 @@ export const OpenReelPlate: React.FC<OpenReelPlateProps> = ({
 interface OpenReelHubProps {
   /** Horizontal centre of the reel in the deck's viewBox. */
   cx: number;
-  spoolGradId: string;
+  spoolId: string;
   hubColor: string;
 }
 
 /** One open reel with its three spokes, drawn around (cx, 60). */
-export const OpenReelHub: React.FC<OpenReelHubProps> = ({ cx, spoolGradId, hubColor }) => (
+export const OpenReelHub: React.FC<OpenReelHubProps> = ({ cx, spoolId, hubColor }) => (
   <>
-    <circle cx={cx} cy="60" r="40" fill="none" stroke={`url(#${spoolGradId})`} strokeWidth="2" />
+    <circle cx={cx} cy="60" r="40" fill="none" stroke={`url(#${spoolId})`} strokeWidth="2" />
     <circle cx={cx} cy="60" r="37" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.5" />
-    <path d={`M ${cx} 46 L ${cx - 4} 24 L ${cx + 4} 24 Z`} fill={`url(#${spoolGradId})`} />
-    <path d={`M ${cx - 12} 67 L ${cx - 33} 76 L ${cx - 29} 82 Z`} fill={`url(#${spoolGradId})`} />
-    <path d={`M ${cx + 12} 67 L ${cx + 33} 76 L ${cx + 29} 82 Z`} fill={`url(#${spoolGradId})`} />
-    <circle cx={cx} cy="60" r="14" fill={hubColor} stroke={`url(#${spoolGradId})`} strokeWidth="1.6" />
+    <path d={`M ${cx} 46 L ${cx - 4} 24 L ${cx + 4} 24 Z`} fill={`url(#${spoolId})`} />
+    <path d={`M ${cx - 12} 67 L ${cx - 33} 76 L ${cx - 29} 82 Z`} fill={`url(#${spoolId})`} />
+    <path d={`M ${cx + 12} 67 L ${cx + 33} 76 L ${cx + 29} 82 Z`} fill={`url(#${spoolId})`} />
+    <circle cx={cx} cy="60" r="14" fill={hubColor} stroke={`url(#${spoolId})`} strokeWidth="1.6" />
     <circle cx={cx} cy="60" r="4.5" fill="#09070f" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" />
   </>
 );

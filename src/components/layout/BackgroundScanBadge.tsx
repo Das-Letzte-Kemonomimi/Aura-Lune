@@ -22,7 +22,7 @@ export const BackgroundScanBadge: React.FC<BackgroundScanBadgeProps> = ({
   if (!libraryRefresh.running) return null;
 
   const { phase, processed, total } = libraryRefresh;
-  const phaseLabel = phase ? loc.library.refreshPhases[phase] : loc.library.refreshPhases.preparing;
+  const phaseLabel = loc.library.refreshPhases[phase || 'preparing'];
   const title = phase === 'release-covers' ? loc.library.releaseCovers.menu : loc.notifications.scanBackground;
   const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : null;
 

@@ -1,21 +1,7 @@
-export type ParametricFilterType =
-  | 'peak'
-  | 'low-shelf'
-  | 'high-shelf'
-  | 'low_shelf'
-  | 'high_shelf';
+/** Maths of the EQ curves: the response of a filter, and the 20 Hz - 20 kHz chart it is drawn on. */
 
-export function normalizeFilterType(t: string | undefined): 'peak' | 'low-shelf' | 'high-shelf' {
-  if (!t) return 'peak';
-  const lower = t.toLowerCase();
-  if (lower === 'low-shelf' || lower === 'low_shelf' || lower === 'lsc' || lower === 'lsq' || lower === 'ls') {
-    return 'low-shelf';
-  }
-  if (lower === 'high-shelf' || lower === 'high_shelf' || lower === 'hsc' || lower === 'hsq' || lower === 'hs') {
-    return 'high-shelf';
-  }
-  return 'peak';
-}
+/** Mirrors `domain::ParametricFilterType`; the backend always answers with these spellings. */
+export type ParametricFilterType = 'peak' | 'low-shelf' | 'high-shelf';
 
 export interface ParametricBandDto {
   id: string;
@@ -57,167 +43,109 @@ export const PEQ_BAND_COLORS = [
   '#fb923c', // Orange
 ];
 
+/** `|c0 + c1 z^-1 + c2 z^-2|^2` on the unit circle at `w` rad/sample. */
+function powerAt(c0: number, c1: number, c2: number, w: number): number {
+  const re = c0 + c1 * Math.cos(w) + c2 * Math.cos(2 * w);
+  const im = c1 * Math.sin(w) + c2 * Math.sin(2 * w);
+  return re * re + im * im;
+}
+
 /**
- * Computes the frequency response (gain in dB) of a single biquad filter
- * at frequency f (Hz) with sampling rate fs = 48000 Hz,
- * using the standard formulas of Robert Bristow-Johnson's Audio EQ Cookbook.
+ * Response in dB at `freq` of a filter from Robert Bristow-Johnson's Audio EQ Cookbook: `w0` is its
+ * centre in rad/sample and `alpha` its width.
  */
+export function cookbookResponseDb(
+  shape: ParametricFilterType,
+  w0: number,
+  alpha: number,
+  gainDb: number,
+  freq: number,
+  sampleRate: number,
+): number {
+  const w = (2 * Math.PI * freq) / sampleRate;
+  const A = Math.pow(10, gainDb / 40);
+  let power: number;
+  if (shape === 'peak') {
+    const b1 = -2 * Math.cos(w0);
+    power = powerAt(1 + alpha * A, b1, 1 - alpha * A, w) / powerAt(1 + alpha / A, b1, 1 - alpha / A, w);
+  } else {
+    // A high shelf is a low shelf with the frequency axis turned around.
+    const side = shape === 'low-shelf' ? 1 : -1;
+    const cos = side * Math.cos(w0);
+    const slope = 2 * Math.sqrt(A) * alpha;
+    const b0 = A + 1 - (A - 1) * cos;
+    const b1 = side * 2 * (A - 1 - (A + 1) * cos);
+    const a0 = A + 1 + (A - 1) * cos;
+    const a1 = side * -2 * (A - 1 + (A + 1) * cos);
+    power = (A * A * powerAt(b0 + slope, b1, b0 - slope, w)) / powerAt(a0 + slope, a1, a0 - slope, w);
+  }
+  return 10 * Math.log10(Math.max(1e-12, power));
+}
+
+/** Response in dB at `f` Hz of one parametric band, at 48 kHz. */
 export function calculateBiquadResponseDb(
   f: number,
   filterType: ParametricFilterType,
   f0: number,
   gainDb: number,
   q: number,
-  fs: number = 48000
 ): number {
-  const normType = normalizeFilterType(filterType);
-  if (gainDb === 0 && normType === 'peak') return 0;
-
-  const w0 = (2 * Math.PI * f0) / fs;
-  const cosW0 = Math.cos(w0);
-  const sinW0 = Math.sin(w0);
-  const safeQ = Math.max(0.05, q);
-  const alpha = sinW0 / (2 * safeQ);
-  const A = Math.pow(10, gainDb / 40); // sqrt(10^(gainDb/20))
-
-  let b0 = 1;
-  let b1 = 0;
-  let b2 = 0;
-  let a0 = 1;
-  let a1 = 0;
-  let a2 = 0;
-
-  switch (normType) {
-    case 'peak': {
-      b0 = 1 + alpha * A;
-      b1 = -2 * cosW0;
-      b2 = 1 - alpha * A;
-      a0 = 1 + alpha / A;
-      a1 = -2 * cosW0;
-      a2 = 1 - alpha / A;
-      break;
-    }
-    case 'low-shelf': {
-      const sqrtA2 = 2 * Math.sqrt(A) * alpha;
-      b0 = A * (A + 1 - (A - 1) * cosW0 + sqrtA2);
-      b1 = 2 * A * (A - 1 - (A + 1) * cosW0);
-      b2 = A * (A + 1 - (A - 1) * cosW0 - sqrtA2);
-      a0 = A + 1 + (A - 1) * cosW0 + sqrtA2;
-      a1 = -2 * (A - 1 + (A + 1) * cosW0);
-      a2 = A + 1 + (A - 1) * cosW0 - sqrtA2;
-      break;
-    }
-    case 'high-shelf': {
-      const sqrtA2 = 2 * Math.sqrt(A) * alpha;
-      b0 = A * (A + 1 + (A - 1) * cosW0 + sqrtA2);
-      b1 = -2 * A * (A - 1 + (A + 1) * cosW0);
-      b2 = A * (A + 1 + (A - 1) * cosW0 - sqrtA2);
-      a0 = A + 1 - (A - 1) * cosW0 + sqrtA2;
-      a1 = 2 * (A - 1 - (A + 1) * cosW0);
-      a2 = A + 1 - (A - 1) * cosW0 - sqrtA2;
-      break;
-    }
-  }
-
-  // Normalise the coefficients by a0
-  const nb0 = b0 / a0;
-  const nb1 = b1 / a0;
-  const nb2 = b2 / a0;
-  const na1 = a1 / a0;
-  const na2 = a2 / a0;
-
-  // Compute the magnitude of the transfer function H(e^(j*w)) at frequency f
-  const w = (2 * Math.PI * f) / fs;
-  const cosW = Math.cos(w);
-  const sinW = Math.sin(w);
-  const cos2W = Math.cos(2 * w);
-  const sin2W = Math.sin(2 * w);
-
-  const numReal = nb0 + nb1 * cosW + nb2 * cos2W;
-  const numImag = -(nb1 * sinW + nb2 * sin2W);
-
-  const denReal = 1 + na1 * cosW + na2 * cos2W;
-  const denImag = -(na1 * sinW + na2 * sin2W);
-
-  const numMagSq = numReal * numReal + numImag * numImag;
-  const denMagSq = denReal * denReal + denImag * denImag;
-
-  if (denMagSq < 1e-12) return 0;
-  const magSq = numMagSq / denMagSq;
-  if (magSq <= 1e-12) return -60;
-
-  return 10 * Math.log10(magSq);
+  if (gainDb === 0) return 0;
+  const w0 = (2 * Math.PI * f0) / 48000;
+  const alpha = Math.sin(w0) / (2 * Math.max(0.05, q));
+  return cookbookResponseDb(filterType, w0, alpha, gainDb, f, 48000);
 }
 
-/**
- * Generates a series of [x, y] points for the frequency curve chart (logarithmic X scale from 20 Hz to 20 kHz).
- */
+export interface CurvePoint {
+  freq: number;
+  db: number;
+}
+
+const CHART_MIN_HZ = 20;
+const CHART_MAX_HZ = 20000;
+
+/** `count` log-spaced frequencies from `min` to `max` (inclusive). */
+export function logFrequencyGrid(count: number, min = CHART_MIN_HZ, max = CHART_MAX_HZ): number[] {
+  const last = Math.max(1, count - 1);
+  return Array.from({ length: count }, (_, i) => min * (max / min) ** (i / last));
+}
+
+/** Response of the whole parametric EQ over 20 Hz to 20 kHz, cut to the range of the chart. */
 export function generateFrequencyResponseCurve(
   bands: ParametricBandDto[],
   preampDb: number,
-  enabled: boolean = true,
-  numPoints: number = 180
-): Array<{ freq: number; db: number }> {
-  const points: Array<{ freq: number; db: number }> = [];
-  const minLog = Math.log10(20);
-  const maxLog = Math.log10(20000);
-
-  const activeBands = enabled ? bands.filter((b) => b.enabled) : [];
-  const effectivePreamp = enabled ? preampDb : 0;
-
-  for (let i = 0; i <= numPoints; i++) {
-    const logF = minLog + (i / numPoints) * (maxLog - minLog);
-    const freq = Math.pow(10, logF);
-
-    let totalDb = effectivePreamp;
-    for (const band of activeBands) {
-      totalDb += calculateBiquadResponseDb(
-        freq,
-        band.filter_type,
-        band.freq,
-        band.gain_db,
-        band.q
-      );
-    }
-
-    points.push({ freq, db: Math.max(-28, Math.min(16, totalDb)) });
-  }
-
-  return points;
+  enabled = true,
+  numPoints = 180,
+): CurvePoint[] {
+  const activeBands = enabled ? bands.filter((band) => band.enabled) : [];
+  return logFrequencyGrid(numPoints + 1).map((freq) => {
+    const total = activeBands.reduce(
+      (sum, band) => sum + calculateBiquadResponseDb(freq, band.filter_type, band.freq, band.gain_db, band.q),
+      enabled ? preampDb : 0,
+    );
+    return { freq, db: Math.max(-28, Math.min(16, total)) };
+  });
 }
 
-/**
- * Converts a frequency (Hz) to a normalised X position (0..1) on the logarithmic 20 Hz - 20 kHz scale.
- */
+/** Position (0..1) of a frequency on the logarithmic axis of the chart. */
 export function freqToNormX(freq: number): number {
-  const minLog = Math.log10(20);
-  const maxLog = Math.log10(20000);
-  const logF = Math.log10(Math.max(20, Math.min(20000, freq)));
-  return (logF - minLog) / (maxLog - minLog);
+  const clamped = Math.max(CHART_MIN_HZ, Math.min(CHART_MAX_HZ, freq));
+  return Math.log(clamped / CHART_MIN_HZ) / Math.log(CHART_MAX_HZ / CHART_MIN_HZ);
 }
 
-/**
- * Converts a normalised X position (0..1) to a frequency in Hz.
- */
+/** Frequency in Hz at a position (0..1) of the axis. */
 export function normXToFreq(normX: number): number {
-  const minLog = Math.log10(20);
-  const maxLog = Math.log10(20000);
-  const clampedX = Math.max(0, Math.min(1, normX));
-  return Math.pow(10, minLog + clampedX * (maxLog - minLog));
+  return CHART_MIN_HZ * (CHART_MAX_HZ / CHART_MIN_HZ) ** Math.max(0, Math.min(1, normX));
 }
 
-/**
- * Converts a gain (dB in the -24..+12 range) to a normalised Y position (0..1, where 0 is the top +12dB and 1 the bottom -24dB).
- */
-export function gainToNormY(gainDb: number, minDb: number = -24, maxDb: number = 12): number {
+/** Position (0..1, from the top) of a gain on the chart. */
+export function gainToNormY(gainDb: number, minDb = -24, maxDb = 12): number {
   const clamped = Math.max(minDb, Math.min(maxDb, gainDb));
   return 1 - (clamped - minDb) / (maxDb - minDb);
 }
 
-/**
- * Converts a Y position (0..1) to a dB gain in the -24..+12 range.
- */
-export function normYToGain(normY: number, minDb: number = -24, maxDb: number = 12): number {
+/** Gain in dB at a position (0..1, from the top) of the chart. */
+export function normYToGain(normY: number, minDb = -24, maxDb = 12): number {
   const clamped = Math.max(0, Math.min(1, normY));
   return minDb + (1 - clamped) * (maxDb - minDb);
 }

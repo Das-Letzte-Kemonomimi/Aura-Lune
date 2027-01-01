@@ -28,15 +28,15 @@ export function trackForStats(status: PlaybackStatus, filePath: string | null, u
 }
 
 /** Radio and other web streams have no album to find a cover for. */
-export function isStreamTrack(status: PlaybackStatus): boolean {
+export function isStreamTrack(status: PlaybackStatus, filePath: string | null): boolean {
   const current = status.current_track;
-  return isRadioStationItem(current) || isStreamUri(current?.uri);
+  return isRadioStationItem(current) || isStreamUri(current?.uri ?? filePath);
 }
 
 /** The album to match a cover for; a stand-in (`id: 0`) for a song whose album is not in the library. */
 export function albumForCover(
-  currentAlbum: AlbumRecord | null | undefined,
-  track: TrackRecord | null | undefined,
+  currentAlbum: AlbumRecord | null,
+  track: TrackRecord | null,
   albums: readonly AlbumRecord[],
   status: PlaybackStatus,
 ): AlbumRecord {

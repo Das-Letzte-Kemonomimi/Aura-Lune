@@ -1,52 +1,23 @@
-import React, { useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { invoke, errorMessage } from '../../api/ipc';
-import {
-  FileCode,
-  Play,
-  ListPlus,
-  AlertCircle,
-} from '../ui/icons';
+import { FileCode, Play, ListPlus, AlertCircle } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
+import type { CueSheet, CueTrack } from '../../types/library';
 import { fmt } from '../../utils/fmt';
 import { formatTime } from '../../utils/timeFormat';
 import { Button, Callout, Card, FieldLabel, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea, TextField } from '../ui';
 
-export interface CueTrackDto {
-  number: number;
-  title: string;
-  performer: string | null;
-  /** The file this track plays from, as the sheet names it. */
-  audio_file: string;
-  start_offset_ms: number;
-  end_offset_ms: number | null;
-  duration_ms: number | null;
-}
-
-export interface CueSheetDto {
-  file_path: string;
-  album_title: string | null;
-  album_artist: string | null;
-  genre: string | null;
-  date: string | null;
-  tracks: CueTrackDto[];
-}
-
 interface CueSheetModalProps {
-  currentLang?: Language;
+  currentLang: Language;
   onClose: () => void;
-  onPlayCueTrack: (track: CueTrackDto) => void;
-  onAddCueTracksToQueue: (sheet: CueSheetDto) => void;
+  onPlayCueTrack: (track: CueTrack) => void;
+  onAddCueTracksToQueue: (sheet: CueSheet) => void;
 }
 
-export const CueSheetModal: React.FC<CueSheetModalProps> = ({
-  currentLang = 'pl',
-  onClose,
-  onPlayCueTrack,
-  onAddCueTracksToQueue,
-}) => {
+export function CueSheetModal({ currentLang, onClose, onPlayCueTrack, onAddCueTracksToQueue }: CueSheetModalProps) {
   const loc = getTranslations(currentLang);
   const [cueContent, setCueContent] = useState('');
-  const [parsedSheet, setParsedSheet] = useState<CueSheetDto | null>(null);
+  const [parsedSheet, setParsedSheet] = useState<CueSheet | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [audioTargetOverride, setAudioTargetOverride] = useState('');
   const titleId = useId();
@@ -57,16 +28,11 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
       return;
     }
 
+    setError(null);
     try {
-      setError(null);
-      const sheet = await invoke<CueSheetDto>('parse_cue_sheet_content', {
-        cueContent,
-      });
+      const sheet = await invoke<CueSheet>('parse_cue_sheet_content', { cueContent });
       setParsedSheet(sheet);
-      const firstFile = sheet.tracks[0]?.audio_file;
-      if (firstFile) {
-        setAudioTargetOverride(firstFile);
-      }
+      setAudioTargetOverride((prev) => sheet.tracks.at(0)?.audio_file || prev);
     } catch (err: unknown) {
       setError(errorMessage(err) || loc.cueSheet.parseError);
     }
@@ -76,7 +42,7 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
   const hasSeveralFiles = fileCount > 1;
   const hasSharedFile = parsedSheet !== null && fileCount < parsedSheet.tracks.length;
   // The typed file name can only stand for the one file of the sheet.
-  const withChosenFile = (track: CueTrackDto): CueTrackDto =>
+  const withChosenFile = (track: CueTrack): CueTrack =>
     hasSeveralFiles ? track : { ...track, audio_file: audioTargetOverride };
 
   return (
@@ -116,7 +82,7 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
               <h3 className="text-base font-semibold text-fg">{parsedSheet.album_title || 'Album CUE'}</h3>
               <p className="mt-1 text-ui text-fg-secondary">
                 {parsedSheet.album_artist} {parsedSheet.date ? `(${parsedSheet.date})` : ''} •{' '}
-                {fmt(loc.cueSheet.tracksCount, String(parsedSheet.tracks.length))}
+                {fmt(loc.cueSheet.tracksCount, parsedSheet.tracks.length)}
               </p>
               {!hasSeveralFiles && (
                 <label className="mt-2 flex items-center gap-1.5 text-ui text-fg-secondary">
@@ -138,7 +104,7 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
                 <Card key={track.number} padding="none" className="flex items-center justify-between px-3 py-2">
                   <div className="flex items-center gap-2.5">
                     <span className="w-5.5 text-ui font-bold text-fg-muted">
-                      {track.number < 10 ? `0${track.number}` : track.number}
+                      {String(track.number).padStart(2, '0')}
                     </span>
                     <div>
                       <div className="text-sm font-semibold text-fg">{track.title}</div>
@@ -192,4 +158,4 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
       )}
     </ModalShell>
   );
-};
+}

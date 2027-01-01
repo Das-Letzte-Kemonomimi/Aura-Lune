@@ -6,7 +6,7 @@ import type { SlideProps } from './slideProps';
 
 /** The #1 artist with covers of their own albums. */
 export const TopArtistSlide = React.memo(function TopArtistSlide({ recap, loc, format }: SlideProps) {
-  const top = recap.tops.artists[0];
+  const top = recap.tops.artists.at(0);
   if (!top) return null;
   return (
     <CoverPoster lead={loc.recapModal.topArtistLead} covers={artistCovers(recap)}>

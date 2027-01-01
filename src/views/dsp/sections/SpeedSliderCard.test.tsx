@@ -50,6 +50,21 @@ describe('SpeedSliderCard', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('leaves the speed alone when the field is only visited, also after Escape', () => {
+    const { onChange, field } = renderCard(vi.fn(), 1.234);
+    fireEvent.focus(field);
+    fireEvent.blur(field);
+    fireEvent.focus(field);
+    fireEvent.keyDown(field, { key: 'Escape' });
+    fireEvent.blur(field);
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: '1.4' } });
+    fireEvent.blur(field);
+    expect(onChange).toHaveBeenCalledWith(1.4);
+  });
+
   it('steps with the arrow keys, finer with Shift', () => {
     const { onChange, field } = renderCard();
     fireEvent.focus(field);

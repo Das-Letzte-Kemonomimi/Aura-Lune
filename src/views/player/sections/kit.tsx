@@ -5,7 +5,7 @@ import { cn } from '../../../utils/cn';
 /** The one quiet look of every button in the two tool rows. */
 const kitClass = 'h-7 shrink-0 gap-1.5 rounded-md border-transparent bg-transparent px-2 py-0 text-xs font-medium';
 
-export interface KitButtonProps extends Omit<React.ComponentProps<'button'>, 'aria-pressed'> {
+interface KitButtonProps extends Omit<React.ComponentProps<'button'>, 'aria-pressed'> {
   icon?: React.ReactNode;
   /** Set for a toggle or a tool that can be on; lights up in cyan. Leave out for a plain action. */
   pressed?: boolean;

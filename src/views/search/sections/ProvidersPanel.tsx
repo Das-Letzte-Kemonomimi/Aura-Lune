@@ -1,124 +1,56 @@
 import React, { useId, useState } from 'react';
-import {
-  AlertCircle,
-  Check,
-  Globe,
-  HardDrive,
-  Users,
-  Wrench,
-} from '../../../components/ui/icons';
-import {
-  Badge,
-  Button,
-  Callout,
-  Card,
-  Skeleton,
-} from '../../../components/ui';
+import { AlertCircle, Check, Globe, HardDrive, Users, Wrench } from '../../../components/ui/icons';
+import { Badge, Button, Callout, Card, Skeleton } from '../../../components/ui';
 import { ToggleSwitch } from '../../../components/common/ToggleSwitch';
-import type {
-  ProviderCacheStats,
-  ProviderStatus,
-  YouTubeStreamQuality,
-} from '../../../types/integrations';
+import type { useProvidersConfig } from '../../../hooks/useProvidersConfig';
+import type { ProviderStatus } from '../../../types/integrations';
 import type { ExternalToolsStatus } from '../../../types/tools';
 import { toolSourceLabel, youtubeNeedsTools } from '../../settings/tools/toolsModel';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
-import { resolveSearchCopy } from '../searchCopy';
+import { resolveSearchCopy, type SearchCopy } from '../searchCopy';
 import { YouTubeAuthForm } from './YouTubeAuthForm';
 import { SelfHostedAuthForm } from './SelfHostedAuthForm';
 import { SearchSuggestionsCard } from './SearchSuggestionsCard';
 import { StreamCacheCard } from './StreamCacheCard';
 import { YouTubeQualityRow } from './YouTubeQualityRow';
 
+type ProvidersConfig = ReturnType<typeof useProvidersConfig>;
+
 export interface ProvidersPanelProps {
   loc: Translations;
-  providers: ProviderStatus[];
-  /** The provider list has not arrived yet: placeholders hold its place. */
-  isLoading?: boolean;
-  activeProvider: ProviderStatus | null;
-  cacheStats?: ProviderCacheStats | null;
-  toolsStatus?: ExternalToolsStatus | null;
-  isSubmitting: boolean;
-  authError: string | null;
-  onClearError: () => void;
-  onToggleProviderEnabled: (providerId: string, enabled: boolean) => Promise<unknown>;
-  onSignInYouTube: (cookie: string) => Promise<boolean>;
-  onOpenYouTubeBrowserAuth?: () => Promise<boolean>;
-  onImportYouTubeBrowserCookies?: (options?: { quietNoSession?: boolean }) => Promise<boolean>;
-  onConfigureNavidrome: (serverUrl: string, username: string, password: string) => Promise<boolean>;
-  onConfigureJellyfin?: (serverUrl: string, username: string, password: string) => Promise<boolean>;
-  onSignOutProvider: (providerId: string) => Promise<boolean>;
-  onSwitchToGuestMode: () => Promise<void>;
-  onUpdateCacheSettings?: (cacheEnabled: boolean, maxCacheMb: number) => Promise<unknown>;
-  youtubeQuality?: YouTubeStreamQuality;
-  onChangeYouTubeQuality?: (quality: YouTubeStreamQuality) => Promise<unknown>;
-  onClearStreamCache?: () => Promise<void>;
+  config: ProvidersConfig;
+  onClearStreamCache: () => Promise<void>;
   /** Opens Settings → External tools (yt-dlp and Deno are managed there). */
-  onManageTools?: () => void;
+  onManageTools: () => void;
 }
 
-type SelfHostedId = 'navidrome' | 'jellyfin';
+const isSelfHosted = (provider: ProviderStatus) => provider.id === 'navidrome' || provider.id === 'jellyfin';
 
-function isSelfHostedId(id: string): id is SelfHostedId {
-  return id === 'navidrome' || id === 'jellyfin';
-}
-
-/** Shared body used by both the `Settings → Providers` tab and the quick-setup modal. */
-export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
-  loc,
-  providers,
-  isLoading = false,
-  activeProvider,
-  cacheStats,
-  youtubeQuality = 'best',
-  onChangeYouTubeQuality,
-  toolsStatus,
-  isSubmitting,
-  authError,
-  onClearError,
-  onToggleProviderEnabled,
-  onSignInYouTube,
-  onOpenYouTubeBrowserAuth,
-  onImportYouTubeBrowserCookies,
-  onConfigureNavidrome,
-  onConfigureJellyfin,
-  onSignOutProvider,
-  onSwitchToGuestMode,
-  onUpdateCacheSettings,
-  onClearStreamCache,
-  onManageTools,
-}) => {
+/** Body of Settings → Providers: the streaming services, suggestions, the stream cache and guest mode. */
+export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({ loc, config, onClearStreamCache, onManageTools }) => {
   const copy = resolveSearchCopy(loc);
-  const id = useId();
-  const [expandedAuth, setExpandedAuth] = useState<'youtube' | SelfHostedId | null>(null);
+  const [openFormId, setOpenFormId] = useState<string | null>(null);
+  const { activeProvider, isSubmittingAuth } = config;
+  const isGuestInUse = activeProvider?.is_enabled && activeProvider.id === 'youtube' && activeProvider.auth_status.kind === 'guest';
 
-  const isGuestInUse =
-    Boolean(activeProvider?.is_enabled) &&
-    activeProvider?.id === 'youtube' &&
-    activeProvider.auth_status.kind === 'guest';
-
-  const toggleForm = (providerId: 'youtube' | SelfHostedId) => {
-    onClearError();
-    setExpandedAuth((cur) => (cur === providerId ? null : providerId));
+  const toggleForm = (providerId: string) => {
+    config.setAuthError(null);
+    setOpenFormId((open) => (open === providerId ? null : providerId));
   };
-
-  const handleToggleEnabled = async (provider: ProviderStatus, next: boolean) => {
-    onClearError();
-    await onToggleProviderEnabled(provider.id, next);
-    if (next && isSelfHostedId(provider.id) && provider.auth_status.kind === 'signed_out') {
-      setExpandedAuth(provider.id);
-    } else if (!next && expandedAuth === provider.id) {
-      setExpandedAuth(null);
-    }
+  const toggleEnabled = async (provider: ProviderStatus, next: boolean) => {
+    config.setAuthError(null);
+    await config.toggleProviderEnabled(provider.id, next);
+    if (next && isSelfHosted(provider) && provider.auth_status.kind === 'signed_out') setOpenFormId(provider.id);
+    else if (!next) setOpenFormId((open) => (open === provider.id ? null : open));
   };
 
   return (
     <div className="flex flex-col gap-4">
-      {authError && (
+      {config.authError && (
         <Callout tone="red" icon={<AlertCircle size={16} />}>
-          {authError}
+          {config.authError}
         </Callout>
       )}
 
@@ -127,7 +59,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
         <span className="label-caps px-1 text-fg-muted">{copy.streamingServicesLabel}</span>
 
         {/* Same heights as the three service cards, so nothing below moves when they arrive. */}
-        {isLoading && (
+        {config.isLoadingProviders && !config.hasLoadedProviders && (
           <>
             <Skeleton className="h-52 rounded-2xl" />
             <Skeleton className="h-19 rounded-2xl" />
@@ -135,11 +67,9 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
           </>
         )}
 
-        {providers.map((provider) => {
-          const isSignedIn = provider.auth_status.kind === 'signed_in';
-          const isGuest = provider.auth_status.kind === 'guest';
-          const isFormOpen = expandedAuth === provider.id;
-
+        {config.providers.map((provider) => {
+          const isFormOpen = openFormId === provider.id;
+          const closeForm = () => setOpenFormId(null);
           return (
             <Card
               key={provider.id}
@@ -149,83 +79,21 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                 provider.is_enabled ? 'border-accent-purple/45' : 'opacity-75',
               )}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tint text-fg">
-                    {isSelfHostedId(provider.id) ? <HardDrive size={18} /> : <Globe size={18} />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-fg">{provider.display_name}</span>
-                      {provider.is_default && (
-                        <Badge size="sm">{copy.defaultFreeBadge}</Badge>
-                      )}
-                      {isSelfHostedId(provider.id) && (
-                        <Badge size="sm">{copy.selfHostedBadge}</Badge>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs text-fg-muted">
-                      {isSignedIn && provider.auth_status.kind === 'signed_in'
-                        ? provider.auth_status.account_label
-                        : isGuest && provider.auth_status.kind === 'guest'
-                          ? `${copy.guestModeTitle} (${provider.auth_status.label})`
-                          : provider.description}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2.5">
-                  {provider.id === 'youtube' && !isSignedIn && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => toggleForm('youtube')}
-                    >
-                      {isFormOpen ? copy.cancelBtn : copy.signInBtn}
-                    </Button>
-                  )}
-
-                  {isSelfHostedId(provider.id) && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => toggleForm(provider.id as SelfHostedId)}
-                    >
-                      {isFormOpen ? copy.cancelBtn : copy.configureBtn}
-                    </Button>
-                  )}
-
-                  {isSignedIn && (
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      disabled={isSubmitting}
-                      onClick={() => void onSignOutProvider(provider.id)}
-                    >
-                      {copy.signOutBtn}
-                    </Button>
-                  )}
-
-                  <ToggleSwitch
-                    id={`${id}-enable-${provider.id}`}
-                    label={fmt(copy.enableProviderLabel, provider.display_name)}
-                    checked={provider.is_enabled}
-                    disabled={isSubmitting}
-                    onChange={(next) => {
-                      void handleToggleEnabled(provider, next);
-                    }}
-                  />
-                </div>
-              </div>
+              <ProviderHeader
+                copy={copy}
+                provider={provider}
+                isFormOpen={isFormOpen}
+                isSubmitting={isSubmittingAuth}
+                onToggleForm={() => toggleForm(provider.id)}
+                onSignOut={() => void config.signOutProvider(provider.id)}
+                onToggleEnabled={(next) => void toggleEnabled(provider, next)}
+              />
 
               {provider.limitation && provider.limitation.severity !== 'info' && (
-                <Callout
-                  tone={provider.limitation.severity === 'blocked' ? 'red' : 'amber'}
-                  icon={<AlertCircle size={15} />}
-                >
+                <Callout tone={provider.limitation.severity === 'blocked' ? 'red' : 'amber'} icon={<AlertCircle size={15} />}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 flex-1">{provider.limitation.summary}</span>
-                    {provider.id === 'youtube' && onManageTools && youtubeNeedsTools(toolsStatus) && (
+                    {provider.id === 'youtube' && youtubeNeedsTools(config.toolsStatus) && (
                       <Button variant="secondary" size="sm" onClick={onManageTools}>
                         <Wrench />
                         {loc.tools.setUp}
@@ -235,68 +103,38 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                 </Callout>
               )}
 
-              {provider.id === 'youtube' && toolsStatus === null && <Skeleton className="h-11" />}
-
-              {provider.id === 'youtube' && toolsStatus && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/25 px-3 py-2 text-xs">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span className="font-semibold text-fg">{copy.ytdlpEngineLabel}</span>
-                    <Badge tone={toolsStatus.yt_dlp.available ? 'cyan' : 'amber'} size="sm">
-                      {toolSourceLabel(toolsStatus.yt_dlp.source, loc)}
-                      {toolsStatus.yt_dlp.version ? ` · ${toolsStatus.yt_dlp.version}` : ''}
-                    </Badge>
-                    <span className="text-fg-muted">
-                      {toolsStatus.js_runtime
-                        ? fmt(copy.ytdlpJsRuntimeLabel, toolsStatus.js_runtime.name)
-                        : copy.ytdlpJsRuntimeMissing}
-                    </span>
-                  </div>
-                  {onManageTools && (
-                    <Button variant="ghost" size="sm" onClick={onManageTools}>
-                      <Wrench />
-                      {loc.tools.manage}
-                    </Button>
+              {provider.id === 'youtube' && (
+                <>
+                  {config.toolsStatus ? (
+                    <YtDlpRow loc={loc} tools={config.toolsStatus} onManageTools={onManageTools} />
+                  ) : (
+                    <Skeleton className="h-11" />
                   )}
-                </div>
+                  <YouTubeQualityRow
+                    copy={copy}
+                    value={config.youtubeQuality}
+                    disabled={isSubmittingAuth}
+                    onChange={config.updateYouTubeQuality}
+                  />
+                  {isFormOpen && (
+                    <YouTubeAuthForm
+                      loc={loc}
+                      config={config}
+                      needsYtDlp={config.toolsStatus !== null && !config.toolsStatus.yt_dlp.available}
+                      onManageTools={onManageTools}
+                      onSuccess={closeForm}
+                    />
+                  )}
+                </>
               )}
 
-              {provider.id === 'youtube' && onChangeYouTubeQuality && (
-                <YouTubeQualityRow
-                  copy={copy}
-                  value={youtubeQuality}
-                  disabled={isSubmitting}
-                  onChange={onChangeYouTubeQuality}
-                />
-              )}
-
-              {provider.id === 'youtube' && isFormOpen && (
-                <YouTubeAuthForm
-                  copy={copy}
-                  isSubmitting={isSubmitting}
-                  onSignInYouTube={onSignInYouTube}
-                  onOpenYouTubeBrowserAuth={onOpenYouTubeBrowserAuth}
-                  onImportYouTubeBrowserCookies={onImportYouTubeBrowserCookies}
-                  onSuccess={() => setExpandedAuth(null)}
-                  toolsNotice={
-                    onManageTools && toolsStatus && !toolsStatus.yt_dlp.available
-                      ? { text: loc.tools.cookieImportNeedsYtdlp, actionLabel: loc.tools.setUp, onAction: onManageTools }
-                      : undefined
-                  }
-                />
-              )}
-
-              {isSelfHostedId(provider.id) && isFormOpen && (
+              {isSelfHosted(provider) && isFormOpen && (
                 <SelfHostedAuthForm
-                  key={provider.id}
                   provider={provider}
                   copy={copy}
-                  isSubmitting={isSubmitting}
-                  onSubmit={async (url, user, pass) =>
-                    provider.id === 'jellyfin'
-                      ? Boolean(await onConfigureJellyfin?.(url, user, pass))
-                      : onConfigureNavidrome(url, user, pass)
-                  }
-                  onSuccess={() => setExpandedAuth(null)}
+                  isSubmitting={isSubmittingAuth}
+                  onSubmit={provider.id === 'jellyfin' ? config.configureJellyfin : config.configureNavidrome}
+                  onSuccess={closeForm}
                 />
               )}
             </Card>
@@ -306,20 +144,18 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
 
       <SearchSuggestionsCard copy={copy} />
 
-      {(onUpdateCacheSettings || onClearStreamCache) && (
-        <StreamCacheCard
-          copy={copy}
-          cacheStats={cacheStats}
-          isSubmitting={isSubmitting}
-          onUpdateCacheSettings={onUpdateCacheSettings}
-          onClearStreamCache={onClearStreamCache}
-        />
-      )}
+      <StreamCacheCard
+        copy={copy}
+        cacheStats={config.cacheStats}
+        isSubmitting={isSubmittingAuth}
+        onUpdateCacheSettings={config.updateCacheSettings}
+        onClearStreamCache={onClearStreamCache}
+      />
 
       {/* Guest mode card */}
       <button
         type="button"
-        onClick={() => void onSwitchToGuestMode()}
+        onClick={() => void config.switchToGuestMode()}
         className={cn(
           'flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors',
           isGuestInUse
@@ -347,3 +183,87 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
     </div>
   );
 };
+
+/** Account line of a service: who is signed in, the guest session, or else what the service is. */
+function accountLine({ auth_status: auth, description }: ProviderStatus, copy: SearchCopy): string {
+  if (auth.kind === 'signed_in') return auth.account_label;
+  return auth.kind === 'guest' ? `${copy.guestModeTitle} (${auth.label})` : description;
+}
+
+interface ProviderHeaderProps {
+  copy: SearchCopy;
+  provider: ProviderStatus;
+  isFormOpen: boolean;
+  isSubmitting: boolean;
+  onToggleForm: () => void;
+  onSignOut: () => void;
+  onToggleEnabled: (next: boolean) => void;
+}
+
+/** Name and account of a service with its sign-in buttons and on/off switch. */
+function ProviderHeader({ copy, provider, isFormOpen, isSubmitting, onToggleForm, onSignOut, onToggleEnabled }: ProviderHeaderProps) {
+  const id = useId();
+  const isSignedIn = provider.auth_status.kind === 'signed_in';
+  const selfHosted = isSelfHosted(provider);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tint text-fg">
+          {selfHosted ? <HardDrive size={18} /> : <Globe size={18} />}
+        </div>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-fg">{provider.display_name}</span>
+            {provider.is_default && <Badge size="sm">{copy.defaultFreeBadge}</Badge>}
+            {selfHosted && <Badge size="sm">{copy.selfHostedBadge}</Badge>}
+          </div>
+          <p className="mt-0.5 text-xs text-fg-muted">{accountLine(provider, copy)}</p>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2.5">
+        {(selfHosted || !isSignedIn) && (
+          <Button variant="secondary" size="sm" onClick={onToggleForm}>
+            {isFormOpen ? copy.cancelBtn : selfHosted ? copy.configureBtn : copy.signInBtn}
+          </Button>
+        )}
+        {isSignedIn && (
+          <Button variant="danger" size="sm" disabled={isSubmitting} onClick={onSignOut}>
+            {copy.signOutBtn}
+          </Button>
+        )}
+        <ToggleSwitch
+          id={id}
+          label={fmt(copy.enableProviderLabel, provider.display_name)}
+          checked={provider.is_enabled}
+          disabled={isSubmitting}
+          onChange={onToggleEnabled}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** The yt-dlp and JavaScript runtime that YouTube Music plays through. */
+function YtDlpRow({ loc, tools, onManageTools }: { loc: Translations; tools: ExternalToolsStatus; onManageTools: () => void }) {
+  const copy = resolveSearchCopy(loc);
+  const { yt_dlp: ytDlp, js_runtime: jsRuntime } = tools;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/25 px-3 py-2 text-xs">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="font-semibold text-fg">{copy.ytdlpEngineLabel}</span>
+        <Badge tone={ytDlp.available ? 'cyan' : 'amber'} size="sm">
+          {toolSourceLabel(ytDlp.source, loc)}
+          {ytDlp.version ? ` · ${ytDlp.version}` : ''}
+        </Badge>
+        <span className="text-fg-muted">
+          {jsRuntime ? fmt(copy.ytdlpJsRuntimeLabel, jsRuntime.name) : copy.ytdlpJsRuntimeMissing}
+        </span>
+      </div>
+      <Button variant="ghost" size="sm" onClick={onManageTools}>
+        <Wrench />
+        {loc.tools.manage}
+      </Button>
+    </div>
+  );
+}

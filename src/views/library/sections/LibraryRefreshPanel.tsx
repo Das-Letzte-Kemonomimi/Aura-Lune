@@ -5,7 +5,7 @@ import type { LibraryRefreshSummary } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
 import { Button, Card, IconButton, ProgressBar } from '../../../components/ui';
 
-export type LibraryRefreshPanelProps = Pick<
+type LibraryRefreshPanelProps = Pick<
   LibraryViewProps,
   'loc' | 'libraryRefresh' | 'libraryRefreshSummary' | 'dismissLibraryRefreshSummary'
 > & {

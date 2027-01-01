@@ -3,7 +3,7 @@ import { Save, Sparkles } from '../../../components/ui/icons';
 import type { DspStudioViewProps } from '../DspStudioView';
 import { Button, Card, SectionHeader, TextField } from '../../../components/ui';
 
-export type DspPresetManagerProps = Pick<
+type DspPresetManagerProps = Pick<
   DspStudioViewProps,
   | 'loc'
   | 'presets'

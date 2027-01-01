@@ -5,13 +5,13 @@ import { Button, Callout, EmptyState, Spinner } from '../../ui';
 import { AutoEqFilters } from './AutoEqFilters';
 import { AutoEqPreview } from './AutoEqPreview';
 import { AutoEqProfileList, type AutoEqRow } from './AutoEqProfileList';
-import { NO_FILTERS, type AutoEqFilters as Filters } from './autoEqModel';
+import { NO_FILTERS } from './autoEqModel';
 import type { AutoEqPaneProps } from './autoEqPane';
 import { onlineEntryId, useOnlineAutoEq, useOnlineProfile } from './useOnlineAutoEq';
 
 const NO_BRANDS: string[] = [];
 
-export interface AutoEqOnlinePaneProps extends AutoEqPaneProps {
+interface AutoEqOnlinePaneProps extends AutoEqPaneProps {
   /** Locale used to print the date of the last download. */
   language: string;
 }
@@ -24,27 +24,19 @@ export interface AutoEqOnlinePaneProps extends AutoEqPaneProps {
 export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
   loc,
   language,
-  applyPreamp,
-  onApplyPreampChange,
-  matchEngine,
-  onMatchEngineChange,
-  appliedId,
-  onApply,
   onResetFlat,
+  ...pane
 }) => {
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filters, setFilters] = useState(NO_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const catalog = useOnlineAutoEq(true, filters);
+  const catalog = useOnlineAutoEq(filters);
   const { status, entries } = catalog;
 
   const rows = useMemo<AutoEqRow[]>(
     () => entries.map((entry) => ({ id: onlineEntryId(entry), name: entry.name, source: entry.source, rig: entry.rig })),
     [entries],
   );
-  const selectedEntry = useMemo(
-    () => entries.find((entry) => onlineEntryId(entry) === selectedId) ?? entries[0] ?? null,
-    [entries, selectedId],
-  );
+  const selectedEntry = entries.find((entry) => onlineEntryId(entry) === selectedId) ?? entries.at(0) ?? null;
   const profile = useOnlineProfile(selectedEntry);
 
   if (status === null) {
@@ -67,7 +59,7 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
           title={loc.autoEq.onlineTitle}
           description={loc.autoEq.onlineIntro}
           action={
-            <Button variant="primary" size="lg" disabled={catalog.refreshing} onClick={catalog.refresh}>
+            <Button variant="primary" size="lg" disabled={catalog.refreshing} onClick={() => void catalog.refresh()}>
               {catalog.refreshing ? <Spinner size="sm" /> : <Download />}{' '}
               {catalog.refreshing ? loc.autoEq.onlineLoading : loc.autoEq.onlineLoad}
             </Button>
@@ -95,7 +87,7 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
         <span>{fmt(loc.autoEq.modelCount, catalog.total)}</span>
         <span>{fmt(loc.autoEq.onlineUpdated, updated)}</span>
         {status.stale && <span className="text-accent-amber">{loc.autoEq.onlineStale}</span>}
-        <Button size="xs" className="ml-auto" disabled={catalog.refreshing} onClick={catalog.refresh}>
+        <Button size="xs" className="ml-auto" disabled={catalog.refreshing} onClick={() => void catalog.refresh()}>
           {catalog.refreshing ? <Spinner size="sm" /> : <RefreshCw />} {loc.autoEq.onlineRefresh}
         </Button>
       </div>
@@ -111,28 +103,19 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
           loc={loc}
           rows={rows}
           selectedId={selectedEntry ? onlineEntryId(selectedEntry) : null}
-          appliedId={appliedId}
           onSelect={setSelectedId}
           resetKey={`${filters.query}|${filters.form}|${filters.source}`}
           footer={
             catalog.hasMore ? (
               <Button size="sm" className="mt-2 shrink-0" disabled={catalog.loadingList} onClick={catalog.loadMore}>
-                {catalog.loadingList ? <Spinner size="sm" /> : null} {loc.autoEq.onlineLoadMore}
+                {catalog.loadingList && <Spinner size="sm" />} {loc.autoEq.onlineLoadMore}
               </Button>
             ) : null
           }
         />
 
         {profile.status === 'ready' ? (
-          <AutoEqPreview
-            loc={loc}
-            profile={profile.profile}
-            applyPreamp={applyPreamp}
-            onApplyPreampChange={onApplyPreampChange}
-            matchEngine={matchEngine}
-            onMatchEngineChange={onMatchEngineChange}
-            onApply={onApply}
-          />
+          <AutoEqPreview loc={loc} profile={profile.profile} {...pane} />
         ) : (
           <div className="flex items-center justify-center overflow-y-auto bg-black/20 px-6 py-5" role="status">
             {profile.status === 'loading' && (

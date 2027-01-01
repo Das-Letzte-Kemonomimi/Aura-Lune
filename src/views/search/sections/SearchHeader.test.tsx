@@ -41,6 +41,7 @@ function renderHeader(props: Partial<React.ComponentProps<typeof SearchHeader>> 
     onClearSearch: vi.fn(),
     onSelectProvider: vi.fn(),
     onOpenProviders: vi.fn(),
+    onOpenDownloads: vi.fn(),
   };
   render(
     <SearchHeader
@@ -52,6 +53,7 @@ function renderHeader(props: Partial<React.ComponentProps<typeof SearchHeader>> 
       filterKind="all"
       isSearching={false}
       hasResults={false}
+      activeDownloads={0}
       {...handlers}
       {...props}
     />,

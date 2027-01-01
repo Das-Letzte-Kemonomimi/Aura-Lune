@@ -2,10 +2,9 @@ import React from 'react';
 import { Disc } from '../../ui/icons';
 import { cn } from '../../../utils/cn';
 import { CoverLoadingOverlay } from '../CoverLoadingOverlay';
-import { stageBox, type RecordGeometry } from './vinylModel';
+import { RECORD, stageBox } from './vinylModel';
 
 interface VinylRecordProps {
-  geometry: RecordGeometry;
   coverUrl?: string | null;
   isCoverLoading?: boolean;
   isPlaying: boolean;
@@ -33,8 +32,8 @@ const SPIN_HINT_BACKGROUND =
   'conic-gradient(from 0deg, transparent 0deg 292deg, rgba(255,255,255,0.05) 312deg, transparent 332deg)';
 
 /** The black record: static grooves and sheen, with only the label and one faint arc turning. */
-export const VinylRecord: React.FC<VinylRecordProps> = ({ geometry, coverUrl, isCoverLoading, isPlaying, platterRef }) => {
-  const { center, diameter, labelRatio, holeRatio } = geometry;
+export const VinylRecord: React.FC<VinylRecordProps> = ({ coverUrl, isCoverLoading, isPlaying, platterRef }) => {
+  const { center, diameter, labelRatio, holeRatio } = RECORD;
   const radius = diameter / 2;
 
   return (

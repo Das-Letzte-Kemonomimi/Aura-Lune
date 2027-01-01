@@ -14,7 +14,7 @@ describe('ToggleSwitch', () => {
 
   it('exposes the checked and disabled state to assistive tech', () => {
     render(<ToggleSwitch label="Auto" checked disabled onChange={vi.fn()} />);
-    const input = screen.getByRole('switch', { name: 'Auto' }) as HTMLInputElement;
+    const input = screen.getByRole<HTMLInputElement>('switch', { name: 'Auto' });
     expect(input.checked).toBe(true);
     expect(input.disabled).toBe(true);
   });

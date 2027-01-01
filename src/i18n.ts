@@ -30,10 +30,8 @@ export function hasLoadedLocale(lang: Language): boolean {
   return Boolean(localeCache[lang]);
 }
 
-type LocaleModule = { default?: Translations } & Translations;
-
 // A `Record` so that a language without a dictionary is a compile error.
-const localeLoaders: Record<Exclude<Language, 'en'>, () => Promise<LocaleModule>> = {
+const localeLoaders: Record<Exclude<Language, 'en'>, () => Promise<{ default: Translations }>> = {
   pl: () => import('./locales/pl.json'),
   de: () => import('./locales/de.json'),
   fi: () => import('./locales/fi.json'),
@@ -50,21 +48,14 @@ const localeLoaders: Record<Exclude<Language, 'en'>, () => Promise<LocaleModule>
 export async function loadLocale(lang: Language): Promise<Translations> {
   const cached = localeCache[lang];
   if (cached) return cached;
-
-  if (!isSupportedLanguage(lang) || lang === 'en') {
-    return en;
-  }
+  if (lang === 'en') return en;
 
   const inflight = pendingLocaleLoads[lang];
   if (inflight) return inflight;
 
   const promise = localeLoaders[lang]()
-    .then((mod) => {
-      const dict = (mod.default ?? mod) as Translations;
-      localeCache[lang] = dict;
-      return dict;
-    })
-    .catch((err) => {
+    .then(({ default: dictionary }) => (localeCache[lang] = dictionary))
+    .catch((err: unknown) => {
       console.warn(`Failed to load locale '${lang}', falling back to 'en':`, err);
       return en;
     })

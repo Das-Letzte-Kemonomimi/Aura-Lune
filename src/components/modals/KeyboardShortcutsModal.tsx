@@ -7,17 +7,14 @@ import { requestOpenSettings } from '../../state/settingsNavigation';
 import { SHORTCUT_ACTIONS, SHORTCUT_CATEGORIES, shortcutCategoryLabel } from '../../utils/shortcutBindings';
 
 interface KeyboardShortcutsModalProps {
-  isOpen: boolean;
   onClose: () => void;
   loc: Translations;
 }
 
 /** Read-only cheat sheet of every shortcut, with the user's current keys. */
-export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ isOpen, onClose, loc }) => {
+export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ onClose, loc }) => {
   const titleId = useId();
   const keysOf = useShortcutKeyLabels(loc);
-  if (!isOpen) return null;
-
   return (
     <ModalShell onClose={onClose} size="lg" labelledBy={titleId}>
       <ModalHeader
@@ -45,10 +42,13 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
             </Card>
           ))}
         </div>
-        <Button variant="secondary" onClick={() => {
+        <Button
+          onClick={() => {
             onClose();
             requestOpenSettings('shortcuts');
-          }} className="self-end">
+          }}
+          className="self-end"
+        >
           <Keyboard />
           {loc.shortcuts.customize}
         </Button>

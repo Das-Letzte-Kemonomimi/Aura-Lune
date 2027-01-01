@@ -6,5 +6,5 @@ import type React from 'react';
  * `style={cssVars({ '--fill': `${pct}%` })}`.
  */
 export function cssVars(vars: Record<`--${string}`, string | number>): React.CSSProperties {
-  return vars as React.CSSProperties;
+  return vars;
 }

@@ -277,4 +277,18 @@ describe('PianoRollCanvas row height', () => {
     const change = (props.onViewChange as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[0].rowHeight !== undefined);
     expect(change?.[0].rowHeight).toBeGreaterThan(16);
   });
+
+  it('adds up the small steps of a touchpad', () => {
+    const onViewChange = vi.fn();
+    const props = baseProps({ onViewChange, rowHeight: 16 });
+    const view = mount(props, { width: 723, height: 411 }, 1);
+    raf.step();
+    const el = document.querySelector('canvas') as HTMLCanvasElement;
+    for (let i = 0; i < 20; i++) {
+      fireEvent.wheel(el, { deltaY: -8, altKey: true, clientX: 300, clientY: 150 });
+      view.rerender(<PianoRollCanvas {...props} {...onViewChange.mock.lastCall?.[0]} />);
+      raf.step();
+    }
+    expect(onViewChange.mock.lastCall?.[0].rowHeight).toBeGreaterThan(20);
+  });
 });

@@ -179,5 +179,3 @@ export const PlayerAtmosphereMenu: React.FC<PlayerAtmosphereMenuProps> = React.m
     </Popover>
   );
 });
-
-PlayerAtmosphereMenu.displayName = 'PlayerAtmosphereMenu';
