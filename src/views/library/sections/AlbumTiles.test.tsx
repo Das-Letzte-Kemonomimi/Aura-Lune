@@ -35,16 +35,11 @@ function makeActions(): AlbumActions {
 }
 
 describe('AlbumTile', () => {
-  it('opens the album when clicking the cover overlay', () => {
+  it.each([AlbumTile, AlbumRow])('opens the album from its card', (Album) => {
     const actions = makeActions();
-    const { container } = render(
-      <AlbumTile album={album} isCurrent={false} loc={loc} actions={actions} />,
-    );
+    render(<Album album={album} isCurrent={false} loc={loc} actions={actions} />);
 
-    const img = container.querySelector('img');
-    expect(img).not.toBeNull();
-    const overlay = img!.parentElement!.lastElementChild as HTMLElement;
-    fireEvent.click(overlay);
+    fireEvent.click(screen.getByRole('button', { name: album.title }));
 
     expect(actions.open).toHaveBeenCalledTimes(1);
     expect(actions.open).toHaveBeenCalledWith(album);

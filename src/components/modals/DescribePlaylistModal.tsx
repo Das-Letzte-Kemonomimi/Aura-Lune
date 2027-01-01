@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import type { Translations } from '../../i18n';
 import { useDescribePlaylist } from '../../hooks/useDescribePlaylist';
 import { SOUND_MODEL_ID, TEXT_MODEL_ID, openModelSettings } from '../../state/modelSettings';
@@ -14,10 +14,9 @@ import {
   ModalFooter,
   ModalHeader,
   ModalShell,
-  Spinner,
   TextField,
 } from '../ui';
-import { Play, Save, Sparkles } from '../ui/icons';
+import { Play, Save, Search, Sparkles } from '../ui/icons';
 
 interface DescribePlaylistModalProps {
   loc: Translations;
@@ -36,6 +35,7 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
   const titleId = useId();
   const inputId = useId();
   const { description, setDescription, result, busy, saved, error, find, play, save } = useDescribePlaylist();
+  const [running, setRunning] = useState<'play' | 'save' | null>(null);
   const note = result ? soundNote(result, loc) : null;
   const count = result?.tracks.length ?? 0;
 
@@ -45,7 +45,9 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
   };
 
   const handlePlay = async () => {
+    setRunning('play');
     if (await play()) onClose();
+    else setRunning(null);
   };
 
   const handleOpenModel = (modelId: string) => {
@@ -55,7 +57,9 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
   };
 
   const handleSave = async () => {
+    setRunning('save');
     const name = await save();
+    setRunning(null);
     if (name !== null) showMessage(fmt(loc.describe.saved, name));
   };
 
@@ -70,7 +74,7 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
         closeLabel={loc.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-4">
+      <ModalBody>
         <form className="flex flex-col gap-1.5" onSubmit={handleSubmit}>
           <FieldLabel htmlFor={inputId}>{loc.describe.label}</FieldLabel>
           <div className="flex gap-2">
@@ -83,19 +87,16 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
               onChange={(event) => setDescription(event.target.value)}
               autoFocus
             />
-            <Button type="submit" variant="primary" disabled={busy || !description.trim()}>
-              {busy ? <Spinner size="sm" /> : <Sparkles />}
+            {/* Once there are songs, playing them is the main action. */}
+            <Button type="submit" variant={count > 0 ? 'secondary' : 'primary'} busy={busy} disabled={!description.trim()}>
+              <Sparkles />
               {loc.describe.find}
             </Button>
           </div>
           <p className="text-xs text-fg-muted">{loc.describe.hint}</p>
         </form>
 
-        {error !== null && (
-          <Callout tone="danger" role="alert">
-            {fmt(loc.describe.error, error)}
-          </Callout>
-        )}
+        {error !== null && <Callout tone="danger">{fmt(loc.describe.error, error)}</Callout>}
         {note && (
           <Callout tone="amber">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -106,7 +107,7 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
             </div>
           </Callout>
         )}
-        {result && count === 0 && <EmptyState title={loc.describe.nothing} />}
+        {result && count === 0 && <EmptyState icon={<Search />} title={loc.describe.nothing} />}
 
         {result && count > 0 && (
           <Card padding="sm" className="flex flex-col gap-2">
@@ -125,16 +126,21 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
         )}
       </ModalBody>
 
-      <ModalFooter>
-        <Button variant="ghost" disabled={count === 0 || saved} onClick={() => void handleSave()}>
-          <Save />
-          {loc.describe.save}
-        </Button>
-        <Button variant="primary" disabled={count === 0} onClick={() => void handlePlay()}>
-          <Play />
-          {loc.describe.play}
-        </Button>
-      </ModalFooter>
+      {count > 0 && (
+        <ModalFooter className="justify-between">
+          <Button busy={running === 'save'} disabled={saved} onClick={() => void handleSave()}>
+            <Save />
+            {loc.describe.save}
+          </Button>
+          <div className="flex gap-2">
+            <Button onClick={onClose}>{loc.common.cancel}</Button>
+            <Button variant="primary" busy={running === 'play'} onClick={() => void handlePlay()}>
+              <Play fill="currentColor" />
+              {loc.describe.play}
+            </Button>
+          </div>
+        </ModalFooter>
+      )}
     </ModalShell>
   );
 };

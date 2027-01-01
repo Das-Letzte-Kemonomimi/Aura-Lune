@@ -35,7 +35,6 @@ export const BigScreenSidePanel: React.FC<BigScreenSidePanelProps> = React.memo(
         <BigScreenQueuePanel
           queue={props.queue}
           albums={props.albums}
-          infinityQueue={props.infinityQueue}
           onPlayQueueIndex={props.handlePlayQueueIndex}
           onClose={onClose}
           loc={loc}

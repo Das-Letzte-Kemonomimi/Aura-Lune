@@ -7,11 +7,10 @@ import { TOOL_LABELS, installPercent, useExternalTools } from '../../hooks/useEx
 import { AiModelList } from '../../components/common/AiModelList';
 import { modelFocusStore } from '../../state/settingsData';
 import { useSnapshot } from '../../state/snapshotStore';
-import { cn } from '../../utils/cn';
 import { fmt } from '../../utils/fmt';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
-import { ToolCard } from './tools/ToolCard';
+import { ToolRow } from './tools/ToolRow';
 import { jsRuntimeLabel } from './tools/toolsModel';
 
 export interface ToolsSettingsViewProps {
@@ -42,7 +41,7 @@ export const ToolsSettingsView: React.FC<ToolsSettingsViewProps> = ({ language, 
     ? new Date(status.last_update_check_ms).toLocaleString(language)
     : t.never;
 
-  const cards: { id: ToolId; icon: React.ReactNode; description: string; usedBy: string }[] = [
+  const tools: { id: ToolId; icon: React.ReactNode; description: string; usedBy: string }[] = [
     { id: 'yt_dlp', icon: <Terminal size={18} />, description: t.ytdlpDesc, usedBy: t.usedByYtdlp },
     { id: 'deno', icon: <BrandDeno size={18} />, description: t.denoDesc, usedBy: t.usedByDeno },
   ];
@@ -53,32 +52,31 @@ export const ToolsSettingsView: React.FC<ToolsSettingsViewProps> = ({ language, 
       description={t.description}
       icon={<Wrench />}
       actions={
-        <Button onClick={() => void checkUpdates()} disabled={!status || isChecking || busyTool !== null}>
-          <RefreshCw className={cn(isChecking && 'motion-safe:animate-spin')} />
-          {isChecking ? t.checking : t.checkNow}
+        <Button onClick={() => void checkUpdates()} busy={isChecking} disabled={!status || busyTool !== null}>
+          <RefreshCw />
+          {t.checkNow}
         </Button>
       }
     >
       {error && (
-        <Callout role="alert" tone="danger" icon={<AlertTriangle size={18} />} className="whitespace-pre-line">
+        <Callout tone="danger" icon={<AlertTriangle />} className="whitespace-pre-line">
           {error}
         </Callout>
       )}
 
-      {/* Same heights as the two tool cards and the two groups below them. */}
+      {/* Same heights as the three groups. */}
       {!status && !error && (
-        <div className="flex flex-col gap-2.5">
-          <Skeleton className="h-30 rounded-2xl" />
-          <Skeleton className="h-30 rounded-2xl" />
+        <div className="flex flex-col gap-6">
+          <Skeleton className="h-64" />
           <Skeleton className="h-20" />
           <Skeleton className="h-20" />
         </div>
       )}
 
       {status && (
-        <div className="flex flex-col gap-2.5">
-          {cards.map(({ id, icon, description, usedBy }) => (
-            <ToolCard
+        <SettingsGroup label={t.programsTitle}>
+          {tools.map(({ id, icon, description, usedBy }) => (
+            <ToolRow
               key={id}
               loc={loc}
               tool={id === 'yt_dlp' ? status.yt_dlp : status.deno}
@@ -93,7 +91,7 @@ export const ToolsSettingsView: React.FC<ToolsSettingsViewProps> = ({ language, 
               onRemove={() => void remove(id)}
             />
           ))}
-        </div>
+        </SettingsGroup>
       )}
 
       {status && (
@@ -105,7 +103,7 @@ export const ToolsSettingsView: React.FC<ToolsSettingsViewProps> = ({ language, 
               description={<span className="font-mono break-all">{status.js_runtime.path}</span>}
             />
           ) : (
-            <Callout tone="amber" icon={<AlertCircle size={15} />} className="m-3">
+            <Callout tone="amber" icon={<AlertCircle />} className="m-3">
               {t.jsRuntimeNone}
             </Callout>
           )}

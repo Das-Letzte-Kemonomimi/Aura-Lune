@@ -105,6 +105,27 @@ describe('useToasts', () => {
     expect(toastsStore.get()).toHaveLength(0);
   });
 
+  it('keeps messages while they are held and gives them their full time afterwards', () => {
+    const { result } = renderHook(() => useToasts({ durationMs: { error: 1000 } }));
+    act(() => result.current.showMessage('first', true));
+    act(() => result.current.hold(true));
+    act(() => result.current.showMessage('second', true));
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(toastsStore.get()).toHaveLength(2);
+
+    act(() => result.current.hold(false));
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
+    expect(toastsStore.get()).toHaveLength(2);
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(toastsStore.get()).toHaveLength(0);
+  });
+
   it('keeps a stable showMessage reference across renders', () => {
     const { result, rerender } = renderHook(() => useToasts());
     const first = result.current.showMessage;

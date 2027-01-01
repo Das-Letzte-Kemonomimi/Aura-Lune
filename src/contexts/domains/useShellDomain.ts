@@ -116,6 +116,8 @@ export type ShellDomain = ReturnType<typeof useShellDomain>;
 /** The shell with what only the providers know: closing messages, start-up and file drops. */
 export interface ShellContextValue extends ShellDomain {
   dismissToast: (id: number) => void;
+  /** Stops messages from running out while they are being read. */
+  holdToasts: (held: boolean) => void;
   bootState: BootState;
   isDraggingOver: boolean;
   setIsDraggingOver: (dragging: boolean) => void;

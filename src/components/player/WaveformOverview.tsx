@@ -99,7 +99,7 @@ export function WaveformOverview({
       aria-hidden="true"
       data-wave-overview=""
       className={cn(
-        'w-full touch-none overflow-hidden rounded-sm border bg-ink/70',
+        'w-full touch-none overflow-hidden rounded-md border bg-ink/70',
         isDragging ? 'border-accent-pink' : 'border-line',
         durationMs > 0 ? 'cursor-pointer' : 'cursor-default',
       )}

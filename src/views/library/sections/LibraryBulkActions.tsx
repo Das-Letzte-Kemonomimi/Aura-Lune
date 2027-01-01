@@ -49,7 +49,7 @@ export function LibraryBulkActions({ loc, tracks, onPlay, onAddToQueue, onAddToP
         {[...STARS, 0].map((stars) => (
           <MenuItem
             key={stars}
-            icon={<Star size={15} className={stars > 0 ? 'text-accent-amber' : undefined} fill={stars > 0 ? 'currentColor' : 'none'} />}
+            icon={<Star className={stars > 0 ? 'text-accent-amber' : undefined} fill={stars > 0 ? 'currentColor' : 'none'} />}
             onClick={() => onRate([...tracks], stars)}
           >
             {fmt(loc.library.ratingTooltip, String(stars))}

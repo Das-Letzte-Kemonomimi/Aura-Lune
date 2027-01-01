@@ -8,8 +8,8 @@ interface CardOpenButtonProps extends Omit<React.ComponentProps<'button'>, 'chil
 
 /**
  * Invisible button covering its `relative` parent, so a click anywhere on a card or row activates
- * it. It is a real element rather than a stretched `::after`: the hover `translate`/`filter` of a
- * button would make it the pseudo-element's containing block and shrink the click area to its text.
+ * it. It is a real element rather than a stretched `::after`, which the press `scale` of a button
+ * would shrink to the button's own text.
  * Controls that stay clickable on their own go above it with `relative z-2`.
  */
 export function CardOpenButton({ label, className, ...props }: CardOpenButtonProps) {

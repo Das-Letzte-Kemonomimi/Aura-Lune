@@ -15,3 +15,6 @@ export function tabAfterKey(key: string, index: number, count: number): number |
       return null;
   }
 }
+
+/** Id of the tab that shows a `SegmentedControl` panel, for the panel's `aria-labelledby`. */
+export const tabIdOf = (panelId: string, value: string) => `${panelId}-tab-${value}`;

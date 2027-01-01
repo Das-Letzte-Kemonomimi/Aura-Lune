@@ -51,10 +51,9 @@ describe('DynamicsStudioModal', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Without limiter' }));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('set_dynamics_state', expect.anything()));
 
-    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
     invokeMock.mockRejectedValueOnce(new Error('engine down'));
     fireEvent.click(screen.getByRole('button', { name: 'With limiter' }));
-    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect((await screen.findByRole('alert')).textContent).toContain('engine down');
     expect(applyLimiter).not.toHaveBeenCalled();
   });
 

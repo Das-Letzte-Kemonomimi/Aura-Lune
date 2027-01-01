@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { Check, FolderOpen, Minus, Palette, Plus, Trash2, Upload, UploadCloud } from '../../components/ui/icons';
+import { Minus, Palette, Plus, Trash2, UploadCloud } from '../../components/ui/icons';
 import {
   Button,
   IconButton,
@@ -22,15 +22,12 @@ import { ThemesGroup, type ThemesGroupProps } from './appearance/ThemesGroup';
 import { SegmentedRow, SelectRow } from './ChoiceRow';
 import { PlayerBarSettingsGroup } from './PlayerBarSettingsGroup';
 import { SettingsPage } from './SettingsPage';
-import { ToggleRow } from './ToggleRow';
 import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
 import { useBackgroundVisuals } from '../../hooks/useBackgroundVisuals';
 import { useIsBrightWallpaper } from '../../hooks/useIsBrightWallpaper';
 import { SURFACE_OPACITY_MIN, usePageWidth, useSurfaceOpacity } from '../../hooks/useThemeManager';
 
 export interface AppearanceSettingsViewProps extends ThemesGroupProps {
-  buttonGlowEnabled: boolean;
-  onToggleGlow: () => void;
   uiScale: number;
   onResetScale: () => void;
   onSelectScale: (scale: number) => void;
@@ -56,8 +53,6 @@ const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   loc,
-  buttonGlowEnabled,
-  onToggleGlow,
   uiScale,
   onResetScale,
   onSelectScale,
@@ -119,14 +114,12 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
     {
       style: 'lineout',
       src: '/icon_lineout.png',
-      alt: 'Neon Lineout',
       title: loc.settings.iconStyleLineout,
       desc: loc.settings.iconStyleLineoutDesc,
     },
     {
       style: 'classic',
       src: '/icon_classic.png',
-      alt: 'Classic Anime',
       title: loc.settings.iconStyleClassic,
       desc: loc.settings.iconStyleClassicDesc,
     },
@@ -149,7 +142,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
               {/* A miniature window: header bar above the content column */}
               <span aria-hidden="true" className="flex h-16 flex-col gap-1.5 rounded-lg border border-line bg-ink/30 p-1.5">
                 <span className="h-1.5 w-full shrink-0 rounded-full bg-fg/20" />
-                <span className={cn('mx-auto flex-1 rounded-md bg-accent-cyan/35', opt.column)} />
+                <span className={cn('mx-auto flex-1 rounded-md bg-fg/35', opt.column)} />
               </span>
               <span className="text-center text-sm font-bold">{opt.label}</span>
             </OptionCard>
@@ -240,7 +233,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
           ]}
           onChange={onSetVolumeOsdPosition}
         />
-        <ToggleRow title={loc.settings.buttonHoverGlowTitle} checked={buttonGlowEnabled} onChange={onToggleGlow} />
         {/* Visuals while another window has the focus */}
         <SegmentedRow
           stacked
@@ -257,29 +249,23 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
 
         <SettingRow compact title={loc.settings.appIconTitle}>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(56),1fr))] gap-2">
-            {iconStyles.map((opt) => {
-              const isActive = appIconStyle === opt.style;
-              return (
-                <OptionCard
-                  orientation="row"
-                  key={opt.style}
-                  pressed={isActive}
-                  onClick={() => onSelectIconStyle(opt.style)}
-                  className="justify-start px-3 py-2.5 aria-pressed:text-fg"
-                >
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-line bg-ink/45">
-                    <img src={opt.src} alt={opt.alt} className="size-9 rounded-lg object-contain" />
-                  </span>
-                  <span className="flex-1">
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold">{opt.title}</span>
-                      {isActive && <Check size={14} stroke={3} />}
-                    </span>
-                    <span className="mt-0.5 block text-xs leading-snug text-fg-muted">{opt.desc}</span>
-                  </span>
-                </OptionCard>
-              );
-            })}
+            {iconStyles.map((opt) => (
+              <OptionCard
+                orientation="row"
+                key={opt.style}
+                pressed={appIconStyle === opt.style}
+                onClick={() => onSelectIconStyle(opt.style)}
+                className="justify-start px-3 py-2.5 aria-pressed:text-fg"
+              >
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-line bg-ink/45">
+                  <img src={opt.src} alt="" className="size-9 object-contain" />
+                </span>
+                <span className="flex-1">
+                  <span className="block text-sm font-bold">{opt.title}</span>
+                  <span className="mt-0.5 block text-xs leading-snug text-fg-muted">{opt.desc}</span>
+                </span>
+              </OptionCard>
+            ))}
           </div>
         </SettingRow>
       </SettingsGroup>
@@ -301,43 +287,38 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
               onClick={onPickWallpaperFromDisk}
               className={cn(
                 'flex items-center justify-center gap-3 rounded-xl border-2 border-dashed px-4 py-4',
-                isDropTarget ? highlightTones.pink : 'border-line bg-ink/20',
+                isDropTarget ? highlightTones.pink : 'border-line bg-ink/20 hover:border-line-accent hover:bg-tint',
               )}
             >
               <span
                 className={cn(
                   'flex size-9 shrink-0 items-center justify-center rounded-full',
-                  isDropTarget ? iconTileTones.pink : iconTileTones.cyan,
+                  isDropTarget ? iconTileTones.pink : iconTileTones.neutral,
                 )}
               >
                 <UploadCloud size={20} />
               </span>
               <span className="text-left">
                 <span className="block text-ui font-semibold text-fg">{loc.settings.dragDropWallpaper}</span>
-                <span className="block text-xs text-fg-secondary">PNG, JPG, WebP • {loc.settings.customBgDropText}</span>
+                <span className="block text-xs text-fg-secondary">PNG, JPG, WebP</span>
               </span>
             </button>
 
-            <TextField
-              id={`${id}-bg`}
-              value={customBgPath}
-              onChange={(e) => onCustomBgPathChange(e.target.value)}
-              placeholder={loc.settings.customBgPlaceholder}
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={onPickWallpaperFromDisk} title={loc.settings.chooseWallpaper}>
-                <FolderOpen />
-                {loc.settings.chooseFile}
-              </Button>
-              <Button onClick={onUploadBgImage}>
-                <Upload />
-                {loc.player.load}
+            <div className="flex gap-2">
+              <TextField
+                id={`${id}-bg`}
+                value={customBgPath}
+                onChange={(e) => onCustomBgPathChange(e.target.value)}
+                placeholder={loc.settings.customBgPlaceholder}
+              />
+              <Button disabled={!customBgPath.trim()} onClick={onUploadBgImage}>
+                {loc.settings.useWallpaperPath}
               </Button>
             </div>
 
             {/* Preview of the wallpaper in use */}
             {themeBgImage && (
-              <div className="flex items-center gap-3 rounded-xl bg-ink/20 p-2.5">
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-ink/20 p-2.5">
                 {isVideoBackgroundRef(themeBgImage) ? (
                   <video
                     src={themeBgImage}
@@ -352,10 +333,9 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                     style={{ backgroundImage: `url("${themeBgImage}")` }}
                   />
                 )}
-                <p className="flex-1 text-ui font-semibold text-fg">{loc.settings.active}</p>
                 <Button variant="danger" size="sm" onClick={onRemoveBgImage}>
                   <Trash2 />
-                  {loc.common.remove}
+                  {loc.settings.removeWallpaper}
                 </Button>
               </div>
             )}

@@ -24,19 +24,13 @@ export const FinishedList: React.FC<FinishedListProps> = ({ loc, jobs, downloads
       <SectionHeader
         title={loc.downloads.finishedTitle}
         description={loc.downloads.finishedSubtitle}
-        icon={<CheckCircle2 size={18} />}
-        actions={
-          finishedItems.size > 0 && (
-            <Badge size="xs" mono>
-              {finishedItems.size}
-            </Badge>
-          )
-        }
+        count={finishedItems.size || undefined}
+        icon={<CheckCircle2 />}
       />
 
       {finishedItems.size === 0 ? (
         <EmptyState
-          icon={<CheckCircle2 size={22} />}
+          icon={<CheckCircle2 />}
           title={loc.downloads.emptyFinishedTitle}
           description={loc.downloads.emptyFinishedDesc}
           className="py-6"
@@ -57,14 +51,14 @@ export const FinishedList: React.FC<FinishedListProps> = ({ loc, jobs, downloads
                       </Badge>
                     )}
                   </div>
-                  <div className="truncate text-xs text-fg-muted">
-                    {[artist, duration ? formatDuration(duration) : null].filter(Boolean).join(' • ') || filePath}
+                  <div className="truncate text-xs text-fg-muted tabular-nums">
+                    {[artist, duration ? formatDuration(duration) : null].filter(Boolean).join(' · ') || filePath}
                   </div>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <Button size="sm" variant="secondary" onClick={() => downloads.playItem(item)}>
-                    <Play size={13} fill="currentColor" />
+                  <Button size="sm" onClick={() => downloads.playItem(item)}>
+                    <Play fill="currentColor" />
                     {loc.urlImport.playNow}
                   </Button>
                   <Button size="sm" onClick={() => downloads.playItemNext(item)}>
@@ -75,14 +69,14 @@ export const FinishedList: React.FC<FinishedListProps> = ({ loc, jobs, downloads
                     label={loc.urlImport.addToQueue}
                     onClick={() => void downloads.queueItem(item)}
                   >
-                    <ListPlus size={14} />
+                    <ListPlus />
                   </IconButton>
                   <IconButton
                     size="sm"
                     label={loc.urlImport.showInFolder}
                     onClick={() => downloads.openContainingFolder(filePath)}
                   >
-                    <FolderOpen size={14} />
+                    <FolderOpen />
                   </IconButton>
                 </div>
               </Card>

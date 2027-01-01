@@ -1,24 +1,25 @@
 import { useState } from 'react';
 import { Callout, Checkbox } from '../../../components/ui';
-import { AlertTriangle, RotateCcw } from '../../../components/ui/icons';
+import { AlertTriangle } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import type { ResetAction } from '../../../types/maintenance';
 import { resetText } from './resetText';
-import { DataDialog } from './DataDialog';
+import { DataStep } from './DataStep';
 
 /** The running app holds these in memory, so it restarts to empty them. */
 const NEEDS_RESTART: ReadonlySet<ResetAction> = new Set(['settings', 'sound', 'everything']);
 
-export interface ResetDialogProps {
+export interface ResetStepProps {
   loc: Translations;
   action: ResetAction;
   busy: boolean;
-  onClose: () => void;
+  isLibraryBusy: boolean;
+  onBack: () => void;
   onConfirm: (backupFirst: boolean) => void;
 }
 
 /** Says what a reset removes and keeps, and offers a backup before it. */
-export function ResetDialog({ loc, action, busy, onClose, onConfirm }: ResetDialogProps) {
+export function ResetStep({ loc, action, busy, isLibraryBusy, onBack, onConfirm }: ResetStepProps) {
   const [backupFirst, setBackupFirst] = useState(false);
   const [understood, setUnderstood] = useState(false);
   const { maintenance: t } = loc;
@@ -26,16 +27,14 @@ export function ResetDialog({ loc, action, busy, onClose, onConfirm }: ResetDial
   const isEverything = action === 'everything';
 
   return (
-    <DataDialog
+    <DataStep
       loc={loc}
       title={heading}
-      icon={<RotateCcw />}
-      tone="red"
       busy={busy}
-      isReady={!isEverything || understood}
-      confirmLabel={action === 'rebuild' ? t.rebuildTitle : t.resetAction}
+      isReady={!isLibraryBusy && (!isEverything || understood)}
+      confirmLabel={heading}
       confirmVariant="danger"
-      onClose={onClose}
+      onBack={onBack}
       onConfirm={() => onConfirm(backupFirst)}
     >
       <dl className="flex flex-col gap-3 text-ui">
@@ -52,7 +51,7 @@ export function ResetDialog({ loc, action, busy, onClose, onConfirm }: ResetDial
         {t.copyNote} {NEEDS_RESTART.has(action) && t.restartNote}
       </p>
       {isEverything && (
-        <Callout tone="danger" icon={<AlertTriangle size={16} />}>{t.everythingWarning}</Callout>
+        <Callout tone="danger" icon={<AlertTriangle />}>{t.everythingWarning}</Callout>
       )}
       <div className="flex flex-col gap-1">
         <Checkbox
@@ -70,6 +69,6 @@ export function ResetDialog({ loc, action, busy, onClose, onConfirm }: ResetDial
           />
         )}
       </div>
-    </DataDialog>
+    </DataStep>
   );
 }

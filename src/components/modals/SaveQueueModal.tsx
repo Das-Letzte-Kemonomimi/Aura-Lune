@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { BookmarkPlus, Check, ListMusic } from '../ui/icons';
+import { BookmarkPlus, ListMusic, Save } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { Button, FieldLabel, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
 
@@ -49,22 +49,24 @@ export const SaveQueueModal: React.FC<SaveQueueModalProps> = ({
 
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
         <ModalBody>
-          <FieldLabel htmlFor={`${id}-name`}>{loc.queue.newPlaylistName}</FieldLabel>
-          <TextField
-            id={`${id}-name`}
-            autoFocus
-            icon={<ListMusic size={16} />}
-            placeholder={loc.queue.playlistNamePlaceholder}
-            value={playlistName}
-            onChange={(e) => setPlaylistName(e.target.value)}
-          />
+          <div>
+            <FieldLabel htmlFor={`${id}-name`}>{loc.queue.newPlaylistName}</FieldLabel>
+            <TextField
+              id={`${id}-name`}
+              autoFocus
+              icon={<ListMusic size={16} />}
+              placeholder={loc.queue.playlistNamePlaceholder}
+              value={playlistName}
+              onChange={(e) => setPlaylistName(e.target.value)}
+            />
+          </div>
         </ModalBody>
 
         <ModalFooter>
           <Button onClick={onClose}>{loc.common.cancel}</Button>
-          <Button type="submit" variant="primary" disabled={!playlistName.trim() || isSubmitting}>
-            <Check />
-            {loc.common.save}
+          <Button type="submit" variant="primary" disabled={!playlistName.trim()} busy={isSubmitting}>
+            <Save />
+            {loc.queue.savePlaylist}
           </Button>
         </ModalFooter>
       </form>

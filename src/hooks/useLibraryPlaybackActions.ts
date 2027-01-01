@@ -169,7 +169,7 @@ export function useLibraryPlaybackActions(options: UseLibraryPlaybackActionsOpti
             : fmt(loc.notifications.resumedTrack, track.title, formatTime(resumeMs)),
         );
         if (options.desktopNotificationsEnabled) {
-          notifyDesktop(track.title, album?.title ? `${track.artist} • ${album.title}` : track.artist);
+          notifyDesktop(track.title, album?.title ? `${track.artist} · ${album.title}` : track.artist);
         }
         options.sentScrobblesRef.current = NO_SENT_SCROBBLES;
         sendNowPlaying(track, album?.title || null, options.scrobbleAccounts);

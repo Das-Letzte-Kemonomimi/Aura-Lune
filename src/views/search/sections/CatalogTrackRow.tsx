@@ -104,10 +104,10 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
 
       <span className="relative z-2 flex items-center justify-end gap-0.5 opacity-60 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
         <TrackAction label={copy.playNext} tone="neutral" onClick={() => onQueue(track, 'play_next')}>
-          <Plus />
+          <ListPlus />
         </TrackAction>
         <TrackAction label={copy.addToQueue} tone="neutral" onClick={() => onQueue(track, 'append')}>
-          <ListPlus />
+          <Plus />
         </TrackAction>
         {track.provider_id === 'youtube' && (
           <TrackDownloadButton loc={loc} track={{ kind: 'track', id: track.id, title: track.title }} onDownload={onDownload} />

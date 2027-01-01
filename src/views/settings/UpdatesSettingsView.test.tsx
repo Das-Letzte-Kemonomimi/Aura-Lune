@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('../changelog/changelogData', () => {
   const counts = { added: 1, changed: 0, fixed: 0 };
@@ -168,18 +168,29 @@ describe('UpdatesSettingsView previous version', () => {
     const p = manager({ info: upToDate });
     render(page(p));
     fireEvent.click(goBack()!);
-    const dialog = await screen.findByRole('dialog', { name: fmt(loc.updates.previousConfirmTitle, '1.1.5') });
+    expect(await screen.findByText(fmt(loc.updates.previousConfirmTitle, '1.1.5'))).toBeTruthy();
+    // A second press of Enter lands on the safe answer.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: loc.common.cancel }));
     expect(p.installPrevious).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('button', { name: loc.updates.install }));
+    fireEvent.click(screen.getByRole('button', { name: loc.updates.install }));
     expect(p.installPrevious).toHaveBeenCalledWith('1.1.5');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(goBack()).toBeTruthy();
+  });
+
+  it('installs nothing when the question is cancelled', async () => {
+    const p = manager({ info: upToDate });
+    render(page(p));
+    fireEvent.click(goBack()!);
+    fireEvent.click(await screen.findByRole('button', { name: loc.common.cancel }));
+    expect(document.activeElement).toBe(goBack());
+    expect(p.installPrevious).not.toHaveBeenCalled();
   });
 
   it('says when there is no older version', async () => {
     render(page(manager({ findPrevious: async () => null })));
     fireEvent.click(goBack()!);
     expect(await screen.findByText(loc.updates.previousNone)).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(goBack()).toBeTruthy();
   });
 
   it.each(['system', 'app_image_other', 'windows_portable_read_only', 'dev_server', 'flatpak'] as const)(
@@ -195,7 +206,7 @@ describe('UpdatesSettingsView previous version', () => {
       page(manager({ installing: true, previousVersion: '1.1.5', progress: { downloaded: 50, total: 200 } })),
     );
     expect(screen.getByRole('progressbar', { name: fmt(loc.updates.previousDownloading, '1.1.5', 25) })).toBeTruthy();
-    expect(screen.queryByText(loc.updates.installing)).toBeNull();
+    expect(screen.getByRole('button', { name: loc.updates.install }).getAttribute('aria-busy')).toBeNull();
   });
 
   it('offers the restart into the older version once it is there', () => {

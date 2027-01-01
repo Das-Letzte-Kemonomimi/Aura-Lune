@@ -5,6 +5,7 @@ import { getDocumentZoom } from '../../utils/canvasDraw';
 import { cn } from '../../utils/cn';
 import { isComposingKey } from '../../utils/isComposingKey';
 import { Check } from './icons';
+import { iconSize } from './iconSize';
 
 // `overscroll-contain`: a long, scrolling panel never hands the wheel on to the view behind it.
 const PANEL_BASE =
@@ -93,6 +94,8 @@ function rectScale(el: HTMLElement): number {
 }
 
 interface FixedPlace {
+  /** The corner next to the trigger, where the entrance grows from. */
+  transformOrigin: string;
   top?: number;
   bottom?: number;
   left?: number;
@@ -122,6 +125,7 @@ function fixedPanelPosition(
   const horizontal = align === 'end' ? { right: viewport.width - anchor.right } : { left: anchor.left };
   const room = (flip ? anchor.top - topEdge : below) - FIXED_GAP_PX * 2;
   return {
+    transformOrigin: `${flip ? 'bottom' : 'top'} ${align === 'end' ? 'right' : 'left'}`,
     ...vertical,
     ...horizontal,
     maxHeight: Math.max(0, Math.min(room, maxHeightPx)),
@@ -216,7 +220,7 @@ export function Popover({
     if (anchor) {
       const point = scaleRect(anchor, getDocumentZoom());
       const { left, right } = fixedPanelPosition(point, align ?? 'start');
-      setFixedStyle({ left, right, top: point.bottom + FIXED_GAP_PX, maxHeight: viewportSize().height - FIXED_GAP_PX * 2 });
+      setFixedStyle({ transformOrigin: 'top left', left, right, top: point.bottom + FIXED_GAP_PX, maxHeight: viewportSize().height - FIXED_GAP_PX * 2 });
       return;
     }
     const scale = rectScale(rootRef.current);
@@ -236,8 +240,10 @@ export function Popover({
     const left = inside(fixedStyle.left);
     const right = inside(fixedStyle.right);
     const top = anchor ? anchoredTop(scaleRect(anchor, getDocumentZoom()), offsetHeight) : fixedStyle.top;
+    const above = anchor && top !== undefined && top < scaleRect(anchor, getDocumentZoom()).top;
+    const transformOrigin = above ? 'bottom left' : fixedStyle.transformOrigin;
     if (top !== fixedStyle.top || left !== fixedStyle.left || right !== fixedStyle.right) {
-      setFixedStyle({ ...fixedStyle, top, left, right });
+      setFixedStyle({ ...fixedStyle, transformOrigin, top, left, right });
     }
   }, [anchor, fixedStyle]);
 
@@ -342,7 +348,7 @@ export function Popover({
           role={role}
           aria-label={label}
           onKeyDown={onPanelKeyDown}
-          className={cn(fixed ? cn('fixed origin-top overflow-y-auto', PANEL_BASE) : panelVariants({ align, side }), className)}
+          className={cn(fixed ? cn('fixed overflow-y-auto', PANEL_BASE) : panelVariants({ align, side }), className)}
           style={fixed ? (fixedStyle ?? undefined) : undefined}
         >
           <CloseOnSelectContext value={closeOnSelect ? onClose : null}>{children}</CloseOnSelectContext>
@@ -384,7 +390,7 @@ export function MenuItem({ icon, selected, danger, option, type = 'button', clas
       }}
       {...props}
     >
-      {icon && <span className="flex shrink-0">{icon}</span>}
+      {icon && <span className={cn('flex shrink-0', iconSize.menuItem)}>{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {selected && <Check size={14} className="shrink-0" aria-hidden="true" />}
     </button>

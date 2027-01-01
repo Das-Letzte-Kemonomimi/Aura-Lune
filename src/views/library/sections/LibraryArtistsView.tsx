@@ -1,12 +1,12 @@
 import React, { useMemo } from 'react';
-import { Flame, Mic2, Play, Plus } from '../../../components/ui/icons';
+import { Mic2, Play, Plus } from '../../../components/ui/icons';
 import { fetchArtistTracks, playableTracks } from '../../../hooks/useArtistTracks';
 import type { ArtistLibraryItem } from '../../../hooks/useArtistsIndex';
 import type { LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import type { TrackRecord } from '../../../types/library';
-import { Badge, Button, Card, EmptyState, IconButton } from '../../../components/ui';
+import { Button, Card, CardOpenButton, CoverImage, EmptyState, IconButton } from '../../../components/ui';
 import type { ArtistSortField } from './LibraryToolbar';
 import { LibraryArtistDetail, type LibraryArtistDetailProps } from './LibraryArtistDetail';
 import { AddMusicState } from '../../../components/library/AddMusicState';
@@ -73,7 +73,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = (props) => 
       />
     ) : (
       <EmptyState
-        icon={<Mic2 size={28} />}
+        icon={<Mic2 />}
         title={fmt(loc.library.emptySearchArtists, librarySearch)}
         action={librarySearch && <Button onClick={() => props.setLibrarySearch('')}>{loc.library.clearSearch}</Button>}
       />
@@ -94,38 +94,29 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = (props) => 
                   key={artist.key}
                   interactive
                   padding="sm"
-                  onClick={() => props.setSelectedArtistName(artist.name)}
-                  className={cn('flex cursor-pointer flex-col gap-3', CARD_OFFSCREEN_SKIP)}
+                  className={cn('relative flex flex-col gap-3', CARD_OFFSCREEN_SKIP)}
                 >
+                  <CardOpenButton label={artist.name} onClick={() => props.setSelectedArtistName(artist.name)} />
                   <div className="flex items-center gap-3.5">
-                    <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-accent-pink/40 bg-linear-135 from-accent-pink/25 to-accent-purple/25 shadow-lift shadow-accent-pink/20">
-                      {artist.sampleCover ? (
-                        // A lazy, async-decoded <img> (not a CSS background): off-screen covers are not fetched or decoded up front
-                        <img src={artist.sampleCover} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
-                      ) : (
-                        <Mic2 size={26} />
-                      )}
+                    <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-cover-placeholder text-fg-muted">
+                      <CoverImage src={artist.sampleCover} loading="lazy" className="size-full object-cover" fallback={<Mic2 size={26} />} />
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <h4 className="truncate text-base font-bold text-fg" title={artist.name}>
-                        {artist.name}
-                      </h4>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        <Badge>{fmt(loc.library.artistTracksCount, String(artist.trackCount + artist.guestCount))}</Badge>
-                        {artist.albumCount > 0 && (
-                          <Badge>{fmt(loc.library.artistAlbumsCount, String(artist.albumCount))}</Badge>
-                        )}
-                        {artist.totalPlays > 0 && (
-                          <Badge>
-                            <Flame size={10} /> {artist.totalPlays}
-                          </Badge>
-                        )}
-                      </div>
+                      <h4 className="truncate text-base font-bold text-fg">{artist.name}</h4>
+                      <p className="mt-1 text-xs text-fg-muted tabular-nums">
+                        {[
+                          fmt(loc.library.artistTracksCount, String(artist.trackCount + artist.guestCount)),
+                          artist.albumCount > 0 && fmt(loc.library.artistAlbumsCount, String(artist.albumCount)),
+                          artist.totalPlays > 0 && `${artist.totalPlays} ${loc.stats.playsUnit}`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="mt-auto flex gap-2" onClick={(e) => e.stopPropagation()}>
+                  <div className="relative z-2 mt-auto flex gap-2">
                     <Button
                       variant="secondary"
                       size="sm"

@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import {
   PEQ_BAND_COLORS,
@@ -11,7 +10,6 @@ import {
   type ParametricBandDto,
   type ParametricEqStateDto,
 } from '../../../utils/parametricEqMath';
-import { AlertTriangle, Check } from '../../ui/icons';
 
 /** Chart grid lines: frequencies (Hz) and gains (dB). */
 const FREQ_GRID_LINES = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
@@ -25,7 +23,6 @@ const xOf = (freq: number) => freqToNormX(freq) * WIDTH;
 const yOf = (gainDb: number) => gainToNormY(gainDb) * HEIGHT;
 
 interface PeqResponseChartProps {
-  loc: Translations;
   state: ParametricEqStateDto;
   selectedBandId: string | null;
   onSelectBand: (id: string) => void;
@@ -35,7 +32,6 @@ interface PeqResponseChartProps {
 
 /** The response curve, with a node to drag for every band. */
 export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
-  loc,
   state,
   selectedBandId,
   onSelectBand,
@@ -76,26 +72,6 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
 
   return (
     <div className="relative h-60 overflow-hidden border-b border-line bg-modal">
-      {/* Activity state indicator (Bypass vs active) */}
-      <div
-        className={cn(
-          'pointer-events-none absolute top-2.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-3xl border px-3 py-1 text-xs font-bold shadow-lift shadow-black/35 backdrop-blur-xs',
-          state.enabled ? 'border-accent-green/35 bg-accent-green/15 text-accent-green' : 'border-accent-amber/35 bg-accent-amber/15 text-accent-amber',
-        )}
-      >
-        {state.enabled ? (
-          <>
-            <Check size={12} />
-            {loc.parametricEq.peqActiveMsg}
-          </>
-        ) : (
-          <>
-            <AlertTriangle size={12} />
-            {loc.parametricEq.peqBypassMsg}
-          </>
-        )}
-      </div>
-
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         preserveAspectRatio="none"
@@ -178,7 +154,6 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"
-          style={{ filter: state.enabled ? 'drop-shadow(0 0 6px rgba(56, 189, 248, 0.6))' : 'none' }}
         />
 
         {/* Band nodes (interactive drag points) */}
@@ -211,8 +186,6 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
                 fill="#101420"
                 stroke={band.enabled ? color : 'rgba(255, 255, 255, 0.3)'}
                 strokeWidth={isSelected ? 3 : 2}
-                className="motion-safe:transition-[r] motion-safe:duration-150"
-                style={{ filter: `drop-shadow(0 0 4px ${color})` }}
               />
               {/* Band number label */}
               <text

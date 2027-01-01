@@ -3,7 +3,7 @@ import { Sparkles } from '../ui/icons';
 import { vinylSimulator } from '../../utils/vinylSimulator';
 import type { Translations } from '../../i18n';
 import { cn } from '../../utils/cn';
-import { Chip, StatusDot } from '../ui';
+import { Chip, SegmentedControl, StatusDot } from '../ui';
 import { useLoFiNoise } from './useLoFiNoise';
 import { VinylStage } from './vinyl/VinylStage';
 import { rpmReadout, type VinylRpm } from './vinyl/vinylModel';
@@ -59,17 +59,16 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   const song = `${artistName || 'Auralune Player'} - ${trackTitle || loc.stems.modalTrackDefault}`;
   const tempo = bpm ? `${loc.dsp.tempo}: ${bpm} BPM (${Math.round(bpm * speed)} BPM)` : null;
   const noiseName = noise.mode === 'vinyl' ? t.displayVinyl : t.displayTape;
-  const playingTone = rpm === 45 ? 'pink' : 'green';
 
   return (
     <div
       className={cn(
-        'flex size-full flex-col items-center justify-between gap-1.5 overflow-hidden rounded-xl border border-line bg-linear-to-br from-surface via-deep to-ink px-3 py-2.5 inset-shadow-well transition-shadow duration-700',
+        'flex size-full flex-col items-center justify-between gap-1.5 overflow-hidden rounded-xl border border-line bg-linear-to-br from-surface via-deep to-ink px-3 py-2.5 inset-shadow-well',
         isPlaying ? 'shadow-halo-xl shadow-accent-pink/20' : 'shadow-panel',
       )}
     >
       <VinylStage
-        className="m-auto w-[min(100%,calc(100cqh-3.6rem))]"
+        className="m-auto w-[min(100%,calc(100cqh-4.1rem))]"
         coverUrl={coverUrl}
         isCoverLoading={isCoverLoading}
         isPlaying={isPlaying}
@@ -77,23 +76,26 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
         rpm={rpm}
         progress={progress}
         onTogglePlayPause={onTogglePlayPause}
-        label={`${isPlaying ? t.pause : t.play} • ${song}`}
+        label={`${isPlaying ? t.pause : t.play} · ${song}`}
       />
 
       <div
         className={cn(
-          'flex w-full min-w-0 items-center gap-1.5 transition-opacity duration-300',
+          'flex w-full min-w-0 items-center gap-1.5 transition-opacity duration-slow',
           chromeVisible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0',
         )}
       >
-        <div className="flex items-center gap-0.5 rounded-lg bg-black/25 p-0.5">
-          <Chip size="xs" pressed={rpm === 33} onClick={() => onRpmChange?.(33)} title={t.vinylSpeed33} className="px-1.5">
-            33⅓
-          </Chip>
-          <Chip size="xs" pressed={rpm === 45} onClick={() => onRpmChange?.(45)} title={t.vinylSpeed45} className="px-1.5">
-            45
-          </Chip>
-        </div>
+        <SegmentedControl
+          label="RPM"
+          size="sm"
+          value={rpm === 45 ? '45' : '33'}
+          onChange={(speed) => onRpmChange?.(speed === '45' ? 45 : 33)}
+          items={[
+            { value: '33', label: '33⅓', title: t.vinylSpeed33 },
+            { value: '45', label: '45', title: t.vinylSpeed45 },
+          ]}
+          className="shrink-0 flex-nowrap"
+        />
 
         <Chip
           size="xs"
@@ -104,8 +106,8 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
           className="min-w-0 gap-1"
         >
           <Sparkles />
-          <span className="truncate uppercase">
-            {noise.enabled ? `${noiseName} ${Math.round(noise.intensity * 100)}%` : 'LO-FI'}
+          <span className="truncate">
+            {noise.enabled ? `${noiseName} ${Math.round(noise.intensity * 100)}%` : 'Lo-Fi'}
           </span>
         </Chip>
 
@@ -113,7 +115,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
           title={[tempo, dspTitle].filter(Boolean).join('\n') || undefined}
           className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-2xs whitespace-nowrap text-fg-muted"
         >
-          <StatusDot tone={isPlaying ? playingTone : 'neutral'} className="size-1.5" />
+          <StatusDot tone={isPlaying ? 'pink' : 'neutral'} className="size-1.5" />
           {rpmReadout(rpm, speed, isPlaying)}
         </span>
       </div>

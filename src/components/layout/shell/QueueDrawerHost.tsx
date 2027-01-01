@@ -23,7 +23,11 @@ export function QueueDrawerHost() {
   const { clearQueue, playQueueIndex, moveQueueItem, removeFromQueue } = usePlaybackActions();
   const { albums } = useLibraryState();
   const close = useCallback(() => setIsQueueOpen(false), [setIsQueueOpen]);
-  const openSaveQueue = useCallback(() => setIsSaveQueueModalOpen(true), [setIsSaveQueueModalOpen]);
+  // The dialog takes the place of the drawer instead of opening over it.
+  const openSaveQueue = useCallback(() => {
+    close();
+    setIsSaveQueueModalOpen(true);
+  }, [close, setIsSaveQueueModalOpen]);
 
   return (
     <QueueDrawer

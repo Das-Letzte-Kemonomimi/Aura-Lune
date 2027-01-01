@@ -93,10 +93,10 @@ describe('lyrics preferences shared between views', () => {
     const second = renderPanel();
 
     // Synced lyrics load asynchronously; both panels start with auto-scroll on
-    fireEvent.click(await within(first.container).findByTitle(t.autoScrollOn));
+    fireEvent.click(await within(first.container).findByRole('button', { name: t.autoScroll, pressed: true }));
 
     expect(localStorage.getItem('auralune_lyrics_autoscroll')).toBe('false');
-    expect(await within(second.container).findByTitle(t.autoScrollOff)).toBeTruthy();
+    expect(await within(second.container).findByRole('button', { name: t.autoScroll, pressed: false })).toBeTruthy();
   });
 
   it('shares auto-distributed timestamps between player and BigScreen and allows reverting', async () => {

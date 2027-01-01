@@ -74,12 +74,12 @@ interface RangeSliderProps
   onChange: (value: number) => void;
   min: number;
   max: number;
-  /** One colour for the fill and the thumb instead of the accent gradient (mixer channels). */
+  /** Colour of the fill and the thumb instead of purple (mixer channels). */
   fillColor?: string;
 }
 
 /**
- * Bare horizontal range input with the gradient fill up to the thumb. Use it where the label and
+ * Bare horizontal range input, filled up to the thumb. Use it where the label and
  * readout are laid out by hand (the speed cards); otherwise use `SliderRow`. For a vertical
  * slider use `VerticalFader`.
  */

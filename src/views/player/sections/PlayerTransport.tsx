@@ -37,7 +37,7 @@ export const PlayerTransport: React.FC<PlayerTransportProps> = React.memo(({
       >
         <Shuffle className="size-4.5" />
       </Chip>
-      <IconButton size="lg" label={loc.player.previous} onClick={handlePrevious} className="rounded-full text-fg">
+      <IconButton size="lg" variant="transport" label={loc.player.previous} onClick={handlePrevious}>
         <SkipBack />
       </IconButton>
       <IconButton
@@ -47,9 +47,9 @@ export const PlayerTransport: React.FC<PlayerTransportProps> = React.memo(({
         label={playing ? loc.player.pause : loc.player.play}
         className="mx-1 short:size-12"
       >
-        {playing ? <Pause /> : <Play />}
+        {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
       </IconButton>
-      <IconButton size="lg" label={loc.player.next} onClick={handleNext} className="rounded-full text-fg">
+      <IconButton size="lg" variant="transport" label={loc.player.next} onClick={handleNext}>
         <SkipForward />
       </IconButton>
       <Chip

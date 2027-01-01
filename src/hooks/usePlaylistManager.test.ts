@@ -28,7 +28,6 @@ describe('usePlaylistManager', () => {
   const defaultProps = {
     loc,
     showMessage: vi.fn(),
-    closeAddToPlaylist: vi.fn(),
     libraryVersion: 0,
   };
 

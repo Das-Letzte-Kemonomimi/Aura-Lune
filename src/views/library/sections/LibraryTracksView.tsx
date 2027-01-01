@@ -94,7 +94,7 @@ function NoTracks({ trackPage, librarySearch, loc, ...props }: LibraryTracksView
   const [title, clearLabel, clear] = librarySearch
     ? [fmt(loc.library.emptySearchTracks, librarySearch), loc.library.clearSearch, () => props.setLibrarySearch('')] as const
     : [loc.library.emptyFiltered, loc.facetsFilter.clearFilters, clearFilters] as const;
-  return <EmptyState icon={<Search size={28} />} title={title} action={<Button onClick={clear}>{clearLabel}</Button>} />;
+  return <EmptyState icon={<Search />} title={title} action={<Button onClick={clear}>{clearLabel}</Button>} />;
 }
 
 /**
@@ -323,7 +323,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
             />
           }
         >
-          <span>{summary.filter(Boolean).join(', ')}</span>
+          <span>{summary.filter(Boolean).join(' · ')}</span>
           {playingId !== null && (
             <Button variant="ghost" size="sm" disabled={!canFindPlaying} onClick={goToPlaying}>
               <Crosshair /> {loc.library.goToPlaying}

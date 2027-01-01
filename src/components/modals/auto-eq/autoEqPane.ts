@@ -15,6 +15,6 @@ export interface AutoEqPaneProps {
   /** Fit the ten gains to the engine's real filters (see `graphicEqMatch`). */
   matchEngine: boolean;
   onMatchEngineChange: (value: boolean) => void;
-  onApply: (profile: AutoEqProfile, settings: AppliedSettings) => void;
+  onApply: (profile: AutoEqProfile, settings: AppliedSettings) => void | Promise<void>;
   onResetFlat: () => void;
 }

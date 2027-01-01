@@ -77,7 +77,7 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
       return (
         <Card variant="panel" padding="none">
           <EmptyState
-            icon={<BarChart3 size={22} />}
+            icon={<BarChart3 />}
             title={loc.stats.rangeEmpty}
             description={loc.recapModal.noHistoryDesc}
           />
@@ -102,7 +102,7 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
 
   return (
     <ViewPage>
-      <div className="flex flex-col gap-4">
+      <Card variant="panel" padding="md" className="flex flex-col gap-4">
         <PageHeader
           icon={<BarChart3 />}
           title={loc.stats.title}
@@ -132,16 +132,14 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
             />
           )}
         </div>
-      </div>
+      </Card>
 
       {loading && <StatsLoading label={loc.stats.loading} />}
 
       {error !== null && (
-        <Callout tone="danger" icon={<AlertTriangle size={16} />}>
+        <Callout tone="danger" icon={<AlertTriangle />} title={loc.stats.loadError}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              <strong>{loc.stats.loadError}</strong> {error}
-            </span>
+            <span className="min-w-0 flex-1">{error}</span>
             <Button size="sm" onClick={reload}>
               {loc.stats.retry}
             </Button>

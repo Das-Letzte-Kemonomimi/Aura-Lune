@@ -9,7 +9,7 @@ import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import { soundscapeEngine } from '../../../utils/soundscapeAudio';
 import { BRIGHT_WALLPAPER_MIN_DIM } from '../../../utils/wallpaperBrightness';
-import { ambienceName, isSleepTimerActive, sleepTimerLabel } from './playerAtmosphereModel';
+import { ambienceIcon, ambienceName, isSleepTimerActive, sleepTimerLabel } from './playerAtmosphereModel';
 
 export type PlayerAtmosphereMenuProps = Pick<
   PlayerViewProps,
@@ -35,7 +35,6 @@ export type PlayerAtmosphereMenuProps = Pick<
 
 const SLEEP_MINUTES = [15, 30, 60] as const;
 const percent = (v: number) => `${Math.round(v * 100)}%`;
-const chipClass = 'rounded-full px-3';
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -121,28 +120,32 @@ export const PlayerAtmosphereMenu: React.FC<PlayerAtmosphereMenuProps> = React.m
 
       <Group title={loc.nav.effects}>
         <div className="flex flex-wrap gap-1.5">
-          {AMBIENCE_MODES.map((mode) => (
-            <Chip key={mode} pressed={ambienceMode === mode} onClick={() => onSelectAmbience(mode)} className={chipClass}>
-              {mode === 'off' ? loc.player.ambienceNone : ambienceName(loc, mode)}
-            </Chip>
-          ))}
+          {AMBIENCE_MODES.map((mode) => {
+            const Icon = ambienceIcon(mode);
+            return (
+              <Chip key={mode} pressed={ambienceMode === mode} onClick={() => onSelectAmbience(mode)}>
+                <Icon />
+                {mode === 'off' ? loc.player.ambienceNone : ambienceName(loc, mode)}
+              </Chip>
+            );
+          })}
         </div>
       </Group>
 
       <Group title={loc.player.sleepTimer}>
         <div className="flex flex-wrap gap-1.5">
           {sleeping && (
-            <Chip pressed onClick={handleCancelSleepTimer} title={loc.player.turnOffSleepTimer} className={chipClass}>
+            <Chip pressed onClick={handleCancelSleepTimer} title={loc.player.turnOffSleepTimer} className="tabular-nums">
               <Moon />
               {sleepTimerLabel(loc, sleepTimerRemainingSec, sleepTimerTargetMode)}
             </Chip>
           )}
           {SLEEP_MINUTES.map((minutes) => (
-            <Button key={minutes} size="sm" onClick={() => handleSetSleepTimer(minutes, sleepTimerFadeOut)} className={chipClass}>
+            <Button key={minutes} size="sm" onClick={() => handleSetSleepTimer(minutes, sleepTimerFadeOut)}>
               {fmt(loc.sleepTimerModal.minutesShort, String(minutes))}
             </Button>
           ))}
-          <Button size="sm" onClick={() => handleSetSleepTimer('end_of_track', sleepTimerFadeOut)} className={chipClass}>
+          <Button size="sm" onClick={() => handleSetSleepTimer('end_of_track', sleepTimerFadeOut)}>
             {loc.sleepTimerModal.endOfTrack}
           </Button>
           <Button
@@ -161,7 +164,6 @@ export const PlayerAtmosphereMenu: React.FC<PlayerAtmosphereMenuProps> = React.m
 
       <Group title={loc.nav.soundscape}>
         <Chip
-          tone="purple"
           pressed={soundscapeActive}
           aria-haspopup="dialog"
           aria-expanded={isSoundscapeOpen}
@@ -170,7 +172,7 @@ export const PlayerAtmosphereMenu: React.FC<PlayerAtmosphereMenuProps> = React.m
             close();
             setIsSoundscapeOpen(true);
           }}
-          className={cn(chipClass, 'self-start')}
+          className="self-start"
         >
           <Waves />
           {loc.player.soundscapeTooltip}

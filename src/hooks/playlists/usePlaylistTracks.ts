@@ -37,7 +37,7 @@ export function usePlaylistTracks(
     refreshPlaylists,
     reloadIfOpen,
   }: PlaylistStore,
-  { loc, showMessage, closeAddToPlaylist }: UsePlaylistManagerOptions,
+  { loc, showMessage }: UsePlaylistManagerOptions,
 ) {
   const attempt = useAttempt({ showMessage, loc });
 
@@ -71,14 +71,14 @@ export function usePlaylistTracks(
     );
   };
 
-  const handleAddTrackToPlaylist = useStableCallback(async (playlistId: number, trackId: number) => {
-    await attempt(async () => {
+  /** Resolves to `false` when the song was not added. */
+  const handleAddTrackToPlaylist = useStableCallback((playlistId: number, trackId: number) =>
+    attempt(async () => {
       await invoke('add_track_to_playlist', { playlistId, trackId });
-      closeAddToPlaylist();
       await showChange(playlistId);
       showMessage(loc.notifications.addedToPlaylistMsg);
-    });
-  });
+    }),
+  );
 
   /** Resolves to `false` when the songs were not added. */
   const handleAddTracksToPlaylist = useStableCallback(async (playlistId: number, trackIds: number[]) => {

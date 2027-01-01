@@ -1,13 +1,12 @@
 import React, { useMemo } from 'react';
 import { Disc, Globe, HardDrive, Sparkles } from '../../../components/ui/icons';
-import { Button, Card, EmptyState, Skeleton } from '../../../components/ui';
+import { Button, Callout, Card, CardOpenButton, CoverImage, EmptyState, Skeleton, SectionHeader } from '../../../components/ui';
 import type { BrowseCategory, BrowseSection, CatalogItem, ProviderStatus } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { cssVars } from '../../../utils/cssVars';
 import { resolveSearchCopy } from '../searchCopy';
 import { CatalogCarousel } from './CatalogCarousel';
-import { CatalogSectionHeader } from './CatalogSectionHeader';
 
 interface BrowseCategoriesGridProps {
   loc: Translations;
@@ -57,9 +56,9 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = ({
         <EmptyState
           icon={
             activeProvider.id === 'navidrome' || activeProvider.id === 'jellyfin' ? (
-              <HardDrive size={26} />
+              <HardDrive />
             ) : (
-              <Globe size={26} />
+              <Globe />
             )
           }
           title={copy.providerNotConnectedTitle}
@@ -94,7 +93,7 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = ({
       <div className="flex flex-col gap-4">
         {shelves}
         <Card variant="panel" padding="md" className="flex flex-col gap-3.5">
-          <CatalogSectionHeader icon={<Sparkles size={18} />} title={copy.browseAllTitle} />
+          <SectionHeader icon={<Sparkles />} title={copy.browseAllTitle} />
           <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(38),1fr))] gap-3.5">
             {Array.from({ length: 12 }).map((_, idx) => (
               <Card key={idx} padding="none" className="flex flex-col gap-2.5 p-2.5">
@@ -110,18 +109,12 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = ({
 
   if (browseError) {
     return (
-      <Card variant="panel" padding="lg">
-        <EmptyState
-          icon={<Sparkles size={22} />}
-          title={copy.browseFailedTitle}
-          description={browseError}
-          action={
-            <Button variant="secondary" onClick={onRetryBrowse}>
-              {copy.retryBtn}
-            </Button>
-          }
-        />
-      </Card>
+      <Callout tone="danger" title={copy.browseFailedTitle}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="min-w-0 flex-1">{browseError}</span>
+          <Button onClick={onRetryBrowse}>{copy.retryBtn}</Button>
+        </div>
+      </Callout>
     );
   }
 
@@ -129,7 +122,7 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = ({
     return (
       <Card variant="panel" padding="lg">
         <EmptyState
-          icon={<Sparkles size={22} />}
+          icon={<Sparkles />}
           title={copy.noCategoriesTitle}
           description={copy.noCategoriesDesc}
         />
@@ -143,7 +136,7 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = ({
 
       {groups.map(([headline, items]) => (
         <Card key={headline} variant="panel" padding="md" className="flex flex-col gap-3.5">
-          <CatalogSectionHeader icon={<Sparkles size={18} />} title={headline} />
+          <SectionHeader icon={<Sparkles />} title={headline} />
 
           <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(38),1fr))] gap-3.5">
             {items.map((category) => (
@@ -165,40 +158,30 @@ interface CategoryTileProps {
 /** Artwork and name of a genre or mood. */
 function CategoryTile({ category, isLoadingCover, onSelect }: CategoryTileProps) {
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(category)}
+    <Card
+      interactive
+      padding="none"
       style={category.accent_color ? cssVars({ '--cat-accent': category.accent_color }) : undefined}
-      className="group flex cursor-pointer flex-col gap-2.5 rounded-xl bg-card p-2.5 text-left hover:bg-surface-hover"
+      className="relative flex flex-col gap-2.5 p-2.5"
     >
       <div
         // The provider's own colour stands in for missing artwork.
         className={cn(
-          'relative aspect-square w-full overflow-hidden rounded-lg text-fg-muted',
+          'relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg text-fg-muted',
           category.accent_color ? 'bg-(--cat-accent)/35' : 'bg-cover-placeholder',
         )}
       >
-        {category.cover_url ? (
-          <img
-            src={category.cover_url}
-            alt={category.title}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            className="absolute inset-0 size-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105"
-          />
-        ) : isLoadingCover ? (
-          <Skeleton className="absolute inset-0 size-full rounded-none opacity-65" />
-        ) : (
-          <div className="flex size-full items-center justify-center">
-            <Disc size={34} />
-          </div>
-        )}
+        <CoverImage
+          src={category.cover_url}
+          loading="lazy"
+          draggable={false}
+          className="absolute inset-0 size-full object-cover"
+          fallback={isLoadingCover ? <Skeleton className="absolute inset-0 rounded-none" /> : <Disc size={34} />}
+        />
       </div>
 
-      <h4 className="line-clamp-2 min-w-0 px-0.5 text-ui leading-tight font-bold text-fg" title={category.title}>
-        {category.title}
-      </h4>
-    </button>
+      <h4 className="line-clamp-2 min-w-0 px-0.5 text-ui leading-tight font-bold text-fg">{category.title}</h4>
+      <CardOpenButton label={category.title} onClick={() => onSelect(category)} />
+    </Card>
   );
 }

@@ -196,14 +196,13 @@ describe('SearchView', () => {
   });
 
   it('renders Browse all categories under section headlines with covers and drills down', async () => {
-    render(<SearchTab />);
+    const { container } = render(<SearchTab />);
 
     expect(await screen.findByText('Genres')).toBeTruthy();
     expect(screen.getByText('Moods & moments')).toBeTruthy();
-    const jpopImg = await screen.findByAltText('J-Pop');
-    expect(jpopImg.getAttribute('src')).toBe('https://img.example/jpop-playlist.jpg');
+    await waitFor(() => expect(container.querySelector('img')?.getAttribute('src')).toBe('https://img.example/jpop-playlist.jpg'));
 
-    fireEvent.click(screen.getByText('J-Pop'));
+    fireEvent.click(screen.getByRole('button', { name: 'J-Pop' }));
 
     expect(await screen.findByText('Featured playlists')).toBeTruthy();
     expect(screen.getByText('JAPANIQUE')).toBeTruthy();
@@ -242,7 +241,7 @@ describe('SearchView', () => {
     expect(await screen.findByText(loc.searchView.loadMoreFailed)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: loc.searchView.retryBtn }));
-    expect(await screen.findByRole('button', { name: loc.searchView.loadingMore })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: loc.searchView.loadMoreBtn, busy: true })).toBeTruthy();
 
     answer();
     expect(await screen.findByRole('button', { name: 'Play: Second' })).toBeTruthy();
@@ -347,7 +346,7 @@ describe('SearchView', () => {
     );
     const page = screen.getByRole('main');
 
-    fireEvent.click(await screen.findByText('J-Pop'));
+    fireEvent.click(await screen.findByRole('button', { name: 'J-Pop' }));
     await screen.findByText('Featured playlists');
     page.scrollTop = 420;
     fireEvent.scroll(page);

@@ -7,8 +7,9 @@ import { getTranslations } from '../../i18n';
 import { invokeMock } from '../../test/ipcMock';
 import { fmt } from '../../utils/fmt';
 
-const t = getTranslations('en').healthCheck;
-const show = () => render(<AudioHealthCheckModal onClose={vi.fn()} currentLang="en" />);
+const loc = getTranslations('en');
+const t = loc.healthCheck;
+const show = () => render(<AudioHealthCheckModal loc={loc} onClose={vi.fn()} />);
 
 describe('AudioHealthCheckModal', () => {
   afterEach(() => {
@@ -58,7 +59,7 @@ describe('AudioHealthCheckModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: t.copyReport }));
 
-    expect(await screen.findByRole('button', { name: t.copiedReport })).toBeTruthy();
+    expect(await screen.findByText(t.copiedReport)).toBeTruthy();
     expect(writeText.mock.calls[0][0]).toContain('PipeWire 1.4.2');
   });
 });

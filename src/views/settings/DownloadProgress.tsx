@@ -12,7 +12,7 @@ export function DownloadProgress({ progress, describe }: DownloadProgressProps) 
   const percent = progress?.total ? Math.min(100, Math.floor((progress.downloaded / progress.total) * 100)) : 0;
   return (
     <div>
-      <div className="mb-1 text-ui">{describe(percent)}</div>
+      <div className="mb-1 text-ui tabular-nums">{describe(percent)}</div>
       <ProgressBar value={percent} label={describe(percent)} />
     </div>
   );

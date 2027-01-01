@@ -10,5 +10,5 @@ interface CoverImageProps extends Omit<React.ComponentProps<'img'>, 'src' | 'onE
 export function CoverImage({ src, fallback = null, ...props }: CoverImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (!src || src === failedSrc) return fallback;
-  return <img alt="" {...props} src={src} onError={() => setFailedSrc(src)} />;
+  return <img alt="" decoding="async" {...props} src={src} onError={() => setFailedSrc(src)} />;
 }

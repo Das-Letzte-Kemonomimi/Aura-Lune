@@ -75,7 +75,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
         closeLabel={loc.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-4">
+      <ModalBody>
         {hasLoop ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-ui text-fg-muted">
             <span className="inline-flex items-center gap-1.5 font-mono">
@@ -89,15 +89,15 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
         ) : (
           <Callout tone="amber" className="flex flex-wrap items-center justify-between gap-2">
             <span>{t.needLoop}</span>
-            <Button variant="tinted" tone="amber" size="sm" onClick={onEditLoop}>
+            <Button size="sm" onClick={onEditLoop}>
               {t.editLoop}
             </Button>
           </Callout>
         )}
 
         {isActive && (
-          <Callout tone="cyan" role="status" icon={<Metronome size={16} />}>
-            <span className="font-semibold">{progress}</span>
+          <Callout tone="cyan" role="status" icon={<Metronome />}>
+            <span className="font-semibold tabular-nums">{progress}</span>
             {session.bpm !== null && <span className="ml-2 text-fg-muted">{fmt(t.songTempo, String(session.bpm))}</span>}
           </Callout>
         )}
@@ -131,7 +131,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
             format={percent}
             onChange={(stepPercent) => setSettings((s) => ({ ...s, stepPercent }))}
           />
-          <p className="text-xs text-fg-muted">
+          <p className="text-xs text-fg-muted tabular-nums">
             {fmt(t.repeatsToTarget, String(passesToTarget(settings)), String(settings.targetPercent))}
           </p>
         </div>
@@ -182,7 +182,6 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
       </ModalBody>
 
       <ModalFooter>
-        <Button onClick={onClose}>{loc.common.close}</Button>
         {isActive ? (
           <Button onClick={() => practice.stop()}>
             <Pause /> {t.stop}

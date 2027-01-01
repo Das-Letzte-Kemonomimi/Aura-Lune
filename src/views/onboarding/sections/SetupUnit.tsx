@@ -62,7 +62,7 @@ export function SetupUnit({
     <div aria-hidden="true" inert className="flex h-full min-h-0 flex-col gap-3">
       <div
         className={cn(
-          'player-deck-body my-auto max-h-110 motion-safe:transition-opacity motion-safe:duration-700',
+          'player-deck-body my-auto max-h-110 motion-safe:transition-opacity motion-safe:duration-ambient',
           !poweredOn && 'opacity-60',
         )}
       >

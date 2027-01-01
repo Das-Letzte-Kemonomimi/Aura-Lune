@@ -95,6 +95,7 @@ describe('Popover', () => {
       expect(panel.className).toContain('fixed');
       expect(panel.style.top).toBe('128px');
       expect(panel.style.right).toBe(`${window.innerWidth - 300}px`);
+      expect(panel.style.transformOrigin).toBe('right top');
     });
 
     it('flips above the trigger near the bottom edge', () => {
@@ -102,6 +103,7 @@ describe('Popover', () => {
       const { panel } = renderFixed({ top, bottom: top + 20, right: 300 });
       expect(panel.style.top).toBe('');
       expect(panel.style.bottom).toBe(`${window.innerHeight - top + 8}px`);
+      expect(panel.style.transformOrigin).toBe('right bottom');
     });
 
     it('keeps a panel above its trigger inside the view, clear of the top bar', () => {

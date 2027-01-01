@@ -1,22 +1,23 @@
 import { useId, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Play, RefreshCw, Users } from '../ui/icons';
+import { AlertTriangle, ChevronDown, ChevronUp, Play, RefreshCw, Search, Users } from '../ui/icons';
 import type { Translations } from '../../i18n';
 import type { TrackRecord } from '../../types/library';
 import type { CreditedPerson, SongConnection } from '../../types/credits';
 import { useSongCredits } from '../../hooks/useSongCredits';
 import { useTracksById } from '../../hooks/useTracksById';
+import { cn } from '../../utils/cn';
 import { fmt } from '../../utils/fmt';
 import {
   Badge,
   Button,
+  Callout,
   Card,
+  CardOpenButton,
   EmptyState,
-  IconButton,
+  LoadingBlock,
   ModalBody,
-  ModalFooter,
   ModalHeader,
   ModalShell,
-  Spinner,
 } from '../ui';
 import { connectionLabel, connectionsByKind, peopleByRole, roleLabel } from './songCreditsModel';
 
@@ -32,6 +33,11 @@ interface RowProps {
   byId: ReadonlyMap<number, TrackRecord>;
   onPlay: (track: TrackRecord) => void;
 }
+
+/** A row that plays a library track wherever it is clicked; its parent holds the text. */
+const PLAY_ROW = 'relative -mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-surface-hover';
+
+const PlayMark = () => <Play size={14} aria-hidden="true" className="shrink-0 text-fg-muted" />;
 
 /** A person, with the other library tracks they are on folded underneath. */
 function PersonRow({ person, byId, loc, onPlay }: RowProps & { person: CreditedPerson }) {
@@ -54,13 +60,12 @@ function PersonRow({ person, byId, loc, onPlay }: RowProps & { person: CreditedP
       {open && (
         <ul className="flex flex-col gap-0.5 border-l border-line pl-3">
           {linked.map((track) => (
-            <li key={track.id} className="flex items-center justify-between gap-2">
-              <span className="truncate text-xs text-fg-secondary" title={`${track.title} — ${track.artist}`}>
+            <li key={track.id} data-stationary className={cn(PLAY_ROW, 'mx-0')}>
+              <CardOpenButton label={fmt(loc.credits.playTitle, track.title)} onClick={() => onPlay(track)} />
+              <span className="truncate text-xs text-fg-secondary">
                 {track.title} <span className="text-fg-muted">— {track.artist}</span>
               </span>
-              <IconButton size="sm" label={fmt(loc.credits.playTitle, track.title)} onClick={() => onPlay(track)}>
-                <Play />
-              </IconButton>
+              <PlayMark />
             </li>
           ))}
         </ul>
@@ -72,18 +77,12 @@ function PersonRow({ person, byId, loc, onPlay }: RowProps & { person: CreditedP
 function ConnectionRow({ connection, byId, loc, onPlay }: RowProps & { connection: SongConnection }) {
   const owned = connection.track_ids.map((id) => byId.get(id)).find((track) => track !== undefined);
   return (
-    <li className="flex items-center justify-between gap-2">
-      <span className="min-w-0 truncate text-sm text-fg" title={`${connection.title} — ${connection.artist}`}>
+    <li data-stationary={owned ? true : undefined} className={owned && PLAY_ROW}>
+      {owned && <CardOpenButton label={fmt(loc.credits.playTitle, owned.title)} onClick={() => onPlay(owned)} />}
+      <span className="block min-w-0 truncate text-sm text-fg" title={`${connection.title} — ${connection.artist}`}>
         {connection.title} <span className="text-fg-muted">— {connection.artist}</span>
       </span>
-      {owned && (
-        <span className="flex shrink-0 items-center gap-1.5">
-          <Badge tone="green">{loc.credits.inLibrary}</Badge>
-          <IconButton size="sm" label={fmt(loc.credits.playTitle, owned.title)} onClick={() => onPlay(owned)}>
-            <Play />
-          </IconButton>
-        </span>
-      )}
+      {owned && <PlayMark />}
     </li>
   );
 }
@@ -109,24 +108,27 @@ export function SongCreditsModal({ track, loc, onPlay, onClose }: SongCreditsMod
         icon={<Users size={20} />}
         onClose={onClose}
         closeLabel={loc.common.close}
+        actions={
+          <Button size="sm" busy={loading} onClick={lookUpAgain}>
+            <RefreshCw />
+            {loc.credits.lookUpAgain}
+          </Button>
+        }
       />
 
-      <ModalBody className="flex flex-col gap-4">
-        {loading && (
-          <div className="flex items-center justify-center gap-2 py-10 text-sm text-fg-muted" role="status">
-            <Spinner />
-            {loc.credits.loading}
-          </div>
+      <ModalBody>
+        {loading && <LoadingBlock label={loc.credits.loading} />}
+        {error !== null && (
+          <Callout tone="danger" icon={<AlertTriangle />} title={loc.credits.loadError}>
+            {error}
+          </Callout>
         )}
-        {error !== null && <EmptyState title={loc.credits.loadError} description={error} />}
-        {credits?.found === false && <EmptyState title={loc.credits.notFound} description={loc.credits.notFoundHint} />}
-        {credits?.found && empty && <EmptyState title={loc.credits.empty} />}
+        {credits?.found === false && (
+          <EmptyState icon={<Search />} title={loc.credits.notFound} description={loc.credits.notFoundHint} />
+        )}
+        {credits?.found && empty && <EmptyState icon={<Users />} title={loc.credits.empty} />}
 
-        {credits?.is_cover && (
-          <div>
-            <Badge tone="purple">{loc.credits.coverBadge}</Badge>
-          </div>
-        )}
+        {credits?.is_cover && <Badge className="self-start">{loc.credits.coverBadge}</Badge>}
 
         {credits && credits.people.length > 0 && (
           <Card padding="sm" className="flex flex-col gap-3">
@@ -161,16 +163,8 @@ export function SongCreditsModal({ track, loc, onPlay, onClose }: SongCreditsMod
             ))}
           </Card>
         )}
+        {credits && <p className="text-xs text-fg-muted">{loc.credits.source}</p>}
       </ModalBody>
-
-      <ModalFooter className="justify-between">
-        <Button variant="ghost" size="sm" disabled={loading} onClick={lookUpAgain}>
-          <RefreshCw />
-          {loc.credits.lookUpAgain}
-        </Button>
-        <span className="text-xs text-fg-muted">{loc.credits.source}</span>
-        <Button onClick={onClose}>{loc.common.close}</Button>
-      </ModalFooter>
     </ModalShell>
   );
 }

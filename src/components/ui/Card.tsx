@@ -51,6 +51,8 @@ export function Card({ variant, padding, interactive, highlight, className, ...p
 
 interface SectionHeaderProps {
   title: React.ReactNode;
+  /** How many items the section holds, shown after the title. */
+  count?: number | string;
   description?: React.ReactNode;
   /** Icon shown in a tile before the title. */
   icon?: React.ReactNode;
@@ -64,6 +66,7 @@ interface SectionHeaderProps {
 /** Icon + heading + description row at the top of a card or settings section. */
 export function SectionHeader({
   title,
+  count,
   description,
   icon,
   tone = 'neutral',
@@ -79,7 +82,10 @@ export function SectionHeader({
           </IconTile>
         )}
         <div className="min-w-0">
-          <h3 className="text-md font-bold text-fg">{title}</h3>
+          <h3 className="text-md font-bold text-fg">
+            {title}
+            {count !== undefined && <span className="ml-2 font-semibold text-fg-muted tabular-nums">{count}</span>}
+          </h3>
           {description && <p className="mt-1 text-xs text-fg-muted">{description}</p>}
         </div>
       </div>
@@ -101,7 +107,7 @@ interface PageHeaderProps {
 export function PageHeader({ title, description, icon, actions }: PageHeaderProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-1 basis-72 items-center gap-3">
         <IconTile outlined className={iconSize.pageHeader}>
           {icon}
         </IconTile>

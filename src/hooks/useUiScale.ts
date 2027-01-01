@@ -7,10 +7,10 @@ import { useStableCallback } from './useStableCallback';
 
 /** The offered zoom steps, and how wide the centred column may be at each. */
 const SCALE_STEPS = [
-  { scale: 1.0, label: 'scale100', maxWidth: 'min(1500px, 95vw)' },
-  { scale: 1.1, label: 'scale110', maxWidth: 'min(1780px, 96.5vw)' },
-  { scale: 1.2, label: 'scale120', maxWidth: 'min(2050px, 98vw)' },
-  { scale: 1.3, label: 'scale130', maxWidth: 'min(2350px, 98.5vw)' },
+  { scale: 1.0, label: 'scale100', maxWidth: '1500px' },
+  { scale: 1.1, label: 'scale110', maxWidth: '1780px' },
+  { scale: 1.2, label: 'scale120', maxWidth: '2050px' },
+  { scale: 1.3, label: 'scale130', maxWidth: '2350px' },
 ] as const;
 
 /** Index of the largest step that is not above the scale. */

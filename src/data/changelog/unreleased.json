@@ -5,7 +5,28 @@
       "pl": "Kliknij nazwę wykonawcy nad odtwarzaczem, aby otworzyć go w bibliotece. Każdy z wykonawców ma własny odnośnik, a przy wykonawcach i albumie wróciły małe ikony."
     }
   ],
-  "changed": [],
+  "changed": [
+    {
+      "en": "The whole app looks calmer and more consistent: every page has the same heading, spacing and width, and the pink and purple glow is kept for Play, the main button of a screen and the Now Playing stage. The “button glow” setting is gone, because buttons no longer glow.",
+      "pl": "Cała aplikacja wygląda spokojniej i spójniej: każda strona ma taki sam nagłówek, odstępy i szerokość, a różowo-fioletowa poświata została przy przycisku odtwarzania, głównym przycisku ekranu i scenie odtwarzacza. Ustawienie „poświata przycisków” zniknęło, bo przyciski już nie świecą."
+    },
+    {
+      "en": "Real icons replace emoji in sound presets, ambience effects, soundscapes, messages and the tray menu.",
+      "pl": "Prawdziwe ikony zastąpiły emoji w presetach dźwięku, efektach nastroju, pejzażach dźwiękowych, komunikatach i menu w zasobniku."
+    },
+    {
+      "en": "Windows no longer open on top of each other: deleting asks right at the button, and backup, restore, reset and the health check open inside Settings.",
+      "pl": "Okna nie otwierają się już jedno na drugim: pytanie o usunięcie pojawia się przy samym przycisku, a kopia zapasowa, przywracanie, reset i test działania otwierają się wewnątrz Ustawień."
+    },
+    {
+      "en": "Notifications gather into a small pile that opens when you point at it, the marker glides to the tab you pick, and a checkmark is drawn when an export, a download or a stem separation finishes.",
+      "pl": "Powiadomienia układają się w mały stos, który otwiera się po wskazaniu, znacznik płynnie przesuwa się do wybranej karty, a po zakończeniu eksportu, pobierania lub rozdzielania ścieżek rysuje się znak zakończenia."
+    },
+    {
+      "en": "Buttons show that they are working, and forms tell you what is wrong right at the field.",
+      "pl": "Przyciski pokazują, że pracują, a formularze mówią, co jest nie tak, przy samym polu."
+    }
+  ],
   "fixed": [
     {
       "en": "Buttons respond smoothly again: moving the pointer over the player controls no longer makes the app stutter, also on high-resolution and scaled screens. On Linux the whole window draws faster.",
@@ -54,6 +75,10 @@
     {
       "en": "The messages after adding files, connecting ListenBrainz or changing the Discord application are now in your language.",
       "pl": "Komunikaty po dodaniu plików, połączeniu z ListenBrainz i zmianie aplikacji Discord są teraz w Twoim języku."
+    },
+    {
+      "en": "The length of a song now shows in its statistics, and the download window tells you when something goes wrong.",
+      "pl": "W statystykach utworu widać teraz jego długość, a okno pobierania informuje, gdy coś pójdzie nie tak."
     }
   ]
 }

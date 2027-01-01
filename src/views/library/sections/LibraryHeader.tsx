@@ -18,8 +18,7 @@ import {
   Save,
   Shuffle,
 } from '../../../components/ui/icons';
-import { Badge, Button, ConfirmDialog, MenuDivider, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
-import { cn } from '../../../utils/cn';
+import { Badge, Button, ConfirmDialog, IconButton, MenuDivider, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
 import { fmt } from '../../../utils/fmt';
 import { formatAlbumDuration } from '../../../utils/timeFormat';
 import type { LibraryViewProps } from '../LibraryView';
@@ -48,6 +47,8 @@ export type LibraryHeaderProps = Pick<
 > & {
   /** Actions on the whole filtered list; left out while the list is empty or not on screen. */
   listActions?: { play: () => void; addToQueue: () => void; saveAsPlaylist: () => void };
+  /** What is below has the main button of the page (an open album or artist, an empty library). */
+  isSecondary?: boolean;
 };
 
 /** Library title with its totals, the main actions, and a menu with imports and upkeep tools. */
@@ -60,6 +61,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   handleShuffleAll,
   handleTriggerBackgroundCoverFetch,
   isScanFolderOpen,
+  isSecondary = false,
   libraryRefresh,
   librarySummary,
   listActions,
@@ -89,10 +91,10 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
     <PageHeader
       icon={<Music />}
       title={loc.library.title}
-      description={totals.filter(Boolean).join(', ')}
+      description={totals.filter(Boolean).join(' · ')}
       actions={
         <>
-          <Button variant="primary" onClick={() => handleShuffleAll()} title={loc.library.shuffleAllTooltip}>
+          <Button variant={isSecondary ? 'secondary' : 'primary'} onClick={() => handleShuffleAll()} title={loc.library.shuffleAllTooltip}>
             <Shuffle /> {loc.library.shuffleAll}
           </Button>
           {listActions && (
@@ -111,19 +113,19 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             label={loc.library.moreActions}
             className="min-w-64"
             trigger={
-              <Button
-                onClick={() => setMenuOpen((prev) => !prev)}
-                aria-label={loc.library.moreActions}
+              <IconButton
+                variant="secondary"
+                label={loc.library.moreActions}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                title={loc.library.moreActions}
+                onClick={() => setMenuOpen((prev) => !prev)}
               >
                 {isSyncingCovers || isRefreshing ? <Spinner /> : <MoreHorizontal />}
-              </Button>
+              </IconButton>
             }
           >
             <MenuItem
-              icon={<RefreshCw size={15} className={cn(isRefreshing && 'motion-safe:animate-spin')} />}
+              icon={isRefreshing ? <Spinner size="sm" /> : <RefreshCw />}
               disabled={isRefreshing}
               onClick={() => void startLibraryRefresh()}
               title={loc.library.refreshLibraryTooltip}
@@ -135,40 +137,40 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             </MenuItem>
             {listActions && (
               <>
-                <MenuItem icon={<ListPlus size={15} />} onClick={listActions.addToQueue}>{loc.library.queueList}</MenuItem>
-                <MenuItem icon={<Save size={15} />} onClick={listActions.saveAsPlaylist}>{loc.library.saveListAsPlaylist}</MenuItem>
+                <MenuItem icon={<ListPlus />} onClick={listActions.addToQueue}>{loc.library.queueList}</MenuItem>
+                <MenuItem icon={<Save />} onClick={listActions.saveAsPlaylist}>{loc.library.saveListAsPlaylist}</MenuItem>
               </>
             )}
             <MenuDivider />
-            <MenuItem icon={<FilePlus size={15} />} onClick={() => void handlePickFiles()}>{loc.library.addFiles}</MenuItem>
-            <MenuItem selected={isScanFolderOpen} icon={<FolderOpen size={15} />} onClick={() => setIsScanFolderOpen(!isScanFolderOpen)}>
+            <MenuItem icon={<FilePlus />} onClick={() => void handlePickFiles()}>{loc.library.addFiles}</MenuItem>
+            <MenuItem selected={isScanFolderOpen} icon={<FolderOpen />} onClick={() => setIsScanFolderOpen(!isScanFolderOpen)}>
               {loc.library.manualPath}
             </MenuItem>
-            <MenuItem icon={<Download size={15} />} onClick={() => setShowDownloadHub(true)}>{loc.settings.downloadHubBtn}</MenuItem>
-            <MenuItem icon={<Globe size={15} />} onClick={onOpenDownloads}>{loc.library.importUrlBtn}</MenuItem>
+            <MenuItem icon={<Download />} onClick={() => setShowDownloadHub(true)}>{loc.settings.downloadHubBtn}</MenuItem>
+            <MenuItem icon={<Globe />} onClick={onOpenDownloads}>{loc.library.importUrlBtn}</MenuItem>
             <MenuDivider />
             <MenuItem
               disabled={isSyncingCovers}
-              icon={isSyncingCovers ? <Spinner size="sm" /> : <ImageIcon size={15} />}
+              icon={isSyncingCovers ? <Spinner size="sm" /> : <ImageIcon />}
               onClick={() => void handleTriggerBackgroundCoverFetch()}
             >
               <span className="flex items-center justify-between gap-2">
                 {isSyncingCovers ? loc.library.syncingMissingCovers : loc.library.syncMissingCovers}
                 {isSyncingCovers && coverSyncProgress.total > 0 ? (
-                  <Badge tone="purple" size="xs" mono>{coverSyncProgress.processed}/{coverSyncProgress.total}</Badge>
+                  <Badge size="xs" mono>{coverSyncProgress.processed}/{coverSyncProgress.total}</Badge>
                 ) : (
                   albumsWithoutCoverCount > 0 && <Badge tone="amber" size="xs" mono>{albumsWithoutCoverCount}</Badge>
                 )}
               </span>
             </MenuItem>
             {youtubeSongs > 0 && (
-              <MenuItem disabled={isRefreshing} icon={<ImageDown size={15} />} onClick={() => setConfirmingCovers(true)}>
+              <MenuItem disabled={isRefreshing} icon={<ImageDown />} onClick={() => setConfirmingCovers(true)}>
                 {loc.library.releaseCovers.menu}
               </MenuItem>
             )}
-            <MenuItem icon={<Copy size={15} />} onClick={() => setIsDuplicateFinderOpen(true)}>{loc.library.duplicateFinder}</MenuItem>
-            <MenuItem icon={<FileEdit size={15} />} onClick={() => setIsFileRenamerOpen(true)}>{loc.library.fileRenamer}</MenuItem>
-            <MenuItem icon={<FileCode size={15} />} onClick={() => setIsCueModalOpen(true)}>{loc.library.cueSheetBtn}</MenuItem>
+            <MenuItem icon={<Copy />} onClick={() => setIsDuplicateFinderOpen(true)}>{loc.library.duplicateFinder}</MenuItem>
+            <MenuItem icon={<FileEdit />} onClick={() => setIsFileRenamerOpen(true)}>{loc.library.fileRenamer}</MenuItem>
+            <MenuItem icon={<FileCode />} onClick={() => setIsCueModalOpen(true)}>{loc.library.cueSheetBtn}</MenuItem>
           </Popover>
           <ConfirmDialog
             open={confirmingCovers}

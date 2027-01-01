@@ -100,7 +100,7 @@ export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = (props) => {
       />
     ) : (
       <EmptyState
-        icon={<Search size={28} />}
+        icon={<Search />}
         title={fmt(loc.library.emptySearchAlbums, librarySearch)}
         action={
           <Button

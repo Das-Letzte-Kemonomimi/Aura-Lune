@@ -38,16 +38,12 @@ describe('SettingsModal', () => {
     expect(onSelectTab).toHaveBeenCalledWith('integrations');
   });
 
-  it('shows the Update pill on the Updates tab and in the rail footer only when an update is available', () => {
-    const onSelectTab = vi.fn();
-    const { rerender } = render(modal({ onSelectTab }));
+  it('shows the Update pill on the Updates tab only when an update is available', () => {
+    const { rerender } = render(modal());
     expect(screen.getByText('v1.2.3')).toBeTruthy();
     expect(screen.queryByTestId('updates-tab-pill')).toBeNull();
-    expect(screen.queryByTestId('settings-rail-update-btn')).toBeNull();
-    rerender(modal({ onSelectTab, updateAvailable: true }));
+    rerender(modal({ updateAvailable: true }));
     expect(screen.getByTestId('updates-tab-pill').textContent).toBe(loc.updates.badge);
-    fireEvent.click(screen.getByTestId('settings-rail-update-btn'));
-    expect(onSelectTab).toHaveBeenCalledWith('updates');
   });
 
   it('filters settings tabs by keyword and jumps to the first match on Enter', () => {

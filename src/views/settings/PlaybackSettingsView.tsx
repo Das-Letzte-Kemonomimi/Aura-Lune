@@ -1,7 +1,6 @@
 import React from 'react';
 import { Play } from '../../components/ui/icons';
 import { Chip, SettingRow, SettingsGroup, SliderRow } from '../../components/ui';
-import { fmt } from '../../utils/fmt';
 import { ReplayGainOption, type ReplayGainOptionProps } from './audio/ReplayGainOption';
 import { VolumeCard, type VolumeCardProps } from './audio/VolumeCard';
 import { SettingsPage } from './SettingsPage';
@@ -52,17 +51,12 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
         <SettingRow compact title={loc.settings.crossfadeTitle}>
           <div className="flex flex-col gap-3">
             <SliderRow
-              label={
-                crossfadeDuration === 0
-                  ? loc.settings.crossfadeDisabled
-                  : fmt(loc.settings.crossfadeTime, (crossfadeDuration / 1000).toFixed(2), String(crossfadeDuration))
-              }
-              ariaLabel={loc.settings.crossfadeTitle}
+              label={loc.settings.crossfadeLength}
               min={0}
               max={8000}
               step={250}
               value={crossfadeDuration}
-              format={(ms) => `${(ms / 1000).toFixed(2)} s`}
+              format={(ms) => (ms === 0 ? loc.settings.crossfadeOffPreset : `${(ms / 1000).toFixed(2)} s`)}
               onChange={onCrossfadeDurationChange}
             />
             <div className="flex flex-wrap gap-1.5">
@@ -73,7 +67,7 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
                   pressed={crossfadeDuration === presetMs}
                   onClick={() => onCrossfadeDurationChange(presetMs)}
                 >
-                  {presetMs === 0 ? loc.settings.crossfadeOffPreset : `${presetMs / 1000}s`}
+                  {presetMs === 0 ? loc.settings.crossfadeOffPreset : `${presetMs / 1000} s`}
                 </Chip>
               ))}
             </div>

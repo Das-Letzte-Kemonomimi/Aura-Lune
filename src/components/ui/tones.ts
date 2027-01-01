@@ -35,14 +35,14 @@ export const calloutTones: Record<Tone, string> = {
   red: 'border-accent-red/35 bg-accent-red/15',
 };
 
-/** Tinted button: the info-box tint plus the accent text colour. */
+/** Tinted button: the info-box tint plus the accent text colour, stronger under the pointer. */
 export const tintedTones: Record<Tone, string> = {
-  pink: 'border-accent-pink/35 bg-accent-pink/15 text-accent-pink',
-  purple: 'border-accent-purple/35 bg-accent-purple/15 text-accent-purple',
-  cyan: 'border-accent-cyan/35 bg-accent-cyan/15 text-accent-cyan',
-  green: 'border-accent-green/35 bg-accent-green/15 text-accent-green',
-  amber: 'border-accent-amber/35 bg-accent-amber/15 text-accent-amber',
-  red: 'border-accent-red/35 bg-accent-red/15 text-accent-red',
+  pink: 'border-accent-pink/35 bg-accent-pink/15 text-accent-pink hover:bg-accent-pink/25',
+  purple: 'border-accent-purple/35 bg-accent-purple/15 text-accent-purple hover:bg-accent-purple/25',
+  cyan: 'border-accent-cyan/35 bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25',
+  green: 'border-accent-green/35 bg-accent-green/15 text-accent-green hover:bg-accent-green/25',
+  amber: 'border-accent-amber/35 bg-accent-amber/15 text-accent-amber hover:bg-accent-amber/25',
+  red: 'border-accent-red/35 bg-accent-red/15 text-accent-red hover:bg-accent-red/25',
 };
 
 /** Pressed chip, keyed off `aria-pressed` so the look always matches what screen readers hear. */
@@ -55,14 +55,24 @@ export const pressedTones: Record<Tone, string> = {
   red: 'aria-pressed:border-accent-red aria-pressed:bg-accent-red/20 aria-pressed:text-accent-red',
 };
 
-/** Selected tab of a segmented control, keyed off `aria-selected`. */
+/** Text of the selected tab, keyed off `aria-selected`; its fill is the gliding marker (`markerTones`). */
 export const selectedTones: Record<Tone, string> = {
-  pink: 'aria-selected:bg-accent-pink/20 aria-selected:text-accent-pink',
-  purple: 'aria-selected:bg-accent-purple/35 aria-selected:text-fg',
-  cyan: 'aria-selected:bg-accent-cyan/20 aria-selected:text-accent-cyan',
-  green: 'aria-selected:bg-accent-green/20 aria-selected:text-accent-green',
-  amber: 'aria-selected:bg-accent-amber/20 aria-selected:text-accent-amber',
-  red: 'aria-selected:bg-accent-red/20 aria-selected:text-accent-red',
+  pink: 'aria-selected:text-accent-pink',
+  purple: 'aria-selected:text-fg',
+  cyan: 'aria-selected:text-accent-cyan',
+  green: 'aria-selected:text-accent-green',
+  amber: 'aria-selected:text-accent-amber',
+  red: 'aria-selected:text-accent-red',
+};
+
+/** Fill behind the selected tab of a segmented control. */
+export const markerTones: Record<Tone, string> = {
+  pink: 'bg-accent-pink/20',
+  purple: 'bg-accent-purple/35',
+  cyan: 'bg-accent-cyan/20',
+  green: 'bg-accent-green/20',
+  amber: 'bg-accent-amber/20',
+  red: 'bg-accent-red/20',
 };
 
 /** Badge / pill. */

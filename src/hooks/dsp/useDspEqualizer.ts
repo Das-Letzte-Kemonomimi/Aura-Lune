@@ -11,7 +11,7 @@ import { useStableCallback } from '../useStableCallback';
 function autoEqPreset(profileName: string, bands: number[], preampDb: number): EqualizerPreset {
   return {
     id: `autoeq:${profileName}`,
-    name: `🎧 ${profileName} (AutoEQ)`,
+    name: profileName,
     category: 'autoeq',
     bands,
     preampDb,

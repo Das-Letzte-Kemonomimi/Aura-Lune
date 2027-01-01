@@ -92,7 +92,7 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo((props) => {
       aria-label={loc.player.fullScreen}
       {...chromeHandlers}
       className={cn(
-        'group/bar relative z-20 flex min-w-0 items-center gap-4 transition-opacity duration-300',
+        'group/bar relative z-20 flex min-w-0 items-center gap-4 transition-opacity duration-slow',
         !showHud && 'pointer-events-none opacity-0',
       )}
     >
@@ -111,6 +111,7 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo((props) => {
             <KitButton
               key={id}
               icon={icon}
+              tone="purple"
               pressed={sidePanel === id}
               aria-label={label(loc)}
               title={title(loc)}
@@ -142,8 +143,8 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo((props) => {
               </KitButton>
             }
           >
-            {vibeItems(loc).map(({ id, label, desc }) => (
-              <MenuItem key={id} selected={activeDspVibe === id} title={desc} onClick={() => void props.handleApplyDspVibe(id)}>
+            {vibeItems(loc).map(({ id, icon: Icon, label, desc }) => (
+              <MenuItem key={id} icon={<Icon />} selected={activeDspVibe === id} title={desc} onClick={() => void props.handleApplyDspVibe(id)}>
                 {label}
               </MenuItem>
             ))}
@@ -207,7 +208,7 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo((props) => {
               </IconButton>
             }
           >
-            <MenuItem icon={<Layers size={16} />} onClick={props.handleOpenCreateStemProject}>
+            <MenuItem icon={<Layers />} onClick={props.handleOpenCreateStemProject}>
               {loc.bigScreen.createStemProject}
             </MenuItem>
             {canEditCover && <CoverMenuItems {...props} />}
@@ -221,7 +222,7 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo((props) => {
             label={pinLabel}
             title={`${pinLabel} (H)`}
             onClick={() => look.setPinHud(!pinHud)}
-            className={pinHud ? 'bg-accent-cyan/25 text-lit-cyan' : 'text-fg-secondary'}
+            className={pinHud ? 'bg-accent-purple/35 text-fg' : 'text-fg-secondary'}
           >
             {pinHud ? <Pin /> : <PinOff />}
           </IconButton>

@@ -47,7 +47,7 @@ export function SortMenu<F extends string>({ loc, label, field, options, order, 
           <MenuItem
             key={option.value}
             selected={option.value === field}
-            icon={option.value !== field ? undefined : order === 'asc' ? <SortAscending size={15} /> : <SortDescending size={15} />}
+            icon={option.value !== field ? undefined : order === 'asc' ? <SortAscending /> : <SortDescending />}
             title={option.value === field ? directionLabel : undefined}
             onClick={() => onSort(option.value, option.value === field && order === 'asc' ? 'desc' : 'asc')}
             className="px-2 py-1.5"

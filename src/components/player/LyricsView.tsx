@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
-import { Check, Clock } from '../ui/icons';
+import { AlertCircle, Check, Clock } from '../ui/icons';
 import type { Language, Translations } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
@@ -15,7 +15,7 @@ import { LyricsHeader } from './LyricsHeader';
 import { LyricsSyncToolbar } from './LyricsSyncToolbar';
 import { formatLrcTime, toLrcLine } from './karaokeModel';
 import { currentPositionMs, useLivePositionMs } from '../../state/livePlayback';
-import { Button } from '../ui';
+import { Button, Callout } from '../ui';
 import {
   autoDistributeTrackLyrics,
   fetchSingingTimes,
@@ -25,6 +25,7 @@ import {
   setLineTime,
   setTrackOffsetMs,
   type LyricLineDto,
+  type LyricsDto,
 } from './lyricsStore';
 import { useFollowScroll } from './useFollowScroll';
 import { useSongLyrics } from './useSongLyrics';
@@ -48,6 +49,9 @@ interface LyricsViewProps {
   onClose?: () => void;
 }
 
+/** The .lrc file goes next to the audio file, so a stream has nowhere to put it. */
+const localPath = (path: string | null | undefined) => (path && !isRemoteUri(path) ? path : null);
+
 const LOOKS = {
   panel: {
     frame: 'transform-gpu rounded-2xl border border-line bg-surface shadow-panel will-change-transform',
@@ -67,7 +71,7 @@ const SyncNowButton: React.FC<{
 }> = ({ label, fallbackPositionMs, onStamp }) => {
   const positionMs = useLivePositionMs(fallbackPositionMs);
   return (
-    <Button variant="primary" onClick={() => onStamp(positionMs)}>
+    <Button variant="primary" onClick={() => onStamp(positionMs)} className="tabular-nums">
       <Clock /> {label} [{formatLrcTime(positionMs)}]
     </Button>
   );
@@ -89,6 +93,22 @@ const SyncTargetPanel: React.FC<{
     </div>
     {children}
   </div>
+);
+
+/** How saving the .lrc file or placing the lines went. */
+const LyricsNotices: React.FC<{ success: string | null; error: string | null }> = ({ success, error }) => (
+  <>
+    {success && (
+      <Callout tone="green" role="status" icon={<Check />} className="mx-4 mt-3 wrap-anywhere">
+        {success}
+      </Callout>
+    )}
+    {error && (
+      <Callout tone="danger" icon={<AlertCircle />} className="mx-4 mt-3 wrap-anywhere">
+        {error}
+      </Callout>
+    )}
+  </>
 );
 
 export const LyricsView: React.FC<LyricsViewProps> = ({
@@ -119,6 +139,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const [isPlacing, setIsPlacing] = useState(false);
   const [nextToSync, setNextToSync] = useState(0);
   const [successMessage, showSuccess] = useTimedMessage();
+  const [saveError, setSaveError] = useState<string | null>(null);
   const editableLines = lyrics?.lines ?? [];
   // The last line stays the target, also when a refresh brings fewer lines.
   const syncTarget = Math.min(nextToSync, editableLines.length - 1);
@@ -128,6 +149,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     shownTrackKeyRef.current = trackKey;
     setNextToSync(0);
     showSuccess(null);
+    setSaveError(null);
   }, [trackKey, showSuccess]);
 
   const stampLine = (index: number, positionMs: number) => {
@@ -160,26 +182,24 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   };
   const handleAutoDistribute = () => void placeLinesInSong();
 
-  const saveLrc = async (audioPath: string) => {
-    if (!lyrics?.lines.length) {
-      alert(loc.lyricsView.noLyricsFound);
-      return;
-    }
+  const saveLrc = async (audioPath: string, saved: LyricsDto) => {
+    setSaveError(null);
     try {
       const header = `[ti:${trackTitle}]\n[ar:${trackArtist}]\n[al:${trackAlbum || ''}]\n[by:Auralune - Das Letzte Kemonomimi]\n\n`;
       const savedPath = await invoke<string>('save_lyrics_lrc', {
         trackPath: audioPath,
-        lrcContent: header + linesToSave(lyrics, offsetMs).map(toLrcLine).join('\n'),
+        lrcContent: header + linesToSave(saved, offsetMs).map(toLrcLine).join('\n'),
       });
       markLyricsSaved(trackKey, offsetMs);
       showSuccess(`${loc.lyricsView.lrcSavedSuccess} ${savedPath}`, 5000);
     } catch (e: unknown) {
-      alert(errorMessage(e));
+      setSaveError(errorMessage(e));
     }
   };
 
+  const savePath = localPath(trackPath);
   const isCinema = variant === 'cinema';
-  const chromeFade = cn('transition-opacity duration-300', !chromeVisible && 'pointer-events-none opacity-0');
+  const chromeFade = cn('transition-opacity duration-slow', !chromeVisible && 'pointer-events-none opacity-0');
   const showSyncToolbar = !isCinema || isSyncMode || offsetMs !== 0 || previousLyrics !== null;
 
   return (
@@ -204,6 +224,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         onCycleRomaji={() => setDictionaryOffered(true)}
         onRefresh={() => {
           showSuccess(null);
+          setSaveError(null);
           song.reload();
         }}
         onClose={onClose}
@@ -220,19 +241,15 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           onUndo={() => {
             revertAutoDistributeTrackLyrics(trackKey);
             showSuccess(null);
+            setSaveError(null);
           }}
           isPlacing={isPlacing}
           onAutoDistribute={handleAutoDistribute}
-          // The .lrc file goes next to the audio file, so a stream has nowhere to put it.
-          onSaveLrc={trackPath && !isRemoteUri(trackPath) ? () => void saveLrc(trackPath) : undefined}
+          onSaveLrc={savePath && lyrics?.lines.length ? () => void saveLrc(savePath, lyrics) : undefined}
         />
       )}
 
-      {successMessage && (
-        <div className="flex items-center gap-1.5 border-b border-accent-green/35 bg-accent-green/20 px-4 py-1.5 text-ui text-accent-green">
-          <Check size={14} /> {successMessage}
-        </div>
-      )}
+      <LyricsNotices success={successMessage} error={saveError} />
 
       {isSyncMode && editableLines.length > 0 && (
         <SyncTargetPanel loc={loc.lyricsView} lines={editableLines} target={syncTarget}>

@@ -28,7 +28,7 @@ interface ImportedPlaylist {
 /** Creates, edits, copies, imports and exports playlists. */
 export function usePlaylistCrud(
   { refreshPlaylists, setQueueOrigins }: PlaylistStore,
-  { loc, showMessage, closeAddToPlaylist }: UsePlaylistManagerOptions,
+  { loc, showMessage }: UsePlaylistManagerOptions,
 ) {
   const attempt = useAttempt({ showMessage, loc });
 
@@ -62,13 +62,15 @@ export function usePlaylistCrud(
     }),
   );
 
+  /** Resolves to `false` when the playlist was not created. */
   const handleCreatePlaylistWithTracks = useStableCallback(async (rawName: string, trackIds: number[]) => {
-    await withName(rawName, async (name) => {
+    const isCreated = await withName(rawName, async (name) => {
       await invoke('create_playlist_from_tracks', { name, trackIds });
-      closeAddToPlaylist();
       await refreshPlaylists();
       showMessage(fmt(loc.notifications.playlistCreatedMsg, name));
+      return true;
     });
+    return isCreated ?? false;
   });
 
   const handleUpdatePlaylistDetails = useStableCallback(

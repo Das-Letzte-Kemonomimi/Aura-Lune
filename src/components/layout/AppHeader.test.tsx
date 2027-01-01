@@ -34,7 +34,7 @@ describe('AppHeader', () => {
     rerender(<AppHeader {...makeProps({ updateTitle: 'Update available: v2.3.0' })} />);
     expect(screen.getByTestId('settings-update-dot')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Update available: v2.3.0' })).toBeNull();
-    expect(settingsButton.getAttribute('title')).toBe(`${loc.settings.title} — Update available: v2.3.0`);
+    expect(settingsButton.getAttribute('title')).toBe(`${loc.settings.title} · Update available: v2.3.0`);
   });
 
   it('opens the command palette from the Ctrl K button', () => {

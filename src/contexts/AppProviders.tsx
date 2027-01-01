@@ -30,7 +30,7 @@ import { useShellDomain } from './domains/useShellDomain';
  */
 export function AppProviders({ children }: { children: ReactNode }) {
   const modals = useModalManager();
-  const { showMessage, dismiss: dismissToast } = useToasts();
+  const { showMessage, dismiss: dismissToast, hold: holdToasts } = useToasts();
   const player = usePlayerState();
   const preferences = usePreferencesDomain({
     showMessage,
@@ -54,7 +54,6 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const playlists = usePlaylistManager({
     loc,
     showMessage,
-    closeAddToPlaylist: modals.closeAddToPlaylist,
     libraryVersion: libraryManager.libraryVersion,
   });
   const dsp = useDspDomain({ player, preferences, library: libraryManager });
@@ -124,7 +123,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   return (
     <PreferencesProvider value={preferences}>
-      <ShellProvider value={{ ...shell, ...startup, dismissToast }}>
+      <ShellProvider value={{ ...shell, ...startup, dismissToast, holdToasts }}>
         <ModalStateProvider value={modals}>
           <DspProvider value={dsp}>
             <PlaybackProvider value={playback}>

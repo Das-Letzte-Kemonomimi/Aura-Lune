@@ -88,11 +88,11 @@ describe('CollectionDetailView', () => {
 
   it('totals the length only when every track has one', () => {
     renderCollection();
-    expect(screen.getByText(`6 ${loc.stats.minsUnit}`)).toBeTruthy();
+    expect(screen.getByText('6m 0s')).toBeTruthy();
 
     cleanup();
     renderCollection({ tracks: [TRACKS[0], track('Unknown', { duration_ms: null })] });
-    expect(screen.queryByText(`3 ${loc.stats.minsUnit}`)).toBeNull();
+    expect(screen.queryByText('3m 0s')).toBeNull();
   });
 
   it('adds an album column when the tracks name their albums', () => {

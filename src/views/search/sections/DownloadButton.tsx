@@ -100,7 +100,7 @@ export function TrackDownloadButton({ loc, track, onDownload }: TrackDownloadBut
     );
   }
   return (
-    <IconButton size="sm" label={copy.downloadTrack} onClick={start} className="text-accent-purple">
+    <IconButton size="sm" label={copy.downloadTrack} onClick={start}>
       <Download />
     </IconButton>
   );

@@ -3,8 +3,8 @@ import { FLAT_EQ_BANDS } from '../../types/equalizer';
 import { useAttempt } from '../useAttempt';
 import { useStableCallback } from '../useStableCallback';
 import { rubberBandFor } from '../../utils/dspEngines';
+import { fmt } from '../../utils/fmt';
 import { vinylSimulator } from '../../utils/vinylSimulator';
-import type { Translations } from '../../i18n';
 import type { useAudioMasteringEffects } from '../useAudioMasteringEffects';
 import type { useAudioSettings } from '../useAudioSettings';
 import type { UseDspManagerOptions, useDspManager } from '../useDspManager';
@@ -28,10 +28,9 @@ interface SignatureProfile {
   limiter?: boolean;
   crossfeed?: boolean;
   tapeNoise: boolean;
-  message: (loc: Translations) => string;
 }
 
-const PROFILES: Record<string, SignatureProfile> = {
+const PROFILES = {
   vocal_air: {
     engine: 'anyRubberBand',
     pitch: 0,
@@ -40,7 +39,6 @@ const PROFILES: Record<string, SignatureProfile> = {
     widener: 0.35,
     limiter: true,
     tapeNoise: false,
-    message: () => '🌸 Applied profile: Anime Vocal Air (clean vocals, wider stage)',
   },
   lofi_tape: {
     engine: 'SoundTouch',
@@ -49,7 +47,6 @@ const PROFILES: Record<string, SignatureProfile> = {
     bands: [2.5, 2.0, 1.0, 0, 0, 0, -1.0, -2.0, -3.0, -4.0],
     crossfeed: true,
     tapeNoise: true,
-    message: (loc) => loc.notifications.lofiPresetApplied,
   },
   bit_perfect: {
     engine: 'Bypass',
@@ -60,7 +57,6 @@ const PROFILES: Record<string, SignatureProfile> = {
     limiter: false,
     crossfeed: false,
     tapeNoise: false,
-    message: () => '🎧 Applied profile: Audiophile Bit-Perfect (passthrough without DSP)',
   },
   nightcore: {
     engine: 'anyRubberBand',
@@ -70,7 +66,6 @@ const PROFILES: Record<string, SignatureProfile> = {
     widener: 0.4,
     limiter: true,
     tapeNoise: false,
-    message: () => '⚡ Applied profile: Nightcore Club Anthem (+2 st, 1.25x, Limiter)',
   },
   slowed: {
     engine: 'anyRubberBand',
@@ -79,9 +74,10 @@ const PROFILES: Record<string, SignatureProfile> = {
     bands: [2.5, 2.0, 1.0, 0, 0, 0, -1.0, -1.5, -2.0, -2.5],
     widener: 0.55,
     tapeNoise: false,
-    message: () => '🌌 Applied profile: Ambient Slowed & Space (0.84x, -1.5 st, Wide M/S)',
   },
-};
+} satisfies Record<string, SignatureProfile>;
+
+const isProfileId = (id: string): id is keyof typeof PROFILES => Object.hasOwn(PROFILES, id);
 
 /** The one-click sound profiles that set several effects together. */
 export function useSignatureProfiles({
@@ -126,11 +122,10 @@ export function useSignatureProfiles({
   };
 
   const handleApplySignatureProfile = useStableCallback(async (profileId: string) => {
-    if (!Object.hasOwn(PROFILES, profileId)) return;
-    const profile = PROFILES[profileId];
+    if (!isProfileId(profileId)) return;
     await attempt(async () => {
-      await applyProfile(profile);
-      showMessage(profile.message(loc));
+      await applyProfile(PROFILES[profileId]);
+      showMessage(fmt(loc.notifications.soundProfileApplied, loc.dsp.signatureProfile[profileId]));
     });
   });
 

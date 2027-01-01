@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Translations } from '../../../i18n';
-import { ShieldCheck, AlertTriangle } from '../../ui/icons';
+import { AlertTriangle } from '../../ui/icons';
 import type { ParametricEqPresetDto, ParametricEqStateDto } from '../../../utils/parametricEqMath';
 import { fmt } from '../../../utils/fmt';
 import { presetDescription, presetLabel } from '../../../utils/dspPresetLabels';
@@ -66,7 +66,7 @@ export const PeqPresetBar: React.FC<PeqPresetBarProps> = ({
           </Badge>
         </div>
 
-        {peakDb > 0.01 ? (
+        {peakDb > 0.01 && (
           <Button
             variant="tinted"
             tone="amber"
@@ -77,10 +77,6 @@ export const PeqPresetBar: React.FC<PeqPresetBarProps> = ({
             <AlertTriangle />
             {fmt(loc.parametricEq.clippingRiskBadge, peakDb.toFixed(1))}
           </Button>
-        ) : (
-          <Badge tone="green">
-            <ShieldCheck size={12} /> {loc.parametricEq.headroomOk}
-          </Badge>
         )}
       </div>
     </div>

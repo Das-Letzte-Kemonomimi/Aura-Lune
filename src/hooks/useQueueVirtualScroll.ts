@@ -12,6 +12,7 @@ import {
   resolveDisplayIndices,
   type QueueViewMode,
 } from '../views/player/sections/queue/queueModel';
+import { scrollBehavior } from '../utils/prefersReducedMotion';
 
 /** Distance between two rows at the default font size: the same rows as in the library table. */
 export const QUEUE_ROW_STRIDE_NORMAL = TRACK_ROW_HEIGHT_PX.normal + TRACK_ROW_GAP_PX;
@@ -185,7 +186,7 @@ export function useQueueVirtualScroll({
 
     const nearest = itemTop < scrollTop ? itemTop : atBottom;
     const top = Math.max(0, align === 'center' ? (itemTop + atBottom) / 2 : nearest);
-    el.scrollTo({ top, behavior: Math.abs(scrollTop - top) > 2400 ? 'auto' : 'smooth' });
+    el.scrollTo({ top, behavior: Math.abs(scrollTop - top) > 2400 ? 'auto' : scrollBehavior() });
   });
 
   const getItemAtDisplay = useCallback(

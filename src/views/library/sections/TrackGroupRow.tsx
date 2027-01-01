@@ -40,7 +40,7 @@ export function TrackGroupRow({ loc, groupBy, group, first, album, colSpan, heig
           {groupBy === 'album' && <TrackCover src={album?.cover_path} size="lg" />}
           <div className="min-w-0">
             <h3 className="truncate text-md font-semibold text-fg" title={name}>{name}</h3>
-            <p className="truncate text-xs text-fg-muted">{meta.join(', ')}</p>
+            <p className="truncate text-xs text-fg-muted">{meta.join(' · ')}</p>
           </div>
         </div>
         <div className="flex shrink-0 gap-1.5">

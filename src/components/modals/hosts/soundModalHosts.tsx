@@ -85,9 +85,9 @@ export function LoFiModalHost() {
 
 /** Tests the audio environment. */
 export function HealthCheckModalHost() {
-  const { language } = usePreferencesState();
+  const { loc } = usePreferencesState();
   const { setIsHealthCheckModalOpen } = useModalActions();
-  return <AudioHealthCheckModal onClose={() => setIsHealthCheckModalOpen(false)} currentLang={language} />;
+  return <AudioHealthCheckModal loc={loc} onClose={() => setIsHealthCheckModalOpen(false)} />;
 }
 
 /** Background sounds. */

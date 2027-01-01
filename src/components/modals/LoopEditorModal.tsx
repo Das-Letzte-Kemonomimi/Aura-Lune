@@ -74,10 +74,10 @@ export const LoopEditorModal: React.FC<LoopEditorModalProps> = ({
         closeLabel={loc.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-4">
+      <ModalBody>
         {/* Current track position */}
-        <Card variant="inset" padding="none" className="flex items-center justify-between px-3 py-2 text-ui">
-          <span className="text-fg-muted">{loc.player.useCurrentPos}:</span>
+        <Card variant="inset" padding="xs" className="flex items-center justify-between text-ui">
+          <span className="text-fg-muted">{loc.player.currentPosition}</span>
           <PositionReadout givenMs={givenPositionMs} />
         </Card>
 
@@ -103,13 +103,13 @@ export const LoopEditorModal: React.FC<LoopEditorModalProps> = ({
         {/* Loop summary / validation */}
         <Card variant="inset" padding="xs" className="flex flex-col gap-1.5 text-ui">
           <div className="flex items-center justify-between">
-            <span className="text-fg-muted">{loc.player.loopDuration}:</span>
+            <span className="text-fg-muted">{loc.player.loopDuration}</span>
             <span className={cn('font-mono font-extrabold', loopDuration ? 'text-accent-amber' : 'text-fg-muted')}>
               {loopDuration !== null ? `${loopDuration} ms (${(loopDuration / 1000).toFixed(3)} s)` : '--'}
             </span>
           </div>
           {problems.map((problem) => (
-            <div key={problem} className="flex items-center gap-1.5 text-fg-secondary">
+            <div key={problem} className="flex items-center gap-1.5 text-accent-red">
               <AlertCircle size={14} />
               <span>{problem}</span>
             </div>
@@ -121,7 +121,6 @@ export const LoopEditorModal: React.FC<LoopEditorModalProps> = ({
         {/* What can be done with the range, above the buttons that close the editor */}
         <div className="flex flex-wrap gap-2">
           <Button
-            size="sm"
             disabled={!hasRange}
             title={loc.loopEditor.exportLoopTitle}
             onClick={() => {
@@ -132,7 +131,6 @@ export const LoopEditorModal: React.FC<LoopEditorModalProps> = ({
             <Scissors /> {loc.loopEditor.exportLoop}
           </Button>
           <Button
-            size="sm"
             disabled={!hasRange}
             title={loc.loopEditor.saveBookmarksTitle}
             onClick={() => onSaveAsTrackBookmarks(parsedA, parsedB)}
@@ -191,7 +189,7 @@ function LoopPointCard(props: LoopPointCardProps) {
   return (
     <Card padding="sm" className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-extrabold text-fg">{label}</span>
+        <h3 className="text-md font-bold text-fg">{label}</h3>
         <div className="flex gap-1.5">
           <Button size="sm" onClick={() => onInput(loopPointInputText(currentPositionMs(givenPositionMs)))}>
             {loc.player.useCurrentPos}
@@ -212,7 +210,7 @@ function LoopPointCard(props: LoopPointCardProps) {
           value={input}
           onChange={(e) => onInput(e.target.value)}
           placeholder="m:ss.mmm"
-          className={cn('flex-1', !valid && 'border-accent-red')}
+          className="flex-1"
         />
         <div className="min-w-25 text-right font-mono text-ui">
           {parsed !== null ? (

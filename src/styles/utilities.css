@@ -34,7 +34,6 @@
     background-repeat: no-repeat;
     background-size: cover;
     filter: blur(var(--bg-blur, 8px));
-    transition: background-image 0.4s ease;
   }
 
   .anime-overlay-layer {
@@ -47,7 +46,7 @@
       color-mix(in srgb, var(--ink), var(--accent-purple) 8%) calc(var(--bg-overlay, 0.4) * 100%),
       transparent
     );
-    transition: background 0.25s ease;
+    transition: background var(--transition-duration-slow) var(--ease-out);
     pointer-events: none;
     transform: translate3d(0, 0, 0);
   }
@@ -61,7 +60,7 @@
     color: var(--text-muted);
   }
 
-  /* Prismatic theme-aware shimmer block for loading skeletons (compositor-only translateX). */
+  /* Shimmer block for loading skeletons (compositor-only translateX). */
   .skeleton-shimmer {
     position: relative;
     overflow: hidden;
@@ -76,8 +75,7 @@
     background: linear-gradient(
       105deg,
       transparent 15%,
-      color-mix(in srgb, var(--accent-purple) 18%, rgba(255, 255, 255, 0.07)) 42%,
-      color-mix(in srgb, var(--accent-pink) 12%, color-mix(in srgb, var(--accent-cyan) 14%, rgba(255, 255, 255, 0.1))) 54%,
+      rgb(255 255 255 / 0.07) 50%,
       transparent 85%
     );
     animation: var(--animate-skeleton-shimmer);
@@ -92,24 +90,28 @@
   }
 }
 
-/* Brand gradient used by primary buttons and selected chips. */
+/* Brand gradient: the play button, the one main button of a screen and the Now Playing stage. */
 @utility bg-accent-gradient {
   background-image: linear-gradient(135deg, var(--accent-pink), var(--accent-purple));
 }
 
 /*
  * Filled track for range inputs: set `--fill` (a percentage) inline, e.g.
- * `style={{ '--fill': `${pct}%` }}`. `--range-color` replaces the pink-to-purple fill (and the thumb,
- * see base.css) with one colour.
+ * `style={{ '--fill': `${pct}%` }}`. Fill and thumb (see base.css) are purple, or `--range-color`.
+ * `range-brand` starts them in pink: song progress and volume, the music itself.
  */
 @utility range-fill {
   background: linear-gradient(
     to right,
-    var(--range-color, var(--accent-pink)) 0%,
+    var(--range-start, var(--range-color, var(--accent-purple))) 0%,
     var(--range-color, var(--accent-purple)) var(--fill, 0%),
     rgba(255, 255, 255, 0.12) var(--fill, 0%),
     rgba(255, 255, 255, 0.12) 100%
   );
+}
+
+@utility range-brand {
+  --range-start: var(--accent-pink);
 }
 
 /* Clears the bottom playback dock plus a gap on the spacing scale: `bottom-above-dock-3.5`. */
@@ -134,15 +136,6 @@
   }
 }
 
-/* Default dialog surface: glass gradient in the theme's ink. */
-@utility bg-modal {
-  background-image: linear-gradient(
-    145deg,
-    color-mix(in srgb, color-mix(in srgb, var(--ink), var(--accent-purple) 8%) 98%, transparent),
-    color-mix(in srgb, var(--ink) 98%, transparent)
-  );
-}
-
 /* Display glass of the player: the theme's dark tone under one diagonal reflection. */
 @utility bg-glass {
   background-color: var(--glass);
@@ -165,27 +158,30 @@
   vertical-align: -0.125em;
 }
 
-/* Tile behind a missing cover (albums, artists, track rows); an inline cover `background-image` replaces it. */
-@utility bg-cover-placeholder {
-  background-image: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--accent-purple) 20%, transparent),
-    color-mix(in srgb, var(--accent-cyan) 15%, transparent)
-  );
+/*
+ * Edge fade of a scrolling strip (`x`) or short list (`y`): `components/ui/ScrollRow` sets
+ * `data-more-before` / `data-more-after` while items are hidden past that edge.
+ */
+@utility scroll-fade-x {
+  &:is([data-more-before], [data-more-after]) {
+    mask-image: linear-gradient(to right, transparent, black var(--fade-before, 0px), black calc(100% - var(--fade-after, 0px)), transparent);
+  }
 }
 
-/* Ambient tint behind the startup splash: two soft radial glows in the theme accents. */
-@utility bg-splash-glow {
-  background-image:
-    radial-gradient(ellipse 72% 55% at 50% 42%, color-mix(in srgb, var(--accent-purple) 15%, transparent), transparent),
-    radial-gradient(ellipse 55% 45% at 30% 75%, color-mix(in srgb, var(--accent-cyan) 10%, transparent), transparent);
+@utility scroll-fade-y {
+  &:is([data-more-before], [data-more-after]) {
+    mask-image: linear-gradient(to bottom, transparent, black var(--fade-before, 0px), black calc(100% - var(--fade-after, 0px)), transparent);
+  }
 }
 
-/* Ambient tint behind the loading-skeleton panels. */
-@utility bg-panel-glow {
-  background-image:
-    radial-gradient(ellipse 68% 52% at 18% 15%, color-mix(in srgb, var(--accent-pink) 10%, transparent), transparent),
-    radial-gradient(ellipse 60% 48% at 85% 20%, color-mix(in srgb, var(--accent-purple) 12%, transparent), transparent);
+@layer components {
+  [data-more-before] {
+    --fade-before: 2rem;
+  }
+
+  [data-more-after] {
+    --fade-after: 2rem;
+  }
 }
 
 /*
@@ -214,18 +210,16 @@
  */
 @layer components {
   .chart-frame [data-tip] {
-    transition:
-      opacity 0.15s ease,
-      filter 0.15s ease;
+    transition: opacity var(--transition-duration-fast) var(--ease-out);
   }
 
-  /* Sparse charts: the hovered mark glows, the rest step back. */
+  /* Sparse charts: the hovered mark brightens, the rest step back. */
   .chart-frame[data-hover='spotlight']:has([data-tip]:hover) [data-tip]:not(:hover) {
     opacity: 0.4;
   }
 
   .chart-frame[data-hover='spotlight'] [data-tip]:hover {
-    filter: brightness(1.3) drop-shadow(0 0 2px currentColor);
+    filter: brightness(1.3);
   }
 
   /* Dense grids (hundreds of cells): only the hovered cell reacts, nothing else restyles. */
@@ -243,13 +237,9 @@
     outline-offset: 1px;
   }
 
-  /* Ranked bar lists: the row lifts and its bar brightens. */
-  .chart-row-bar {
-    transition: filter 0.15s ease;
-  }
-
+  /* Ranked bar lists: the bar of the hovered row brightens. */
   .chart-row:hover .chart-row-bar {
-    filter: brightness(1.3) drop-shadow(0 0 3px currentColor);
+    filter: brightness(1.3);
   }
 }
 

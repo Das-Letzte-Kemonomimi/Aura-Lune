@@ -48,7 +48,6 @@ export const DownloadDefaultsGroup: React.FC<{ loc: Translations; downloads: Dow
         description={<span className="font-mono break-all">{downloads.defaultDir}</span>}
         control={
           <Button
-            variant="secondary"
             size="sm"
             onClick={() => {
               setHasPicked(true);
@@ -62,9 +61,7 @@ export const DownloadDefaultsGroup: React.FC<{ loc: Translations; downloads: Dow
         }
       >
         {hasPicked && downloads.enqueueError && (
-          <Callout tone="danger" role="alert">
-            {downloads.enqueueError}
-          </Callout>
+          <Callout tone="danger">{downloads.enqueueError}</Callout>
         )}
       </SettingRow>
       <SelectRow

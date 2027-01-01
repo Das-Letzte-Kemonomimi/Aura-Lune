@@ -505,14 +505,14 @@ describe('WaveformCanvas shared style', () => {
   it('keeps the style switches of the player and Full Screen in step', () => {
     const player = render(<WaveformStyleSwitch loc={loc} />);
     const fullScreen = render(<WaveformStyleSwitch loc={loc} />);
-    const pressed = (title: string) => within(fullScreen.container).getByTitle(title).getAttribute('aria-pressed');
+    const selected = (title: string) => within(fullScreen.container).getByTitle(title).getAttribute('aria-selected');
     // Mirror Spectrum is the default.
-    expect(pressed('Mirror Spectrum')).toBe('true');
+    expect(selected('Mirror Spectrum')).toBe('true');
 
     fireEvent.click(within(player.container).getByTitle('Cyber Bars'));
 
-    expect(pressed('Cyber Bars')).toBe('true');
-    expect(pressed('Mirror Spectrum')).toBe('false');
+    expect(selected('Cyber Bars')).toBe('true');
+    expect(selected('Mirror Spectrum')).toBe('false');
     expect(localStorage.getItem('auralune_waveform_style')).toBe('bars');
   });
 

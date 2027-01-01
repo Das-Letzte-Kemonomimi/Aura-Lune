@@ -166,7 +166,7 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
       latest.current.onRemoveEntry(latest.current.playlist.id, index, track.id, e);
     const entry = (label: string, Icon: typeof Play, onSelect: TrackMenuEntry['onSelect'], danger?: boolean): TrackMenuEntry => ({
       label,
-      icon: <Icon size={15} />,
+      icon: <Icon />,
       danger,
       onSelect,
     });
@@ -216,7 +216,7 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
   if (totalTracksCount === 0) {
     return (
       <EmptyState
-        icon={<ListMusic size={24} />}
+        icon={<ListMusic />}
         title={loc.playlists.empty}
         description={loc.playlists.emptyHint}
         action={
@@ -230,7 +230,7 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
   if (entries.length === 0) {
     return (
       <EmptyState
-        icon={<ListMusic size={22} />}
+        icon={<ListMusic />}
         title={loc.playlists.noMatchingTracks}
         action={<Button onClick={props.onClearFilters}>{loc.library.clearSearch}</Button>}
       />
@@ -326,7 +326,7 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
               sumTracks(entries.map((entry) => entry.track)),
             ]
               .filter(Boolean)
-              .join(', ')}
+              .join(' · ')}
           </span>
           {!canReorder && <span className="text-fg-muted">{loc.playlists.dragDisabledHint}</span>}
         </TrackTableFooter>
@@ -335,7 +335,7 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
       {drag && (
         <div
           ref={dragPillRef}
-          className="pointer-events-none fixed top-0 left-0 z-50 rounded-full border border-line-accent bg-modal px-3 py-1 text-xs font-semibold text-fg shadow-modal"
+          className="pointer-events-none fixed top-0 left-0 z-50 rounded-lg border border-line-accent bg-modal px-3 py-1 text-xs font-semibold text-fg shadow-modal"
         >
           {fmt(loc.playlists.selectedCount, String(drag.indices.size))}
         </div>

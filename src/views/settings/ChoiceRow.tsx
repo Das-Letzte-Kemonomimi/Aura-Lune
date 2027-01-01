@@ -47,6 +47,7 @@ export function SegmentedRow<T extends string | number>({
 export interface SelectRowProps<T extends string> extends Pick<SelectProps<T>, 'value' | 'options' | 'onChange'> {
   title: string;
   description?: React.ReactNode;
+  icon?: React.ReactNode;
   /** Width of the drop-down. */
   className?: string;
   children?: React.ReactNode;
@@ -56,6 +57,7 @@ export interface SelectRowProps<T extends string> extends Pick<SelectProps<T>, '
 export function SelectRow<T extends string>({
   title,
   description,
+  icon,
   className = 'w-auto',
   children,
   ...select
@@ -65,6 +67,7 @@ export function SelectRow<T extends string>({
       compact
       title={title}
       description={description}
+      icon={icon}
       control={<Select aria-label={title} {...select} align="end" className={className} />}
     >
       {children}

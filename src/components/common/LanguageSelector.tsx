@@ -46,12 +46,12 @@ export function LanguageSelector({ currentLang, onLanguageChange }: LanguageSele
         className="max-h-80 min-w-37.5 overflow-y-auto"
         trigger={
           <Button
+            size="sm"
             onClick={() => setIsOpen(!isOpen)}
             aria-expanded={isOpen}
             aria-haspopup="menu"
             aria-label={title}
             title={title}
-            className="px-2.5 py-1.5"
           >
             <Globe />
             <LanguageFlag code={activeOption.code} />

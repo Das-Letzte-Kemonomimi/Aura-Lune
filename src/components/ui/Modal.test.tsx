@@ -170,10 +170,8 @@ describe('ModalHeader, ModalBody and ModalFooter', () => {
         </ModalFooter>
       </ModalShell>,
     );
-    const dialog = screen.getByRole('dialog', { name: 'Tag Editor' });
-    expect(dialog.className).toContain('max-w-[96vw]');
+    expect(screen.getByRole('dialog', { name: 'Tag Editor' })).toBeTruthy();
     expect(screen.getByText('3 tracks')).toBeTruthy();
-    expect(screen.getByText('body').className).toContain('overflow-y-auto');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

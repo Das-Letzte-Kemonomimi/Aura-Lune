@@ -57,7 +57,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
       handleSeek(marker.positionMs);
       if (marker.kind === 'loopA') showMessage(fmt(loc.player.jumpToPointAMsg, formatTimeMs(marker.positionMs)));
       else if (marker.kind === 'loopB') showMessage(fmt(loc.player.jumpToPointBMsg, formatTimeMs(marker.positionMs)));
-      else if (marker.kind === 'bookmark') showMessage(`📌 ${marker.label}`);
+      else if (marker.kind === 'bookmark') showMessage(marker.label);
     },
     [handleSeek, showMessage, loc],
   );

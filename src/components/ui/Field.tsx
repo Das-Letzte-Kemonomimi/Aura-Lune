@@ -1,10 +1,11 @@
 import type React from 'react';
+import { useId } from 'react';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 
 /* The focus ring comes from `styles/base.css`; never add `outline-none` to a field. */
 const fieldVariants = cva(
-  'w-full rounded-lg border border-line bg-field text-fg',
+  'w-full rounded-lg border border-line bg-field text-fg aria-invalid:border-accent-red aria-invalid:[--ring:var(--color-accent-red)]',
   {
     variants: {
       size: {
@@ -23,6 +24,25 @@ interface FieldOptions {
   size?: 'sm' | 'md';
   /** Monospace text (paths, URLs, numbers). */
   mono?: boolean;
+  /**
+   * Why the value was refused, shown under the field. Set it when a submit fails; for a hint while
+   * the value is still being typed, `aria-invalid` alone marks the field.
+   */
+  error?: string | null;
+}
+
+/** Attributes of a field with an `error`, and the line that says it. */
+function useFieldError(error: string | null | undefined) {
+  const id = useId();
+  if (!error) return { invalid: {}, message: null };
+  return {
+    invalid: { 'aria-invalid': true, 'aria-describedby': id },
+    message: (
+      <p id={id} role="alert" className="mt-1 text-xs text-accent-red">
+        {error}
+      </p>
+    ),
+  };
 }
 
 export interface TextFieldProps extends Omit<React.ComponentProps<'input'>, 'size'>, FieldOptions {
@@ -33,7 +53,8 @@ export interface TextFieldProps extends Omit<React.ComponentProps<'input'>, 'siz
 }
 
 /** Single-line text input. `type="text"` by default. */
-export function TextField({ size, mono, icon, endAction, type = 'text', className, ...props }: TextFieldProps) {
+export function TextField({ size, mono, icon, endAction, type = 'text', error, className, ...props }: TextFieldProps) {
+  const { invalid, message } = useFieldError(error);
   const decorated = Boolean(icon) || Boolean(endAction);
   const input = (
     <input
@@ -41,27 +62,45 @@ export function TextField({ size, mono, icon, endAction, type = 'text', classNam
       className={cn(
         fieldVariants({ size, mono, withIcon: Boolean(icon), withEndAction: Boolean(endAction) }),
         !decorated && className,
+        error && 'motion-safe:animate-shake',
       )}
       {...props}
+      {...invalid}
     />
   );
-  if (!decorated) return input;
   return (
-    <div className={cn('relative w-full', className)}>
-      {icon && (
-        <span className="pointer-events-none absolute top-1/2 left-3 flex -translate-y-1/2 text-fg-muted">{icon}</span>
+    <>
+      {decorated ? (
+        <div className={cn('relative w-full', className)}>
+          {icon && (
+            <span className="pointer-events-none absolute top-1/2 left-3 flex -translate-y-1/2 text-fg-muted">{icon}</span>
+          )}
+          {input}
+          {endAction && <span className="absolute top-1/2 right-1 flex -translate-y-1/2">{endAction}</span>}
+        </div>
+      ) : (
+        input
       )}
-      {input}
-      {endAction && <span className="absolute top-1/2 right-1 flex -translate-y-1/2">{endAction}</span>}
-    </div>
+      {message}
+    </>
   );
 }
 
 interface TextAreaProps extends React.ComponentProps<'textarea'>, FieldOptions {}
 
 /** Multi-line text input. */
-export function TextArea({ size, mono, className, ...props }: TextAreaProps) {
-  return <textarea className={cn(fieldVariants({ size, mono }), 'resize-y', className)} {...props} />;
+export function TextArea({ size, mono, error, className, ...props }: TextAreaProps) {
+  const { invalid, message } = useFieldError(error);
+  return (
+    <>
+      <textarea
+        className={cn(fieldVariants({ size, mono }), 'resize-y', error && 'motion-safe:animate-shake', className)}
+        {...props}
+        {...invalid}
+      />
+      {message}
+    </>
+  );
 }
 
 interface FieldLabelProps extends React.ComponentProps<'label'> {}

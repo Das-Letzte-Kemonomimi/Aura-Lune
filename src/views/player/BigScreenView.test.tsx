@@ -80,7 +80,6 @@ const makeProps = (overrides: Partial<BigScreenViewProps> = {}): BigScreenViewPr
   currentBookmark: null,
   currentTrackBookmarks: [],
   queue: EMPTY_QUEUE,
-  infinityQueue: false,
   nowPlayingVisualMode: 'cover',
   vinylRpm: 33,
   tapeType: 'TYPE_II',
@@ -388,10 +387,10 @@ describe('BigScreenView showcase, queue & shortcuts', () => {
     localStorage.setItem('auralune_bigscreen_side_panel', 'none');
 
     render(<BigScreenView {...makeProps({ nowPlayingVisualMode: 'turntable' })} />);
-    expect(screen.getByRole('button', { name: '33⅓' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '33⅓' })).toBeTruthy();
     fireEvent.keyDown(window, { key: 'q' });
     expect(screen.getByText('Up Next Queue')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '33⅓' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: '33⅓' })).toBeNull();
 
     width.mockRestore();
     vi.unstubAllGlobals();

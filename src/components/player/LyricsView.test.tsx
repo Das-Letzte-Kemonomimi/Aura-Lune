@@ -74,6 +74,32 @@ describe('LyricsView messages', () => {
     expect(screen.getByText(/\/music\/song\.lrc/)).toBeDefined();
   });
 
+  it('shows why saving failed, until the next attempt works', async () => {
+    const loc = getTranslations('en').lyricsView;
+    let fails = true;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_lyrics') {
+        return { lines: [{ time_ms: 1_000, text: 'one' }], plain_lyrics: null, is_synced: true, source: 'lrclib' };
+      }
+      if (cmd === 'save_lyrics_lrc' && fails) throw new Error('disk full');
+      return '/music/song.lrc';
+    });
+    render(
+      <LyricsView trackTitle="Song" trackArtist="Artist" trackPath="/music/song.flac" currentPositionMs={0} onSeek={vi.fn()} />,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    fireEvent.click(screen.getByRole('button', { name: loc.saveLrc }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('alert').textContent).toContain('disk full');
+
+    fails = false;
+    fireEvent.click(screen.getByRole('button', { name: loc.saveLrc }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(/\/music\/song\.lrc/)).toBeTruthy();
+  });
+
   it('drops overlapping line end markers when saving LRC and keeps later line ends', async () => {
     const loc = getTranslations('en').lyricsView;
     const overlapping = [

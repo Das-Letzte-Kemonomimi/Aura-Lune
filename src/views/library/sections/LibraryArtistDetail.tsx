@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { errorMessage } from '../../../api/ipc';
 import { AlbumCard, albumGridClass } from '../../../components/library/AlbumCard';
-import { Badge, Button, Card, DetailHero } from '../../../components/ui';
-import { Clock, Disc, Flame, Mic2, Play, Plus, Shuffle, Users } from '../../../components/ui/icons';
+import { Button, Card, DetailHero, SectionHeader } from '../../../components/ui';
+import { Disc, Mic2, Play, Plus, Shuffle, Users } from '../../../components/ui/icons';
 import { isMergeableArtist, useArtistMerges } from '../../../hooks/useArtistMerges';
 import type { ArtistLibraryItem } from '../../../hooks/useArtistsIndex';
 import { playableTracks, useArtistTracks } from '../../../hooks/useArtistTracks';
@@ -12,7 +12,7 @@ import type { LibraryViewProps } from '../LibraryView';
 import { ArtistMergeModal } from './ArtistMergeModal';
 import { ArtistTrackTable } from './ArtistTrackTable';
 import type { DetailTrackRowActions } from './DetailTrackTable';
-import { formatTime } from '../../../utils/timeFormat';
+import { formatAlbumDuration } from '../../../utils/timeFormat';
 
 export type LibraryArtistDetailProps = DetailTrackRowActions &
   Pick<
@@ -73,32 +73,13 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = (props) =
         coverShape="round"
         coverUrl={artist.sampleCover}
         fallbackIcon={<Mic2 />}
-        eyebrow={
-          <>
-            <Badge className="tracking-wider uppercase">{loc.library.artists}</Badge>
-            {artist.totalPlays > 0 && (
-              <Badge mono>
-                <Flame size={11} /> {artist.totalPlays}
-              </Badge>
-            )}
-          </>
-        }
         title={artist.name}
-        meta={
-          <>
-            <span>{fmt(loc.library.artistTracksCount, String(artist.trackCount + artist.guestCount))}</span>
-            {artist.albumCount > 0 && (
-              <>
-                <span aria-hidden="true">•</span>
-                <span>{fmt(loc.library.artistAlbumsCount, String(artist.albumCount))}</span>
-              </>
-            )}
-            <span aria-hidden="true">•</span>
-            <span className="flex items-center gap-1 font-mono tabular-nums">
-              <Clock size={14} /> {formatTime(artist.totalDurationMs)}
-            </span>
-          </>
-        }
+        meta={[
+          fmt(loc.library.artistTracksCount, String(artist.trackCount + artist.guestCount)),
+          artist.albumCount > 0 && fmt(loc.library.artistAlbumsCount, String(artist.albumCount)),
+          formatAlbumDuration(artist.totalDurationMs),
+          artist.totalPlays > 0 && `${artist.totalPlays} ${loc.stats.playsUnit}`,
+        ]}
         actions={
           <>
             <Button variant="primary" disabled={playTracks.length === 0} onClick={() => handlePlayLibraryTrack(playTracks[0], playTracks)}>
@@ -157,9 +138,7 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = (props) =
 
       {artistAlbums.length > 0 && (
         <Card variant="panel" padding="md">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-fg">
-            <Disc size={16} /> {loc.library.albums} ({artistAlbums.length})
-          </h3>
+          <SectionHeader className="mb-4" icon={<Disc />} title={loc.library.albums} count={artistAlbums.length} />
           <div className={albumGridClass}>
             {artistAlbums.map((album) => (
               <AlbumCard
@@ -184,10 +163,8 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = (props) =
         <ArtistTrackTable
           {...tableProps}
           tracks={otherTracks}
-          title={
-            <>
-              <Users size={16} /> {loc.library.alsoAppearsOn} ({otherTracks.length})
-            </>
+          heading={
+            <SectionHeader className="mb-4" icon={<Users />} title={loc.library.alsoAppearsOn} count={otherTracks.length} />
           }
         />
       )}

@@ -59,7 +59,7 @@ describe('useMusicBrainzManager hook', () => {
     expect(result.current.selectedAlbumForMb).toEqual(ALBUM);
     expect(result.current.mbSearchTitle).toBe('Neon Genesis');
     expect(result.current.mbSearchArtist).toBe('Yoko Kanno');
-    expect(result.current.mbCandidates).toEqual([]);
+    expect(result.current.mbCandidates).toBeNull();
   });
 
   it('does not offer the releases of an album whose dialog was closed for another', async () => {
@@ -73,7 +73,7 @@ describe('useMusicBrainzManager hook', () => {
     expect(result.current.isSearchingMb).toBe(false);
     await search.answer([RELEASE]);
 
-    expect(result.current.mbCandidates).toEqual([]);
+    expect(result.current.mbCandidates).toBeNull();
   });
 
   it('leaves the dialog of another album open when a cover arrives', async () => {

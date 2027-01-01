@@ -23,10 +23,10 @@ export function PlayerCounter({ loc, status }: Pick<PlayerViewProps, 'loc' | 'st
       data-stationary
       onClick={() => setPrefersRemaining(!prefersRemaining)}
       title={label}
-      className="flex shrink-0 flex-col items-end gap-0.5 rounded-md"
+      className="group/counter flex shrink-0 flex-col items-end gap-0.5 rounded-md"
     >
       <SevenSegment text={counterText(seconds, durationMs, remaining)} />
-      <span className="text-xs text-fg-secondary">
+      <span className="text-xs text-fg-secondary group-hover/counter:text-fg">
         {remaining ? loc.player.timeLeft : durationMs ? fmt(loc.player.timeOf, formatTime(durationMs)) : '--:--'}
       </span>
     </button>

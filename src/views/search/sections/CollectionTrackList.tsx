@@ -1,12 +1,11 @@
 import React from 'react';
 import { Clock } from '../../../components/ui/icons';
-import { Card } from '../../../components/ui';
+import { Card, SectionHeader } from '../../../components/ui';
 import type { CatalogItem, CollectionDetail, QueueInsertMode } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { buildProviderTrackUri } from '../../../utils/providerUri';
 import { resolveSearchCopy } from '../searchCopy';
-import { CatalogSectionHeader } from './CatalogSectionHeader';
 import { CatalogTrackRow } from './CatalogTrackRow';
 import type { DownloadTarget } from './DownloadButton';
 import type { OpenServerPlaylist } from './ServerTrackMenu';
@@ -45,7 +44,7 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
 
   return (
     <Card variant="panel" padding="md" className="@container flex flex-col gap-3">
-      <CatalogSectionHeader {...CATALOG_KIND_STYLE.track} title={copy.songsSection} count={tracks.length} />
+      <SectionHeader {...CATALOG_KIND_STYLE.track} title={copy.songsSection} count={tracks.length} />
 
       <div>
         <div aria-hidden="true" className={cn(catalogRowColumns(showAlbum), 'label-caps border-b border-line pb-2')}>

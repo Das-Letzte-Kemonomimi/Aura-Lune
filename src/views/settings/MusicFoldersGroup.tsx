@@ -61,7 +61,7 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
       <SettingsGroup
         label={text.title}
         actions={
-          <Button variant="secondary" size="sm" disabled={disabled} onClick={onAddLibraryFolder}>
+          <Button size="sm" disabled={disabled} onClick={onAddLibraryFolder}>
             <FolderPlus />
             {text.add}
           </Button>
@@ -76,9 +76,14 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
           compact
           title={text.check}
           control={
-            <Button size="sm" disabled={disabled || libraryFolders.length === 0} onClick={onCheckLibraryFolders}>
+            <Button
+              size="sm"
+              aria-label={text.check}
+              disabled={disabled || libraryFolders.length === 0}
+              onClick={onCheckLibraryFolders}
+            >
               <RefreshCw />
-              {text.check}
+              {loc.repair.checkButton}
             </Button>
           }
         />
@@ -86,8 +91,8 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
           compact
           title={text.fullScan}
           control={
-            <Button size="sm" disabled={disabled} onClick={onFullScan}>
-              {text.fullScan}
+            <Button size="sm" aria-label={text.fullScan} disabled={disabled} onClick={onFullScan}>
+              {text.rescan}
             </Button>
           }
         />

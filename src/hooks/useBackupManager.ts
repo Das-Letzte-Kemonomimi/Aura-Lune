@@ -89,13 +89,9 @@ export function useBackupManager({ loc, showMessage, onRestored }: UseBackupMana
       mode,
       interface: readPortablePreferences(),
     });
+    if (summary) await Promise.all([onRestored(), refreshWaitingSongs()]);
     setOpened(null);
-    if (!summary) {
-      setNotice(restarting);
-      return;
-    }
-    await Promise.all([onRestored(), refreshWaitingSongs()]);
-    setNotice(describeRestore(summary, t));
+    setNotice(summary ? describeRestore(summary, t) : restarting);
   }));
 
   const discardWaitingSongs = useStableCallback(() => run(async () => {
@@ -118,3 +114,5 @@ export function useBackupManager({ loc, showMessage, onRestored }: UseBackupMana
     discardWaitingSongs,
   };
 }
+
+export type UseBackupManagerReturn = ReturnType<typeof useBackupManager>;

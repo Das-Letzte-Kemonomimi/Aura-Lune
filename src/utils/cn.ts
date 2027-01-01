@@ -10,7 +10,7 @@ const twMerge = extendTailwindMerge<'bg-surface'>({
   extend: {
     theme: {
       text: ['2xs', 'xxs', 'ui', 'md'],
-      shadow: ['accent-glow', 'panel', 'modal', 'halo-sm', 'halo', 'halo-md', 'halo-lg', 'halo-xl', 'halo-2xl', 'lift', 'drawer', 'dock'],
+      shadow: ['panel', 'modal', 'halo-sm', 'halo', 'halo-lg', 'halo-xl', 'lift', 'drawer', 'dock'],
       tracking: ['label'],
     },
     classGroups: {
@@ -18,7 +18,8 @@ const twMerge = extendTailwindMerge<'bg-surface'>({
        * Named surfaces (`@utility` gradients). They replace a whole background, so any later
        * background colour or image replaces them in turn, and they replace an earlier one.
        */
-      'bg-surface': ['bg-accent-gradient', 'bg-modal', 'bg-cover-placeholder', 'bg-splash-glow', 'bg-panel-glow', 'bg-glass', 'bg-metal'],
+      'bg-surface': ['bg-accent-gradient', 'bg-glass', 'bg-metal'],
+      duration: [{ duration: ['fast', 'base', 'slow', 'ambient'] }],
       animate: [
         {
           animate: [
@@ -26,6 +27,11 @@ const twMerge = extendTailwindMerge<'bg-surface'>({
             'fade-in',
             'fade-in-scale',
             'modal-in',
+            'fade-out',
+            'drawer-out',
+            'collapse',
+            'shake',
+            'draw',
             'pulse-drop',
             'bounce-drop',
             'update-dot',

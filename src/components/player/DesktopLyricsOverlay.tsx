@@ -31,7 +31,7 @@ import { RomajiChip } from './RomajiChip';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
-import { Chip, IconButton, SegmentedControl, Spinner } from '../ui';
+import { Chip, CoverImage, IconButton, ProgressBar, SegmentedControl, Spinner } from '../ui';
 
 interface DesktopLyricsOverlayProps {
   onClose: () => void;
@@ -64,9 +64,9 @@ const PANELS = {
 const OverlayProgressBar: React.FC<{
   fallbackPositionMs: number;
   durationMs: number;
-  title: string;
+  loc: Translations;
   onSeek: (positionMs: number) => void;
-}> = ({ fallbackPositionMs, durationMs, title, onSeek }) => {
+}> = ({ fallbackPositionMs, durationMs, loc, onSeek }) => {
   const positionMs = useLivePositionMs(fallbackPositionMs);
   const progress = durationMs > 0 ? (positionMs / durationMs) * 100 : 0;
   return (
@@ -77,13 +77,10 @@ const OverlayProgressBar: React.FC<{
         const share = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
         onSeek(Math.floor(share * durationMs));
       }}
-      className="relative h-1 w-full cursor-pointer bg-white/10"
-      title={title}
+      className="cursor-pointer"
+      title={loc.waveform.hint}
     >
-      <div
-        className="h-full bg-linear-to-r from-accent-pink to-accent-cyan shadow-halo-sm shadow-accent-cyan transition-[width] duration-150"
-        style={{ width: `${progress}%` }}
-      />
+      <ProgressBar value={progress} tone="pink" size="sm" label={loc.bottomDock.seekLabel} className="rounded-none" />
     </div>
   );
 };
@@ -94,8 +91,7 @@ const OverlayCover: React.FC<{ url?: string | null; isLoading: boolean; loadingL
   loadingLabel,
 }) => {
   if (isLoading) return <Spinner size="sm" label={loadingLabel} />;
-  if (!url) return <Music size={14} className="shrink-0" />;
-  return <img src={url} alt="" className="size-4.5 shrink-0 rounded-sm object-cover" />;
+  return <CoverImage src={url} fallback={<Music size={14} className="shrink-0" />} className="size-4.5 shrink-0 rounded-md object-cover" />;
 };
 
 const AppearancePanel: React.FC<{ loc: Translations; look: Look }> = ({ loc, look }) => (
@@ -161,13 +157,29 @@ const OverlayLines: React.FC<{ loc: Translations; song: SongLyrics; fontSize: st
 
       {showNext && nextLine && (
         <div className="mt-1.5 max-w-9/10 truncate text-ui font-medium text-fg-muted opacity-60">
-          <span className="mr-1.5 text-xs text-accent-pink uppercase">{loc.desktopOverlay.upcoming}</span>
+          <span className="mr-1.5 text-xs text-accent-pink">{loc.desktopOverlay.upcoming}</span>
           {(song.mode === 'romaji' && song.romaji.get(nextLine.text)) || nextLine.text}
         </div>
       )}
     </div>
   );
 };
+
+const OverlayTransport: React.FC<
+  Pick<DesktopLyricsOverlayProps, 'isPlaying' | 'onPrev' | 'onPlayPause' | 'onNext'> & { loc: Translations }
+> = ({ loc, isPlaying, onPrev, onPlayPause, onNext }) => (
+  <div className="flex items-center justify-center gap-4 px-4 pt-1.5 pb-2.5">
+    <IconButton size="sm" variant="transport" label={loc.player.previous} onClick={onPrev}>
+      <SkipBack />
+    </IconButton>
+    <IconButton size="sm" variant="primary" label={isPlaying ? loc.player.pause : loc.player.play} onClick={onPlayPause}>
+      {isPlaying ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+    </IconButton>
+    <IconButton size="sm" variant="transport" label={loc.player.next} onClick={onNext}>
+      <SkipForward />
+    </IconButton>
+  </div>
+);
 
 export const DesktopLyricsOverlay: React.FC<DesktopLyricsOverlayProps> = ({
   onClose,
@@ -205,7 +217,7 @@ export const DesktopLyricsOverlay: React.FC<DesktopLyricsOverlayProps> = ({
     <div
       onMouseDown={isLocked ? undefined : startDrag}
       className={cn(
-        'fixed z-115 max-w-[92vw] overflow-hidden rounded-3xl border border-accent-purple/40 bg-ink/(--panel-alpha) text-fg shadow-modal motion-safe:transition-[width,box-shadow] motion-safe:duration-300',
+        'fixed z-115 max-w-[92vw] overflow-hidden rounded-2xl border border-line-accent bg-ink/(--panel-alpha) text-fg shadow-modal',
         isCollapsed ? 'w-95' : 'w-155',
         isLocked ? 'cursor-default' : 'cursor-grab',
       )}
@@ -220,7 +232,7 @@ export const DesktopLyricsOverlay: React.FC<DesktopLyricsOverlayProps> = ({
       <OverlayProgressBar
         fallbackPositionMs={fallbackPositionMs}
         durationMs={durationMs ?? 0}
-        title={loc.waveform.hint}
+        loc={loc}
         onSeek={onSeek}
       />
 
@@ -230,7 +242,7 @@ export const DesktopLyricsOverlay: React.FC<DesktopLyricsOverlayProps> = ({
           {!isLocked && <GripHorizontal size={14} className="shrink-0 text-fg-muted opacity-70" />}
           <OverlayCover url={coverUrl} isLoading={isCoverLoading} loadingLabel={loc.radio.loadingCover} />
           <span className="shrink truncate font-bold text-fg">{trackTitle || 'Auralune'}</span>
-          <span className="shrink-2 truncate text-fg-muted">• {trackArtist}</span>
+          {trackArtist && <span className="shrink-2 truncate text-fg-muted">· {trackArtist}</span>}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -274,24 +286,7 @@ export const DesktopLyricsOverlay: React.FC<DesktopLyricsOverlayProps> = ({
         <OverlayLines loc={loc} song={song} fontSize={FONT_SIZES[look.fontSize]} showNext={!isCollapsed} />
       </div>
 
-      {!isCollapsed && (
-        <div className="flex items-center justify-center gap-4 px-4 pt-1.5 pb-2.5">
-          <IconButton size="sm" label={loc.player.previous} onClick={onPrev}>
-            <SkipBack />
-          </IconButton>
-          <IconButton
-            variant="primary"
-            size="sm"
-            onClick={onPlayPause}
-            label={isPlaying ? loc.player.pause : loc.player.play}
-          >
-            {isPlaying ? <Pause /> : <Play />}
-          </IconButton>
-          <IconButton size="sm" label={loc.player.next} onClick={onNext}>
-            <SkipForward />
-          </IconButton>
-        </div>
-      )}
+      {!isCollapsed && <OverlayTransport loc={loc} isPlaying={isPlaying} onPrev={onPrev} onPlayPause={onPlayPause} onNext={onNext} />}
     </div>
   );
 };

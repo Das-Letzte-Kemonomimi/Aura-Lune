@@ -4,6 +4,7 @@ import { Volume1, Volume2, VolumeX } from '../ui/icons';
 import { useShortcutBindings } from '../../hooks/useShortcutBindings';
 import { useVolumeCurve } from '../../hooks/useVolumeCurve';
 import { useLiveVolume } from '../../state/livePlayback';
+import { cn } from '../../utils/cn';
 import { matchAction } from '../../utils/shortcutBindings';
 import {
   DEFAULT_VOLUME_POSITION,
@@ -73,7 +74,7 @@ export function VolumeSlider({ gain: gainProp, onGainChange, ariaLabel, title, c
         if (matchAction(e.nativeEvent, bindings)) e.currentTarget.blur();
       }}
       title={title}
-      className={className}
+      className={cn('range-brand', className)}
     />
   );
 }

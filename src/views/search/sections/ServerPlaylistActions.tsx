@@ -61,7 +61,7 @@ export const ServerPlaylistActions: React.FC<ServerPlaylistActionsProps> = ({ lo
         <>
           {renaming && (
             <ModalShell onClose={closeRename} size="sm" labelledBy={titleId}>
-              <ModalHeader titleId={titleId} title={s.rename} onClose={closeRename} closeLabel={loc.common.close} />
+              <ModalHeader titleId={titleId} icon={<Edit2 />} title={s.rename} onClose={closeRename} closeLabel={loc.common.close} />
               <ModalBody>
                 <form id={formId} onSubmit={rename}>
                   <TextField aria-label={s.rename} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
@@ -69,8 +69,8 @@ export const ServerPlaylistActions: React.FC<ServerPlaylistActionsProps> = ({ lo
               </ModalBody>
               <ModalFooter>
                 <Button onClick={closeRename}>{loc.common.cancel}</Button>
-                <Button type="submit" form={formId} variant="primary" disabled={server.busy || !name.trim()}>
-                  {loc.common.save}
+                <Button type="submit" form={formId} variant="primary" disabled={!name.trim()} busy={server.busy}>
+                  {s.rename}
                 </Button>
               </ModalFooter>
             </ModalShell>

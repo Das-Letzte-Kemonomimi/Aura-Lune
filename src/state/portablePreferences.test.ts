@@ -3,6 +3,7 @@ import {
   LOCAL_PREFERENCES,
   SETTINGS_PREFERENCES,
   SOUND_PREFERENCES,
+  applyPreferences,
   readPortablePreferences,
 } from './portablePreferences';
 
@@ -28,6 +29,16 @@ describe('portable preferences', () => {
       settings: { auralune_ui_scale: '1.2' },
       sound: { auralune_replaygain_mode: 'album' },
     });
+    localStorage.clear();
+  });
+
+  it('skips a preference of an older version that a backup still holds', () => {
+    const retired = 'auralune_button_glow_enabled';
+    localStorage.setItem(retired, 'true');
+    applyPreferences(['settings'], { settings: { [retired]: 'false', auralune_ui_scale: '1.2' }, sound: {} });
+    expect(localStorage.getItem('auralune_ui_scale')).toBe('1.2');
+    expect(localStorage.getItem(retired)).toBe('true');
+    expect(readPortablePreferences().settings).toEqual({ auralune_ui_scale: '1.2' });
     localStorage.clear();
   });
 });

@@ -31,7 +31,7 @@ export function AddMusicState({
   if (scan.running) {
     return (
       <EmptyState
-        icon={<FolderPlus size={28} />}
+        icon={<FolderPlus />}
         title={loc.notifications.scanBackground}
         action={<ScanProgress loc={loc} scan={scan} className="max-w-sm text-left" />}
         className={className}
@@ -40,7 +40,7 @@ export function AddMusicState({
   }
   return (
     <EmptyState
-      icon={<FolderPlus size={28} />}
+      icon={<FolderPlus />}
       title={title}
       description={description}
       action={

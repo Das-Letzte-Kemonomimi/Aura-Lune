@@ -33,17 +33,16 @@ export const BigScreenUpNextToast: React.FC<BigScreenUpNextToastProps> = React.m
     <button
       type="button"
       onClick={onNext}
-      className="absolute right-0 bottom-3 z-20 flex max-w-88 cursor-pointer items-center gap-3 rounded-2xl border border-line-accent bg-ink/95 px-3 py-2 text-left shadow-modal transition-colors hover:border-accent-cyan/50 motion-safe:animate-fade-in"
+      className="absolute right-0 bottom-3 z-20 flex max-w-88 items-center gap-3 rounded-xl border border-line-accent bg-ink/95 py-2 pr-4 pl-3 text-left shadow-modal hover:border-accent-purple/60 motion-safe:animate-fade-in"
     >
       <QueueCover cover={resolveQueueTrackMetaFromLookup(next, lookup).cover} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1 text-2xs font-bold tracking-wider text-accent-cyan uppercase">
-          <SkipForward size={11} />
-          {loc.bigScreen.upNext}
-        </div>
         <div className="truncate text-sm font-semibold text-fg">{next.title}</div>
-        <div className="truncate text-xs text-fg-secondary">{next.artist || loc.player.unknownArtist}</div>
+        <div className="truncate text-xs text-fg-secondary">
+          {loc.bigScreen.upNext} · {next.artist || loc.player.unknownArtist}
+        </div>
       </div>
+      <SkipForward size={16} className="shrink-0 text-fg-muted" />
     </button>
   );
 });

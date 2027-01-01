@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
 import { invokeMock } from '../../test/ipcMock';
+import { fmt } from '../../utils/fmt';
 import type { ParametricEqPresetDto, ParametricEqStateDto } from '../../utils/parametricEqMath';
 import { ParametricEqModal } from './ParametricEqModal';
 
@@ -33,6 +34,7 @@ const presetSelect = () => screen.getByRole('combobox', { name: t.presetLabel })
 const openImport = () => fireEvent.click(screen.getByRole('button', { name: t.importExportBtn }));
 const importField = () =>
   within(screen.getByRole('dialog', { name: t.importExportTitle })).getByRole<HTMLTextAreaElement>('textbox');
+const CLIPPING = /3\.5/;
 
 async function renderWithPreset() {
   render(<ParametricEqModal onClose={() => {}} currentLang="en" />);
@@ -61,8 +63,40 @@ describe('ParametricEqModal', () => {
     await renderWithPreset();
     openImport();
     fireEvent.click(screen.getByRole('button', { name: t.applyPasted }));
-    fireEvent.click(await screen.findByRole('button', { name: /3\.5/ }));
-    expect(screen.getByText(t.headroomOk)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: CLIPPING }));
+    expect(screen.queryByRole('button', { name: CLIPPING })).toBeNull();
+  });
+
+  it('goes back to the editor with the first Escape and closes with the second', async () => {
+    const onClose = vi.fn();
+    render(<ParametricEqModal onClose={onClose} currentLang="en" />);
+    openImport();
+    expect(document.activeElement).toBe(importField());
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t.importExportBtn }));
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('stays on the pasted text and says why it was refused', async () => {
+    await renderWithPreset();
+    openImport();
+    invokeMock.mockResolvedValueOnce({ ...withGain(0), bands: [] });
+    fireEvent.click(screen.getByRole('button', { name: t.applyPasted }));
+    expect((await screen.findByRole('alert')).textContent).toBe(t.noBandsError);
+    expect(importField().getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('selects a band by its row', async () => {
+    await renderWithPreset();
+    fireEvent.click(screen.getByRole('button', { name: t.addBand }));
+    const row = (number: number) => screen.getByRole('button', { name: fmt(t.selectBand, number) });
+    expect(row(2).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(row(1));
+    expect(row(1).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('lets go of a band when the system takes the touch over', async () => {

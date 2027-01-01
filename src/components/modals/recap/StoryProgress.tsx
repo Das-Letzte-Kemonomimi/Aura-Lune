@@ -26,7 +26,7 @@ export const StoryProgress: React.FC<StoryProgressProps> = ({ slides, index, run
           aria-label={fmt(loc.recapModal.slideN, i + 1, slides.length)}
           aria-current={i === index ? 'step' : undefined}
           onClick={() => onSelect(i)}
-          className="relative block h-1.5 w-full overflow-hidden rounded-full bg-current/25"
+          className="relative block h-1.5 w-full overflow-hidden rounded-full bg-current/25 hover:bg-current/40"
         >
           {i === index && runMs !== null ? (
             <span
@@ -38,7 +38,7 @@ export const StoryProgress: React.FC<StoryProgressProps> = ({ slides, index, run
           ) : (
             <span
               className={cn(
-                'absolute inset-0 origin-left rounded-full bg-current transition-[scale] duration-300',
+                'absolute inset-0 origin-left rounded-full bg-current transition-[scale] duration-slow',
                 i <= index ? 'scale-x-100' : 'scale-x-0',
               )}
             />

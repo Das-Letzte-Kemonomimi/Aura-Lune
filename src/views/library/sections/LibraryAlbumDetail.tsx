@@ -1,14 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { errorMessage, invoke } from '../../../api/ipc';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
+import { useLoad } from '../../../hooks/useLoad';
 import { subscribeTrackUpdates } from '../../../state/trackUpdates';
 import {
-  Clock,
   Disc,
   FolderOpen,
   Heart,
   MoreVertical,
-  Music,
   Play,
   Plus,
   Shuffle,
@@ -20,13 +19,13 @@ import {
 } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
-import { Badge, Button, DetailHero, IconButton, MenuItem, Popover } from '../../../components/ui';
+import { Badge, Button, Callout, Card, DetailHero, EmptyState, IconButton, LoadingBlock, MenuItem, Popover } from '../../../components/ui';
 import { DetailTrackRow, DetailTrackTable, type DetailTrackRowActions } from './DetailTrackTable';
 import { TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
 import { isHiRes } from './trackModel';
 import { requestSongCredits, requestSongRadio } from '../../../state/songActions';
 import { albumYears, formatAlbumYears } from './albumModel';
-import { formatTime } from '../../../utils/timeFormat';
+import { formatAlbumDuration } from '../../../utils/timeFormat';
 
 export type LibraryAlbumDetailProps = DetailTrackRowActions &
   Pick<
@@ -50,40 +49,28 @@ const discOf = (track: TrackRecord) => track.disc_no || 1;
 export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = (props) => {
   const { handleOpenContainingFolder, handleOpenCoverPicker, libraryVersion, loc, selectedAlbumDetail } = props;
   const [moreOpen, setMoreOpen] = useState(false);
-  const [fetchedState, setFetchedState] = useState<{ albumId: number; tracks: TrackRecord[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ albumId: number; tracks: TrackRecord[]; error?: string } | null>(null);
+  const albumId = selectedAlbumDetail.id;
 
-  useEffect(() => {
-    let cancelled = false;
-    invoke<TrackRecord[]>('get_album_tracks', { albumId: selectedAlbumDetail.id })
-      .then((list) => {
-        if (!cancelled) {
-          setFetchedState({ albumId: selectedAlbumDetail.id, tracks: list });
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          console.warn('Failed to load album tracks:', errorMessage(err));
-          setFetchedState({ albumId: selectedAlbumDetail.id, tracks: [] });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedAlbumDetail.id, libraryVersion]);
+  useLoad(
+    `${albumId}:${libraryVersion}`,
+    () => invoke<TrackRecord[]>('get_album_tracks', { albumId }),
+    (tracks) => setLoaded({ albumId, tracks }),
+    (e) => setLoaded({ albumId, tracks: [], error: errorMessage(e) }),
+  );
 
   useEffect(
     () =>
       subscribeTrackUpdates((updater) => {
-        setFetchedState((prev) => (prev ? { ...prev, tracks: updater(prev.tracks) } : prev));
+        setLoaded((prev) => (prev ? { ...prev, tracks: updater(prev.tracks) } : prev));
       }),
     [],
   );
 
-  const loadedTracks = fetchedState?.albumId === selectedAlbumDetail.id ? fetchedState.tracks : null;
-  const isLoading = loadedTracks === null;
+  const current = loaded?.albumId === albumId ? loaded : null;
   const albumTracks = useMemo(
-    () => [...(loadedTracks ?? [])].sort((a, b) => discOf(a) - discOf(b) || (a.track_no || 0) - (b.track_no || 0)),
-    [loadedTracks],
+    () => [...(current?.tracks ?? [])].sort((a, b) => discOf(a) - discOf(b) || (a.track_no || 0) - (b.track_no || 0)),
+    [current?.tracks],
   );
   const totalDurationMs = albumTracks.reduce((sum, track) => sum + (track.duration_ms || 0), 0);
   const formats = [...new Set(albumTracks.map((track) => track.format).filter(Boolean))];
@@ -94,15 +81,15 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = (props) => 
   const empty = albumTracks.length === 0;
 
   const menuEntries = (track: TrackRecord): TrackMenuEntry[] => [
-    { label: loc.library.tagEditorTooltip, icon: <TagIcon size={15} />, onSelect: () => props.setTagEditorTrack(track) },
+    { label: loc.library.tagEditorTooltip, icon: <TagIcon />, onSelect: () => props.setTagEditorTrack(track) },
     {
       label: loc.library.createStemProjectTooltip,
-      icon: <Sliders size={15} />,
+      icon: <Sliders />,
       onSelect: () => props.openCreateStemProject(track),
     },
-    { label: loc.discovery.startRadio, icon: <Radio size={15} />, onSelect: () => requestSongRadio(track.id) },
-    { label: loc.credits.menuItem, icon: <Users size={15} />, onSelect: () => requestSongCredits(track.id) },
-    { label: loc.library.openContainingFolder, icon: <FolderOpen size={15} />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },
+    { label: loc.discovery.startRadio, icon: <Radio />, onSelect: () => requestSongRadio(track.id) },
+    { label: loc.credits.menuItem, icon: <Users />, onSelect: () => requestSongCredits(track.id) },
+    { label: loc.library.openContainingFolder, icon: <FolderOpen />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },
   ];
 
   return (
@@ -126,36 +113,20 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = (props) => 
             </IconButton>
           )
         }
-        eyebrow={
-          <>
-            <Badge className="tracking-wider uppercase">{loc.library.albumBadge}</Badge>
-            {albumTracks.some(isHiRes) && <Badge tone="cyan" className="font-bold uppercase">{loc.library.hiResAudioBadge}</Badge>}
-            {formats.map((format) => (
-              <Badge key={format} mono>{format}</Badge>
-            ))}
-            {selectedAlbumDetail.release_mbid && (
-              <Badge mono>MBID: {selectedAlbumDetail.release_mbid.slice(0, 8)}...</Badge>
-            )}
-          </>
-        }
         title={selectedAlbumDetail.title}
-        subtitle={
-          <>
-            {selectedAlbumDetail.album_artist}
-            {yearText ? <span title={yearTooltip}>{` • ${yearText}`}</span> : ''}
-          </>
-        }
-        meta={
-          <>
-            <span className="flex items-center gap-1.5">
-              <Music size={14} /> {albumTracks.length} {loc.library.tracks}
+        subtitle={selectedAlbumDetail.album_artist}
+        meta={[
+          yearText && <span title={yearTooltip}>{yearText}</span>,
+          !empty && `${albumTracks.length} ${loc.library.tracks}`,
+          formatAlbumDuration(totalDurationMs),
+          formats.join(' / '),
+          albumTracks.some(isHiRes) && <Badge tone="cyan">{loc.library.hiResAudioBadge}</Badge>,
+          selectedAlbumDetail.release_mbid && (
+            <span className="font-mono text-xs" title={selectedAlbumDetail.release_mbid}>
+              MBID {selectedAlbumDetail.release_mbid.slice(0, 8)}…
             </span>
-            <span aria-hidden="true">•</span>
-            <span className="flex items-center gap-1.5 font-mono tabular-nums">
-              <Clock size={14} /> {formatTime(totalDurationMs)}
-            </span>
-          </>
-        }
+          ),
+        ]}
         actions={
           <>
             <Button variant="primary" onClick={() => props.handlePlayAlbum(albumTracks)} disabled={empty}>
@@ -191,7 +162,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = (props) => 
             >
               {!selectedAlbumDetail.is_placeholder && (
                 <MenuItem
-                  icon={<Sparkles size={15} />}
+                  icon={<Sparkles />}
                   onClick={() => handleOpenCoverPicker(selectedAlbumDetail)}
                 >
                   {loc.covers.matchCover}
@@ -199,7 +170,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = (props) => 
               )}
               {!empty && (
                 <MenuItem
-                  icon={<FolderOpen size={15} />}
+                  icon={<FolderOpen />}
                   onClick={(e) => handleOpenContainingFolder(albumTracks[0].path, e)}
                 >
                   {loc.library.openContainingFolder}
@@ -210,48 +181,53 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = (props) => 
         }
       />
 
-      <DetailTrackTable loc={loc} withArtist>
-        {empty && (
-          <tr>
-            <td colSpan={6} className="p-9 text-center text-fg-muted">
-              {isLoading ? loc.common.loading : loc.library.noAlbumTracks}
-            </td>
-          </tr>
-        )}
-        {albumTracks.map((track, idx) => {
-          const disc = discOf(track);
-          const startsDisc = hasMultiDisc && (idx === 0 || discOf(albumTracks[idx - 1]) !== disc);
-          return (
-            <React.Fragment key={track.id}>
-              {startsDisc && (
-                <tr>
-                  <td colSpan={6} className="border-b border-line bg-black/20 px-3 py-1.5 label-caps">
-                    {fmt(loc.library.discHeader, String(disc))}
-                  </td>
-                </tr>
-              )}
-              <DetailTrackRow
-                {...props}
-                track={track}
-                tracks={albumTracks}
-                number={track.track_no || idx + 1}
-                withArtist
-                formatSuffix={track.bit_depth && track.bit_depth >= 24 ? ` ${track.bit_depth}b` : undefined}
-                menu={<TrackRowMenu label={loc.library.moreActions} entries={menuEntries(track)} />}
-                title={
-                  <>
-                    <div className="flex items-center gap-1.5 truncate">
-                      {track.is_favorite && <Heart size={13} fill="currentColor" className="shrink-0 text-accent-pink" />}
-                      <span className="truncate" title={track.title}>{track.title}</span>
-                    </div>
-                    <div className="truncate text-xs font-normal text-fg-secondary md:hidden">{track.artist}</div>
-                  </>
-                }
-              />
-            </React.Fragment>
-          );
-        })}
-      </DetailTrackTable>
+      {empty ? (
+        <Card variant="panel">
+          {!current ? (
+            <LoadingBlock label={loc.common.loading} />
+          ) : current.error ? (
+            <Callout tone="danger" title={loc.library.loadError}>{current.error}</Callout>
+          ) : (
+            <EmptyState icon={<Disc />} title={loc.library.noAlbumTracks} />
+          )}
+        </Card>
+      ) : (
+        <DetailTrackTable loc={loc} withArtist>
+          {albumTracks.map((track, idx) => {
+            const disc = discOf(track);
+            const startsDisc = hasMultiDisc && (idx === 0 || discOf(albumTracks[idx - 1]) !== disc);
+            return (
+              <React.Fragment key={track.id}>
+                {startsDisc && (
+                  <tr>
+                    <td colSpan={6} className="border-b border-line bg-black/20 px-3 py-1.5 label-caps">
+                      {fmt(loc.library.discHeader, String(disc))}
+                    </td>
+                  </tr>
+                )}
+                <DetailTrackRow
+                  {...props}
+                  track={track}
+                  tracks={albumTracks}
+                  number={track.track_no || idx + 1}
+                  withArtist
+                  formatSuffix={track.bit_depth && track.bit_depth >= 24 ? ` ${track.bit_depth}b` : undefined}
+                  menu={<TrackRowMenu label={loc.library.moreActions} entries={menuEntries(track)} />}
+                  title={
+                    <>
+                      <div className="flex items-center gap-1.5 truncate">
+                        {track.is_favorite && <Heart size={13} fill="currentColor" className="shrink-0 text-accent-pink" />}
+                        <span className="truncate" title={track.title}>{track.title}</span>
+                      </div>
+                      <div className="truncate text-xs font-normal text-fg-secondary md:hidden">{track.artist}</div>
+                    </>
+                  }
+                />
+              </React.Fragment>
+            );
+          })}
+        </DetailTrackTable>
+      )}
     </div>
   );
 };

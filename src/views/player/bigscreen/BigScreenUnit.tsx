@@ -31,7 +31,7 @@ const BigScreenFaceplate: React.FC<FaceplateProps> = ({ showHud, isRadioStream, 
   return (
     <div
       className={cn(
-        'grid grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-xl border border-black bg-metal px-2.5 py-1.5 inset-shadow-plate transition-opacity duration-300',
+        'grid grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-xl border border-black bg-metal px-2.5 py-1.5 inset-shadow-plate transition-opacity duration-slow',
         !showHud && 'pointer-events-none opacity-0',
       )}
     >
@@ -109,7 +109,7 @@ export const BigScreenUnit: React.FC<BigScreenUnitProps> = ({
           <WaveformStyleSwitch
             loc={loc}
             unselectedNameClassName="group-data-[trim~=styles]/foot:hidden"
-            className={cn('ml-auto transition-opacity duration-300', !showHud && 'pointer-events-none opacity-0')}
+            className={cn('ml-auto transition-opacity duration-slow', !showHud && 'pointer-events-none opacity-0')}
           />
         </div>
       </section>

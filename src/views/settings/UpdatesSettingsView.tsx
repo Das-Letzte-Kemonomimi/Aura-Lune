@@ -3,13 +3,12 @@ import {
   AlertTriangle,
   CheckCircle,
   ChevronDown,
-  ChevronUp,
   Download,
   ExternalLink,
   RefreshCw,
   RotateCw,
 } from '../../components/ui/icons';
-import { Badge, Button, Callout, Card, SettingsGroup, StatusDot } from '../../components/ui';
+import { Button, Callout, Card, ScrollList, SectionHeader, SettingsGroup } from '../../components/ui';
 import { errorMessage, openExternalUrl } from '../../api/ipc';
 import type { UpdateManager } from '../../hooks/useUpdateManager';
 import type { Language, Translations } from '../../i18n';
@@ -46,40 +45,37 @@ const INSTALL_KINDS: Record<InstallKind, InstallKindInfo> = {
 
 interface VersionCardProps {
   loc: Translations;
-  title: string;
   version: string | null | undefined;
+  /** What the listener can do with it. */
+  state: string;
   notes?: string | null;
   onOpenLink: (url: string) => Promise<void>;
   children: React.ReactNode;
 }
 
 /** The version that is offered or waits for a restart, with its release notes to unfold. */
-function VersionCard({ loc, title, version, notes, onOpenLink, children }: VersionCardProps) {
+function VersionCard({ loc, version, state, notes, onOpenLink, children }: VersionCardProps) {
   const [notesExpanded, setNotesExpanded] = useState(false);
   return (
     <Card highlight="green" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <Badge tone="green" className="tracking-wider uppercase">
-          <StatusDot tone="green" className="motion-safe:animate-update-dot" />
-          {title}
-        </Badge>
-        <span className="font-mono font-bold">{version}</span>
-        {notes && (
-          <Button
-            size="sm"
-            aria-expanded={notesExpanded}
-            onClick={() => setNotesExpanded((open) => !open)}
-            className="ml-auto"
-          >
-            {loc.updates.releaseNotes}
-            {notesExpanded ? <ChevronUp /> : <ChevronDown />}
-          </Button>
-        )}
-      </div>
+      <SectionHeader
+        icon={<Download />}
+        tone="green"
+        title={`Auralune ${version ?? ''}`}
+        description={state}
+        actions={
+          notes && (
+            <Button size="sm" aria-expanded={notesExpanded} onClick={() => setNotesExpanded((open) => !open)}>
+              {loc.updates.releaseNotes}
+              <ChevronDown className={cn('motion-safe:transition-transform', notesExpanded && 'rotate-180')} />
+            </Button>
+          )
+        }
+      />
       {notes && notesExpanded && (
-        <div className="max-h-65 overflow-y-auto">
+        <ScrollList className="max-h-65">
           <MarkdownText source={notes} onOpenLink={onOpenLink} />
-        </div>
+        </ScrollList>
       )}
       {children}
     </Card>
@@ -110,14 +106,11 @@ function InstalledCard(props: CardProps) {
   return (
     <VersionCard
       loc={loc}
-      title={previousVersion ? t.previousTitle : t.badgeInstalledTitle}
       version={previousVersion ?? info?.latest_version}
+      state={previousVersion ? fmt(t.previousReady, previousVersion) : t.installedReady}
       notes={previousVersion ? null : info?.release_notes}
       onOpenLink={onOpenLink}
     >
-      <div className="font-semibold text-accent-green">
-        {previousVersion ? fmt(t.previousReady, previousVersion) : t.installedReady}
-      </div>
       <div className="flex flex-wrap gap-2.5">
         <Button variant="primary" onClick={() => void updates.restart()}>
           <RotateCw /> {t.restartNow}
@@ -137,8 +130,8 @@ function AvailableCard({ info, notice, ...props }: CardProps & { info: UpdateInf
   return (
     <VersionCard
       loc={loc}
-      title={t.available}
       version={info.latest_version}
+      state={t.available}
       notes={info.release_notes}
       onOpenLink={onOpenLink}
     >
@@ -148,8 +141,13 @@ function AvailableCard({ info, notice, ...props }: CardProps & { info: UpdateInf
       {!info.can_install && notice && <div className="text-ui leading-normal text-fg-secondary">{notice}</div>}
       <div className="flex flex-wrap gap-2.5">
         {info.can_install && (
-          <Button variant="primary" onClick={() => void updates.install()} disabled={installing}>
-            <Download /> {isUpdating ? t.installing : t.install}
+          <Button
+            variant="primary"
+            busy={isUpdating}
+            disabled={installing && !isUpdating}
+            onClick={() => void updates.install()}
+          >
+            <Download /> {t.install}
           </Button>
         )}
         <OpenReleaseButton {...props} />
@@ -171,7 +169,7 @@ function VersionStatus({ notice, ...card }: CardProps & { notice: string | undef
   if (!info) return null;
   if (info.available) return <AvailableCard {...card} info={info} notice={notice} />;
   return (
-    <Callout tone="green" icon={<CheckCircle size={18} />} className="font-semibold text-accent-green">
+    <Callout tone="green" icon={<CheckCircle />}>
       {card.loc.updates.upToDate}
     </Callout>
   );
@@ -243,12 +241,12 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({ langua
   return (
     <SettingsPage
       title={t.title}
-      icon={<RefreshCw />}
+      icon={<Download />}
       actions={
         !managedByFlatpak && (
-          <Button onClick={() => void updates.checkNow()} disabled={checking || installing}>
-            <RefreshCw className={cn(checking && 'motion-safe:animate-spin')} />
-            {checking ? t.checking : t.checkNow}
+          <Button busy={checking} onClick={() => void updates.checkNow()} disabled={installing}>
+            <RefreshCw />
+            {t.checkNow}
           </Button>
         )
       }
@@ -260,8 +258,8 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({ langua
       {!installed && canGoBack && <PreviousVersionGroup loc={loc} updates={updates} />}
 
       {error && (
-        <Callout role="alert" tone="danger" icon={<AlertTriangle size={18} />} className="text-accent-red">
-          {t.errorPrefix}: {error}
+        <Callout tone="danger" icon={<AlertTriangle />} title={t.errorPrefix}>
+          {error}
         </Callout>
       )}
 

@@ -92,13 +92,13 @@ describe('KeyBpmModal save', () => {
     const onUpdated = vi.fn();
     render(<KeyBpmModal {...baseProps} onClose={onClose} onTrackKeyBpmUpdated={onUpdated} />);
 
-    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').keyBpm.saveAndClose }));
+    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').keyBpm.saveKeyTempo }));
     expect(await screen.findByText(/database is locked/)).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
     expect(onUpdated).not.toHaveBeenCalled();
 
     invokeMock.mockResolvedValue(undefined);
-    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').keyBpm.saveAndClose }));
+    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').keyBpm.saveKeyTempo }));
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 });
@@ -109,7 +109,7 @@ describe('KeyBpmModal track change during detection', () => {
   const detected = (bpm: number) => ({
     bpm, key_name: 'D Maj', camelot: '10B', base_key_index: 2, is_minor: false, source: 'acoustic',
   });
-  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: loc.saveAndClose });
+  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: loc.saveKeyTempo });
   let pending: Record<string, { resolve: (value: unknown) => void; reject: (reason: unknown) => void }>;
 
   beforeEach(() => {

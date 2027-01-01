@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Clock, Disc, MoreVertical, Play, Plus, Search, Sparkles } from '../../../components/ui/icons';
+import { Disc, MoreVertical, Play, Plus, Search, Sparkles } from '../../../components/ui/icons';
 import type { AlbumRecord, AlbumWithStatsRecord } from '../../../types/library';
 import type { Translations } from '../../../i18n';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
-import { Badge, Button, Card, IconButton, MenuItem, Popover, ProgressBar } from '../../../components/ui';
+import { Badge, Button, Card, CardOpenButton, CoverImage, IconButton, MenuItem, Popover, ProgressBar } from '../../../components/ui';
 import { formatAlbumDuration } from '../../../utils/timeFormat';
 import { albumYearSortValue } from './albumModel';
 
@@ -34,9 +34,8 @@ interface AlbumTileProps {
 const OFFSCREEN_SKIP = '[content-visibility:auto] [contain-intrinsic-size:auto_18rem]';
 const ROW_OFFSCREEN_SKIP = '[content-visibility:auto] [contain-intrinsic-size:auto_4.5rem]';
 
-/** Border and gradient highlight of the active playing/paused album (matches Playing Now queue). */
-const PLAYING_CARD =
-  'aria-[current=true]:border-accent-pink aria-[current=true]:bg-linear-to-r aria-[current=true]:from-accent-pink/25 aria-[current=true]:via-accent-purple/10 aria-[current=true]:to-transparent aria-[current=true]:shadow-halo-lg aria-[current=true]:shadow-accent-pink/25';
+/** Pink wash of the album that is playing or paused. */
+const PLAYING_CARD = 'aria-[current=true]:border-accent-pink/45 aria-[current=true]:bg-accent-pink/12';
 
 /** Marker of the backend for an album whose tracks are in more than one file format. */
 const MIXED_FORMAT = 'MIXED';
@@ -67,17 +66,27 @@ function AlbumProgress({ album, loc, className }: AlbumPartProps) {
   return <ProgressBar size="sm" tone="pink" value={heard} label={progressLabelOf({ album, loc })} className={className} />;
 }
 
-/** Release year badge; nothing when neither the album nor its tracks carry a year tag. */
-function AlbumYearBadge({ album }: { album: AlbumWithStatsRecord }) {
-  const year = albumYearSortValue(album);
-  return year !== null && <Badge size="xs" mono>{year}</Badge>;
+/** Number of songs, length and year of an album. The year is left out when no tag carries one. */
+function AlbumFacts({ album, loc, className }: AlbumPartProps) {
+  const facts = [`${album.track_count} ${loc.library.tracks}`, formatAlbumDuration(album.duration_ms), albumYearSortValue(album)].filter(Boolean);
+  return (
+    <p className={cn('flex flex-wrap gap-x-1 text-xs text-fg-muted tabular-nums', className)}>
+      {facts.map((fact, index) => (
+        <React.Fragment key={index}>
+          {index > 0 && <span aria-hidden="true">·</span>}
+          <span>{fact}</span>
+        </React.Fragment>
+      ))}
+    </p>
+  );
 }
 
-/**
- * Album cover, or a disc glyph on a tinted gradient when there is none. Covers are inline data
- * URIs, so the image decodes off the main thread (`decoding="async"`) instead of blocking the
- * render of hundreds of tiles.
- */
+/** Opens the album from anywhere on its card; the tooltip also tells how much of it was heard. */
+function AlbumOpenButton({ album, loc, onOpen }: AlbumPartProps & { onOpen: (album: AlbumRecord) => void }) {
+  return <CardOpenButton label={album.title} title={`${album.title}\n${progressLabelOf({ album, loc })}`} onClick={() => onOpen(album)} />;
+}
+
+/** Album cover, or a disc when there is none. */
 function AlbumCover({
   album,
   iconSize,
@@ -92,15 +101,17 @@ function AlbumCover({
   return (
     <div
       className={cn(
-        'relative flex items-center justify-center overflow-hidden border border-line bg-cover-placeholder',
+        'relative flex items-center justify-center overflow-hidden rounded-lg border border-line bg-cover-placeholder',
         className,
       )}
     >
-      {album.cover_path ? (
-        <img src={album.cover_path} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 size-full object-cover" />
-      ) : (
-        <Disc size={iconSize} className="text-fg-muted/50" />
-      )}
+      <CoverImage
+        src={album.cover_path}
+        loading="lazy"
+        draggable={false}
+        className="absolute inset-0 size-full object-cover"
+        fallback={<Disc size={iconSize} className="text-fg-muted/50" />}
+      />
       {children}
     </div>
   );
@@ -115,55 +126,29 @@ export const AlbumTile = React.memo(function AlbumTile({
   compact = false,
 }: AlbumTileProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const durText = formatAlbumDuration(album.duration_ms);
-  /** Keeps a click on a button over the cover from opening the album. */
-  const only = (action: (album: AlbumRecord) => void) => (e: React.MouseEvent) => {
-    e.stopPropagation();
-    action(album);
-  };
   return (
     <Card
       interactive={!isCurrent}
       padding="none"
       aria-current={isCurrent ? 'true' : undefined}
-      title={progressLabelOf({ album, loc })}
-      className={cn(
-        'group flex cursor-pointer flex-col',
-        compact ? 'gap-2 p-2.5' : 'gap-2.5 p-3',
-        OFFSCREEN_SKIP,
-        PLAYING_CARD,
-      )}
-      onClick={() => actions.open(album)}
+      // `content-visibility` would cut the open menu off at the edge of the card.
+      className={cn('group relative flex flex-col', compact ? 'gap-2 p-2.5' : 'gap-2.5 p-3', menuOpen ? 'z-50' : OFFSCREEN_SKIP, PLAYING_CARD)}
     >
-      <AlbumCover album={album} iconSize={compact ? 36 : 46} className="aspect-square w-full overflow-hidden rounded-xl">
+      <AlbumOpenButton album={album} loc={loc} onOpen={actions.open} />
+      <AlbumCover album={album} iconSize={compact ? 36 : 46} className="aspect-square w-full">
         <AlbumFormatBadge album={album} loc={loc} className="absolute top-2 left-2 bg-black/75" />
-        {/* Hover / focus artwork overlay */}
-        <div className="absolute inset-0 flex items-end justify-between gap-1.5 bg-linear-to-t from-black/80 via-black/30 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        {/* The dimmed cover still opens the album: only the buttons on it take clicks. */}
+        <div className="pointer-events-none absolute inset-0 z-2 flex items-end justify-between gap-1.5 bg-black/50 p-2.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [&_button]:pointer-events-auto">
           <div className="flex items-center gap-1.5">
-            <IconButton
-              variant="primary"
-              size="toolbar"
-              label={`${loc.player.play} ${album.title}`}
-              onClick={only(actions.play)}
-            >
+            <IconButton variant="primary" size="toolbar" label={`${loc.player.play} ${album.title}`} onClick={() => actions.play(album)}>
               <Play fill="currentColor" />
             </IconButton>
-            <IconButton
-              variant="overlay"
-              size="toolbar"
-              label={loc.library.addToQueue}
-              onClick={only(actions.queue)}
-            >
+            <IconButton variant="overlay" size="toolbar" label={loc.library.addToQueue} onClick={() => actions.queue(album)}>
               <Plus />
             </IconButton>
           </div>
           {!album.is_placeholder && (
-            <IconButton
-              variant="overlay"
-              size="toolbar"
-              label={loc.covers.matchCoverTitle}
-              onClick={only(actions.coverPicker)}
-            >
+            <IconButton variant="overlay" size="toolbar" label={loc.covers.matchCoverTitle} onClick={() => actions.coverPicker(album)}>
               <Sparkles />
             </IconButton>
           )}
@@ -173,18 +158,15 @@ export const AlbumTile = React.memo(function AlbumTile({
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-1.5">
           <div className="min-w-0 flex-1">
-            <h4 className={cn('line-clamp-2 leading-tight font-bold text-fg', compact ? 'text-ui' : 'text-sm')} title={album.title}>
-              {album.title}
-            </h4>
-            <p className="mt-1 truncate text-xs text-fg-secondary">
-              {album.album_artist}
-            </p>
+            <h4 className={cn('line-clamp-2 leading-tight font-bold text-fg', compact ? 'text-ui' : 'text-sm')}>{album.title}</h4>
+            <p className="mt-1 truncate text-xs text-fg-secondary">{album.album_artist}</p>
           </div>
-          <div onClick={(e) => e.stopPropagation()}>
+          <div className="relative z-2">
             <Popover
               open={menuOpen}
               onClose={() => setMenuOpen(false)}
               closeOnSelect
+              fixed
               side="top"
               align="end"
               label={loc.library.moreActions}
@@ -193,24 +175,26 @@ export const AlbumTile = React.memo(function AlbumTile({
                   variant="ghost"
                   size="sm"
                   label={loc.library.moreActions}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
                   onClick={() => setMenuOpen((prev) => !prev)}
                 >
                   <MoreVertical />
                 </IconButton>
               }
             >
-              <MenuItem icon={<Play size={14} />} onClick={() => actions.play(album)}>
+              <MenuItem icon={<Play />} onClick={() => actions.play(album)}>
                 {loc.player.play}
               </MenuItem>
-              <MenuItem icon={<Plus size={14} />} onClick={() => actions.queue(album)}>
+              <MenuItem icon={<Plus />} onClick={() => actions.queue(album)}>
                 {loc.library.addToQueue}
               </MenuItem>
               {!album.is_placeholder && (
                 <>
-                  <MenuItem icon={<Sparkles size={14} />} onClick={() => actions.coverPicker(album)}>
+                  <MenuItem icon={<Sparkles />} onClick={() => actions.coverPicker(album)}>
                     {loc.covers.matchCover}
                   </MenuItem>
-                  <MenuItem icon={<Search size={14} />} onClick={() => actions.musicBrainz(album)}>
+                  <MenuItem icon={<Search />} onClick={() => actions.musicBrainz(album)}>
                     MusicBrainz
                   </MenuItem>
                 </>
@@ -219,18 +203,7 @@ export const AlbumTile = React.memo(function AlbumTile({
           </div>
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-xxs text-fg-muted tabular-nums">
-          <Badge tone="cyan" size="xs">
-            {album.track_count} {loc.library.tracks}
-          </Badge>
-          {durText && <span>• {durText}</span>}
-          <AlbumYearBadge album={album} />
-          {album.release_mbid && (
-            <Badge size="xs" mono>
-              MBID
-            </Badge>
-          )}
-        </div>
+        <AlbumFacts album={album} loc={loc} className="mt-1.5" />
         <AlbumProgress album={album} loc={loc} className="mt-2" />
       </div>
     </Card>
@@ -239,47 +212,30 @@ export const AlbumTile = React.memo(function AlbumTile({
 
 /** Row of the album list: small cover, title and format, progress, counts and actions. */
 export const AlbumRow = React.memo(function AlbumRow({ album, isCurrent, loc, actions }: AlbumTileProps) {
-  const durText = formatAlbumDuration(album.duration_ms);
   return (
     <Card
       interactive={!isCurrent}
       padding="none"
       aria-current={isCurrent ? 'true' : undefined}
-      className={cn('flex cursor-pointer items-center gap-4 px-4 py-2.5', ROW_OFFSCREEN_SKIP, PLAYING_CARD)}
-      onClick={() => actions.open(album)}
+      className={cn('relative flex items-center gap-4 px-4 py-2.5', ROW_OFFSCREEN_SKIP, PLAYING_CARD)}
     >
-      <AlbumCover album={album} iconSize={24} className="size-13 shrink-0 rounded-lg" />
+      <AlbumOpenButton album={album} loc={loc} onOpen={actions.open} />
+      <AlbumCover album={album} iconSize={24} className="size-13 shrink-0" />
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={cn('truncate text-md font-bold', isCurrent ? 'text-accent-pink' : 'text-fg')}>{album.title}</span>
-          <AlbumYearBadge album={album} />
+          <h4 className={cn('truncate text-md font-bold', isCurrent ? 'text-accent-pink' : 'text-fg')}>{album.title}</h4>
           <AlbumFormatBadge album={album} loc={loc} />
-          {album.release_mbid && (
-            <Badge tone="cyan" size="xs" mono>
-              MBID
-            </Badge>
-          )}
         </div>
         <p className="mt-1 truncate text-ui text-fg-secondary">{album.album_artist}</p>
         <AlbumProgress album={album} loc={loc} className="mt-1.5 max-w-60" />
       </div>
 
-      <div className="flex shrink-0 items-center gap-2.5" title={progressLabelOf({ album, loc })}>
-        <Badge tone="cyan">
-          {album.track_count} {loc.library.tracks}
-        </Badge>
-        {durText && (
-          <span className="flex items-center gap-1 text-xs text-fg-muted">
-            <Clock size={11} /> {durText}
-          </span>
-        )}
-      </div>
+      <AlbumFacts album={album} loc={loc} className="shrink-0" />
 
-      {/* Actions; clicks here do not open the album */}
-      <div className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+      <div className="relative z-2 flex shrink-0 items-center gap-1.5">
         <Button variant="secondary" size="sm" onClick={() => actions.play(album)}>
-          {loc.player.play}
+          <Play fill="currentColor" /> {loc.player.play}
         </Button>
         <IconButton variant="secondary" size="sm" label={loc.library.addToQueue} onClick={() => actions.queue(album)}>
           <Plus />

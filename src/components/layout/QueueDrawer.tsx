@@ -17,12 +17,14 @@ import { resolveQueueTrackMetaFromLookup, type QueueTrackLookup } from '../../vi
 import type { ProviderTrackMeta } from '../../types/integrations';
 import { useQueueProviderMeta } from '../../hooks/useQueueProviderMeta';
 import { useQueueTrackLookup } from '../../hooks/useQueueTrackLookup';
+import { usePresence } from '../../hooks/usePresence';
 import { cn } from '../../utils/cn';
 import { useVirtualScroll } from '../../hooks/useVirtualScroll';
 import { Badge, Button, CardOpenButton, Chip, CoverImage, EmptyState, IconButton, ToolGroup, Drawer, ModalHeader } from '../ui';
 import { fmt } from '../../utils/fmt';
 import { useFontDelta } from '../../hooks/useTypography';
 import { growRowHeight } from '../../utils/typography';
+import { scrollBehavior } from '../../utils/prefersReducedMotion';
 
 export interface QueueDrawerProps {
   isOpen: boolean;
@@ -97,23 +99,26 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   formatTime,
   loc,
 }) => {
-  const queueLookup = useQueueTrackLookup(queue.items, albums, isOpen);
-  const providerMetaByUri = useQueueProviderMeta(queue.items, isOpen);
+  const presence = usePresence(isOpen);
+  const isShown = presence !== null;
+  const queueLookup = useQueueTrackLookup(queue.items, albums, isShown);
+  const providerMetaByUri = useQueueProviderMeta(queue.items, isShown);
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
   const rowHeight = growRowHeight(QUEUE_ROW_HEIGHT_PX, useFontDelta(), 2);
   useOutsideClose(panelRef, isOpen, onClose);
-  if (!isOpen) return null;
+  if (!presence) return null;
 
   const isEmpty = queue.items.length === 0;
   const totalMs = queue.items.reduce((sum, item) => sum + item.duration_ms, 0);
   const { current_index: currentIndex } = queue;
+  const loopText = { Track: loc.player.loopTrack, Queue: loc.player.loopQueue, None: loc.player.loopOff }[queue.loop_mode];
   const scrollToRow = (index: number) =>
-    scrollRef.current?.scrollTo({ top: index * (rowHeight + QUEUE_ROW_GAP_PX), behavior: 'smooth' });
+    scrollRef.current?.scrollTo({ top: index * (rowHeight + QUEUE_ROW_GAP_PX), behavior: scrollBehavior() });
 
   return (
-    <Drawer ref={panelRef} onClose={onClose} labelledBy={titleId}>
+    <Drawer ref={panelRef} onClose={onClose} labelledBy={titleId} leaving={presence === 'leaving'}>
       <ModalHeader
         titleId={titleId}
         title={loc.queue.title}
@@ -121,12 +126,8 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
         onClose={onClose}
         closeLabel={loc.common.close}
         subtitle={
-          <span className="flex flex-wrap items-center gap-1.5">
-            <Badge tone="pink">
-              {queue.items.length} {loc.library.tracks}
-            </Badge>
-            {!isEmpty && <span className="font-mono">{formatTime(totalMs)}</span>}
-            <span>• {queue.loop_mode !== 'None' ? `${loc.shortcuts.loop}: ${queue.loop_mode}` : loc.player.loopOff}</span>
+          <span className="tabular-nums">
+            {[`${queue.items.length} ${loc.library.tracks}`, !isEmpty && formatTime(totalMs), loopText].filter(Boolean).join(' · ')}
           </span>
         }
       />
@@ -161,7 +162,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
       {/* Queue item list (virtualised on its own scroller) */}
       {isEmpty ? (
         <div className="flex flex-1 flex-col overflow-y-auto p-3">
-          <EmptyState icon={<Music size={24} />} title={loc.queue.empty} description={loc.queue.emptyHint} className="py-15" />
+          <EmptyState icon={<Music />} title={loc.queue.empty} description={loc.queue.emptyHint} className="py-15" />
         </div>
       ) : (
         <QueueDrawerList
@@ -220,8 +221,9 @@ function QueueDrawerList({
           <div
             key={item.id}
             aria-current={isCurrent ? 'true' : undefined}
+            data-stationary
             style={{ height: rowHeight, marginBottom: QUEUE_ROW_GAP_PX }}
-            className="group relative flex items-center gap-2.5 overflow-hidden rounded-xl border border-line bg-white/5 px-2.5 py-1.5 not-aria-[current=true]:hover:border-line-accent aria-[current=true]:border-accent-pink aria-[current=true]:bg-linear-to-r aria-[current=true]:from-accent-pink/25 aria-[current=true]:via-accent-purple/10 aria-[current=true]:to-transparent aria-[current=true]:shadow-halo-lg aria-[current=true]:shadow-accent-pink/25"
+            className="group relative flex items-center gap-2.5 overflow-hidden rounded-xl border border-line bg-white/5 px-2.5 py-1.5 not-aria-[current=true]:hover:border-line-accent aria-[current=true]:border-accent-pink/60 aria-[current=true]:bg-accent-pink/12"
           >
             <CardOpenButton
               label={`${loc.queue.playThis}: ${item.title}`}
@@ -230,7 +232,7 @@ function QueueDrawerList({
             {/* Cover with position; keep the artwork unobstructed */}
             <div
               className={cn(
-                'relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg border bg-linear-135 from-accent-pink/30 to-accent-purple/30',
+                'relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg border bg-cover-placeholder',
                 isCurrent ? 'border-accent-pink/60' : 'border-line',
               )}
             >
@@ -238,13 +240,12 @@ function QueueDrawerList({
                 src={meta.cover}
                 fallback={<Disc size={18} className="text-fg-muted" />}
                 loading="lazy"
-                decoding="async"
                 draggable={false}
                 className="absolute inset-0 size-full object-cover"
               />
               <span
                 className={cn(
-                  'absolute top-0.5 left-0.5 rounded-sm px-1 py-px font-mono text-2xs leading-none font-bold shadow-lift ring-1 ring-white/15',
+                  'absolute top-0.5 left-0.5 rounded-md px-1 py-px font-mono text-2xs leading-none font-bold tabular-nums',
                   isCurrent ? 'bg-accent-pink text-on-accent' : 'bg-black/85 text-fg',
                 )}
               >
@@ -267,7 +268,7 @@ function QueueDrawerList({
                   {meta.format}
                   {meta.bitDepth ? ` ${meta.bitDepth}b` : ''}
                 </Badge>
-                <span className="shrink-0 font-mono text-fg-muted group-aria-[current=true]:text-accent-pink">{formatTime(item.duration_ms)}</span>
+                <span className="shrink-0 font-mono text-fg-muted tabular-nums group-aria-[current=true]:text-accent-pink">{formatTime(item.duration_ms)}</span>
               </div>
             </div>
 
@@ -279,7 +280,6 @@ function QueueDrawerList({
                   label={loc.queue.moveUp}
                   disabled={idx === 0}
                   onClick={(e) => onMoveQueueItem(idx, idx - 1, e)}
-                  className="hover:translate-none hover:shadow-none"
                 >
                   <ChevronUp />
                 </IconButton>
@@ -288,7 +288,6 @@ function QueueDrawerList({
                   label={loc.queue.moveDown}
                   disabled={idx === queue.items.length - 1}
                   onClick={(e) => onMoveQueueItem(idx, idx + 1, e)}
-                  className="hover:translate-none hover:shadow-none"
                 >
                   <ChevronDown />
                 </IconButton>
@@ -297,7 +296,7 @@ function QueueDrawerList({
                 size="sm"
                 label={loc.queue.remove}
                 onClick={(e) => onRemoveFromQueue(item.id, e)}
-                className="hover:translate-none hover:shadow-none hover:text-accent-red"
+                className="hover:text-accent-red"
               >
                 <Trash2 />
               </IconButton>

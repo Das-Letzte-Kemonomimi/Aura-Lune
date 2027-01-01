@@ -82,7 +82,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
       return (
         <Card variant="panel" padding="lg">
           <EmptyState
-            icon={<Globe size={26} />}
+            icon={<Globe />}
             title={copy.noProvidersEnabledTitle}
             description={copy.noProvidersEnabledDesc}
             action={
@@ -204,7 +204,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
       {activeProvider?.limitation && activeProvider.limitation.severity !== 'info' && (
         <Callout
           tone={activeProvider.limitation.severity === 'blocked' ? 'red' : 'amber'}
-          icon={<AlertCircle size={16} />}
+          icon={<AlertCircle />}
         >
           {activeProvider.limitation.summary}
         </Callout>

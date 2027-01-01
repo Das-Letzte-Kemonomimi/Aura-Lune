@@ -23,8 +23,8 @@ export function useDspSummary(status: PlaybackStatus, activeTrackKeyBpm: { key: 
         : `${DSP_ENGINE_NAMES[engine]} [T: ${tempo.toFixed(2)}x, P: ${signed(pitch)}st, ` +
           `R: ${rate.toFixed(2)}x (${signed(rateSemitones)}st)] → ` +
           `Σ Speed: ${totalSpeedRatio.toFixed(2)}x, Σ Pitch: ${signed(totalPitchSemitones)}st` +
-          (totalKey ? ` • Key: ${totalKey.camelot} (${totalKey.keyName})` : '') +
-          (totalBpm ? ` • Tempo: ${totalBpm} BPM` : '');
+          (totalKey ? ` · Key: ${totalKey.camelot} (${totalKey.keyName})` : '') +
+          (totalBpm ? ` · Tempo: ${totalBpm} BPM` : '');
 
     return {
       dspCombination: {

@@ -11,6 +11,7 @@ afterEach(cleanup);
 
 describe('ViewLoadingSkeleton', () => {
   const cases: Array<{ tab: MainTabType; navLabel: string }> = [
+    { tab: 'search', navLabel: loc.nav.search },
     { tab: 'player', navLabel: loc.nav.nowPlaying },
     { tab: 'library', navLabel: loc.nav.library },
     { tab: 'playlists', navLabel: loc.nav.playlists },

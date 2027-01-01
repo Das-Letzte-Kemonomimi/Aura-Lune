@@ -1,10 +1,10 @@
 import React from 'react';
-import { ArrowLeft, Clock, Disc, ListPlus, Music, Play, Shuffle, User } from '../../../components/ui/icons';
-import { Badge, Button, Card, DetailHero, EmptyState, Skeleton } from '../../../components/ui';
+import { ArrowLeft, Disc, Play, Plus, Shuffle, User } from '../../../components/ui/icons';
+import { Button, Card, DetailHero, EmptyState, Skeleton } from '../../../components/ui';
 import type { CatalogItem, CollectionDetail, QueueInsertMode } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { canSyncProvider } from '../../../hooks/useServerSync';
-import { formatListenTime } from '../../../utils/timeFormat';
+import { formatAlbumDuration } from '../../../utils/timeFormat';
 import { fmt } from '../../../utils/fmt';
 import { catalogKindLabel, resolveSearchCopy } from '../searchCopy';
 import { CollectionTrackList } from './CollectionTrackList';
@@ -56,9 +56,8 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = ({
             </Button>
           </div>
           <div className="flex flex-col items-start gap-5 @lg:flex-row @lg:items-center">
-            <Skeleton className="size-36 shrink-0 rounded-2xl @lg:size-48" />
+            <Skeleton className="size-36 shrink-0 rounded-xl @lg:size-48" />
             <div className="flex w-full min-w-0 flex-1 flex-col gap-3">
-              <Skeleton className="h-5 w-20 rounded-md" />
               <Skeleton className="h-9 w-2/3 rounded-lg" />
               <Skeleton className="h-4 w-1/3 rounded-md" />
               <Skeleton className="h-10 w-1/2 rounded-lg" />
@@ -96,7 +95,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-5 motion-safe:animate-fade-in">
+    <div className="flex flex-col gap-5">
       <DetailHero
         size="lg"
         backdrop
@@ -105,39 +104,18 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = ({
         coverUrl={collection.cover_url}
         coverShape={isArtist ? 'round' : 'square'}
         fallbackIcon={isArtist ? <User /> : <Disc />}
-        eyebrow={
-          <Badge className="tracking-wider uppercase">
-            {catalogKindLabel(copy, collection.kind)}
-          </Badge>
-        }
         title={collection.title}
         subtitle={collection.subtitle}
-        meta={
-          <>
-            <span className="flex items-center gap-1.5">
-              <Music size={14} />
-              {fmt(copy.tracksCount, playable.length)}
-            </span>
-            {totalMs > 0 && (
-              <>
-                <span aria-hidden="true">•</span>
-                <span className="flex items-center gap-1.5">
-                  <Clock size={14} />
-                  {formatListenTime(totalMs, {
-                    hours: loc.stats.hoursUnit,
-                    mins: loc.stats.minsUnit,
-                    secs: loc.stats.secsUnit,
-                  })}
-                </span>
-              </>
-            )}
-          </>
-        }
+        meta={[
+          catalogKindLabel(copy, collection.kind),
+          fmt(copy.tracksCount, playable.length),
+          formatAlbumDuration(totalMs),
+        ]}
         actions={
           <>
             {playable.length > 0 && (
               <>
-                <Button variant="primary" size="lg" onClick={() => onPlayTracks(playable, 0, true)}>
+                <Button variant="primary" onClick={() => onPlayTracks(playable, 0, true)}>
                   <Play fill="currentColor" />
                   {copy.playAll}
                 </Button>
@@ -146,7 +124,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = ({
                   {copy.shuffleAll}
                 </Button>
                 <Button variant="secondary" onClick={() => onQueueTracks(playable, 'append')}>
-                  <ListPlus />
+                  <Plus />
                   {copy.addToQueue}
                 </Button>
               </>
@@ -173,7 +151,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = ({
 
       {playable.length === 0 ? (
         <Card variant="panel" padding="lg">
-          <EmptyState icon={<Disc size={22} />} title={copy.emptyCollectionTitle} description={copy.emptyCollectionDesc} />
+          <EmptyState icon={<Disc />} title={copy.emptyCollectionTitle} description={copy.emptyCollectionDesc} />
         </Card>
       ) : (
         <CollectionTrackList

@@ -103,10 +103,10 @@ describe('renderQueueCell', () => {
 
   it('puts artist and album under the title only when their columns are hidden', () => {
     const { rerender } = cell('title', libraryRow);
-    expect(screen.queryByText('Singer • Record')).toBeNull();
+    expect(screen.queryByText('Singer · Record')).toBeNull();
 
     rerender(<div>{renderQueueCell('title', { ...libraryRow, artistShown: false, albumShown: false }, makeQueueEnv().env)}</div>);
-    expect(screen.getByText('Singer • Record')).toBeTruthy();
+    expect(screen.getByText('Singer · Record')).toBeTruthy();
   });
 
   it('marks hi-res library files and reads the quality line from the item', () => {

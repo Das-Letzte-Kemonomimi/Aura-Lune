@@ -77,7 +77,7 @@ export const PlayerLamps: React.FC<PlayerLampsProps> = React.memo(({
   const bitPerfect = isBitPerfect(status);
   const stages = processingStageNames(loc, status.processing_stages);
   const signalTitle = [
-    `${backend} • ${DSP_ENGINE_NAMES[status.engine]}`,
+    `${backend} · ${DSP_ENGINE_NAMES[status.engine]}`,
     stages.length > 0 && `${loc.audioPath.activeStages}: ${stages.join(', ')}`,
     loc.player.audioPathInspectorTooltip,
   ].filter(Boolean).join('\n');

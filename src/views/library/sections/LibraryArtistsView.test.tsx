@@ -106,6 +106,12 @@ describe('the tracks of an artist', () => {
     expect(props.onQueueTracks).toHaveBeenCalledWith(guest);
   });
 
+  it('open from the card of the artist', async () => {
+    const props = await openArtist(null, 'TENMON');
+    await click(screen.getByRole('button', { name: 'TENMON' }));
+    expect(props.setSelectedArtistName).toHaveBeenCalledWith('TENMON');
+  });
+
   it('report a failed read', async () => {
     const props = await openArtist(null, 'TENMON');
     invokeMock.mockRejectedValue({ code: 'internal', message: 'Locked' });

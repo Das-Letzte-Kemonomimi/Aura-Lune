@@ -74,7 +74,6 @@ export function BigScreenHost() {
       activeDspVibe={dsp.activeDspVibe}
       handleApplyDspVibe={dspActions.handleApplyDspVibe}
       queue={playback.queue}
-      infinityQueue={dsp.autoplayEnabled}
       loopPointA={playback.loopPointA}
       loopPointB={playback.loopPointB}
       currentBookmark={playback.currentBookmark}

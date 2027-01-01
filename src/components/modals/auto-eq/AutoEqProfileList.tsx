@@ -55,7 +55,7 @@ export const AutoEqProfileList: React.FC<AutoEqProfileListProps> = ({
       className="flex min-h-0 flex-col overflow-y-auto border-r border-line px-5 py-4"
     >
       {rows.length === 0 ? (
-        <EmptyState icon={<Headphones size={28} />} title={loc.autoEq.noModels} />
+        <EmptyState icon={<Headphones />} title={loc.autoEq.noModels} />
       ) : (
         <>
           {topSpacerHeight > 0 && <div aria-hidden="true" className="shrink-0" style={{ height: topSpacerHeight }} />}
@@ -74,7 +74,7 @@ export const AutoEqProfileList: React.FC<AutoEqProfileListProps> = ({
                   <span className="block truncate text-sm font-semibold">{profile.name}</span>
                   <span className="mt-0.5 block truncate text-xs text-fg-muted">
                     {profile.source}
-                    {profile.rig ? ` • ${profile.rig}` : ''}
+                    {profile.rig ? ` · ${profile.rig}` : ''}
                   </span>
                 </span>
                 <ChevronRight size={16} className={cn('shrink-0', isSelected ? 'text-accent-purple' : 'text-fg-muted')} />

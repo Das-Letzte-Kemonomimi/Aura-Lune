@@ -17,4 +17,6 @@ export const iconSize = {
   chip: { xs: px12, sm: px14, md: px16 },
   pageHeader: px20,
   sectionHeader: "[&>svg]:size-4.5",
+  menuItem: '[&>svg]:size-4',
+  emptyState: '[&>svg]:size-6',
 } as const;

@@ -75,7 +75,7 @@ export const VinylStage = React.memo(function VinylStage({
       <div
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute transform-gpu transition-opacity duration-700 will-change-transform',
+          'pointer-events-none absolute transform-gpu transition-opacity duration-ambient will-change-transform',
           isPlaying ? 'opacity-45' : 'opacity-20',
         )}
         style={GLOW_BOX}
@@ -102,12 +102,12 @@ export const VinylStage = React.memo(function VinylStage({
           onClick={onTogglePlayPause}
           aria-label={label}
           title={label}
-          // No lift, glow or filter from the base button styles: a filter here would re-composite the turning record.
-          className="group/play absolute inset-0 z-30 rounded-xl hover:translate-none hover:shadow-none hover:filter-none active:scale-100"
+          data-stationary
+          className="group/play absolute inset-0 z-30 rounded-xl"
         >
           {/* Play/pause hint over the centre of the record. */}
           <span
-            className="absolute top-1/2 flex size-11 -translate-1/2 items-center justify-center rounded-full bg-black/55 text-fg opacity-0 shadow-panel transition-opacity duration-200 group-hover/play:opacity-100 group-focus-visible/play:opacity-100"
+            className="absolute top-1/2 flex size-11 -translate-1/2 items-center justify-center rounded-full bg-black/55 text-fg opacity-0 shadow-panel transition-opacity duration-base group-hover/play:opacity-100 group-focus-visible/play:opacity-100"
             style={{ left: RECORD_CENTER_LEFT }}
           >
             {isPlaying ? <Pause className="size-5" fill="currentColor" /> : <Play className="size-5" fill="currentColor" />}

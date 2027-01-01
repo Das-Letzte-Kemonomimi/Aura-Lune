@@ -151,7 +151,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
         >
           <StatusDot
             tone={clipDetected ? 'red' : 'neutral'}
-            className={cn('size-2.5', clipDetected ? 'shadow-halo-sm shadow-accent-red/60' : 'opacity-40')}
+            className={cn('size-2.5', !clipDetected && 'opacity-40')}
           />
         </IconButton>
       </div>
@@ -218,7 +218,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
           <div
             aria-hidden="true"
             className={cn(
-              'pointer-events-none absolute left-1/2 flex h-10 w-6.5 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border bg-surface shadow-panel motion-safe:transition-[border-color,box-shadow,transform] motion-safe:duration-150',
+              'pointer-events-none absolute left-1/2 flex h-10 w-6.5 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border bg-surface shadow-panel transition-[border-color]',
               preampDb > 0
                 ? 'border-accent-pink'
                 : preampDb < 0

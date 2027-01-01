@@ -25,7 +25,7 @@ export function ScanProgress({ loc, scan, onCancel, className }: ScanProgressPro
           </span>
           <span className="shrink-0 font-mono text-xs text-fg-secondary tabular-nums">{count}</span>
         </div>
-        <ProgressBar value={total > 0 ? (processed / total) * 100 : 0} label={label} />
+        <ProgressBar value={total > 0 ? (processed / total) * 100 : null} label={label} />
       </div>
       {onCancel && (
         <Button size="sm" onClick={onCancel}>

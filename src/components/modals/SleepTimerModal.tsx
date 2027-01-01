@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { Moon, Clock, VolumeX, Check, BellOff, Sliders } from '../ui/icons';
+import { Moon, Clock, VolumeX, BellOff, Sliders } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { formatTime } from '../../utils/timeFormat';
@@ -10,7 +10,6 @@ import {
   Callout,
   Card,
   Chip,
-  FieldLabel,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -54,6 +53,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
   const id = useId();
 
   const loc = getTranslations(currentLang);
+  const isCountingDown = remainingSec !== null && remainingSec > 0;
 
   const setMinutes = (mins: number) => {
     setCustom(true);
@@ -76,38 +76,29 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
         closeLabel={loc.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-4">
-        {/* Active countdown (while the timer runs) */}
-        {remainingSec !== null && remainingSec > 0 && (
-          <Callout tone="purple" className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Clock size={18} />
-              <div>
-                <span className="block text-xs text-fg-muted">{loc.sleepTimerModal.activeTimer}</span>
-                <span className="font-mono text-lg font-bold text-fg">{formatTime(remainingSec * 1000)}</span>
-              </div>
+      <ModalBody>
+        {/* The timer that runs */}
+        {(isCountingDown || targetMode === 'end_of_track') && (
+          <Callout icon={<Clock />} className="items-center">
+            <div className="flex items-center justify-between gap-3">
+              {isCountingDown ? (
+                <div>
+                  <div className="text-xs text-fg-muted">{loc.sleepTimerModal.activeTimer}</div>
+                  <div className="font-mono text-lg font-bold">{formatTime(remainingSec * 1000)}</div>
+                </div>
+              ) : (
+                loc.sleepTimerModal.stopAfterCurrent
+              )}
+              <Button variant="danger" size="sm" onClick={cancelAndClose}>
+                <BellOff /> {loc.sleepTimerModal.stopTimer}
+              </Button>
             </div>
-            <Button variant="danger" size="sm" onClick={cancelAndClose}>
-              <BellOff /> {loc.sleepTimerModal.cancel}
-            </Button>
-          </Callout>
-        )}
-
-        {targetMode === 'end_of_track' && (
-          <Callout tone="cyan" className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-ui font-semibold text-fg">
-              <Clock size={16} />
-              {loc.sleepTimerModal.stopAfterCurrent}
-            </div>
-            <Button variant="danger" size="sm" onClick={cancelAndClose}>
-              {loc.sleepTimerModal.cancel}
-            </Button>
           </Callout>
         )}
 
         {/* Time choice: quick presets */}
         <div>
-          <FieldLabel>{loc.sleepTimerModal.chooseTime}</FieldLabel>
+          <h3 className="label-caps mb-1.5">{loc.sleepTimerModal.chooseTime}</h3>
           <div className="grid grid-cols-3 gap-2">
             {PRESET_MINUTES.map((mins) => (
               <Chip
@@ -126,7 +117,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
         </div>
 
         {/* Manual adjustment (any number of minutes, stepper and slider) */}
-        <Card variant="inset" padding="sm" className={cn(custom && 'border-accent-purple/40')}>
+        <Card variant="inset" padding="sm" highlight={custom && 'purple'}>
           <div className="mb-3 flex items-center justify-between">
             <label
               htmlFor={`${id}-minutes`}
@@ -177,8 +168,8 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
           <div className="mt-1 flex justify-between font-mono text-2xs text-fg-muted">
             <span>{fmt(loc.sleepTimerModal.minutesShort, '1')}</span>
             <span>{fmt(loc.sleepTimerModal.minutesShort, '45')}</span>
-            <span>{fmt(loc.sleepTimerModal.minutesShort, '90')} (1.5h)</span>
-            <span>{fmt(loc.sleepTimerModal.minutesShort, '180')} (3h)</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '90')}</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '180')}</span>
           </div>
         </Card>
 
@@ -195,7 +186,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
       </ModalBody>
 
       <ModalFooter>
-        <Button onClick={onClose}>{loc.common.close}</Button>
+        <Button onClick={onClose}>{loc.common.cancel}</Button>
         <Button
           variant="primary"
           onClick={() => {
@@ -203,7 +194,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
             onClose();
           }}
         >
-          <Check /> {loc.sleepTimerModal.startTimer}
+          <Moon /> {loc.sleepTimerModal.startTimer}
         </Button>
       </ModalFooter>
     </ModalShell>

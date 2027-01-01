@@ -26,8 +26,7 @@ export function StemStudioWorkspace({ studio, onHoverChannel, t }: StemStudioWor
   return (
     <div className="flex min-h-0 flex-1 gap-3.5">
       {/* Channel strips (scroll sideways when they do not fit) */}
-      {/* The padding leaves room for the hover glow, which `overflow-x-auto` would otherwise clip. */}
-      <div className="-m-2 flex min-h-0 flex-1 gap-3 overflow-x-auto p-2">
+      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto">
         {channels.map((ch) => {
           const isMuted = ch.mute || (anySoloActive && !ch.solo);
           const dbVal = sliderToDb(ch.volume);
@@ -38,7 +37,7 @@ export function StemStudioWorkspace({ studio, onHoverChannel, t }: StemStudioWor
               padding="none"
               onMouseEnter={() => onHoverChannel(ch.id)}
               onMouseLeave={() => onHoverChannel(null)}
-              className="flex w-32.5 min-w-32.5 flex-col px-2.5 py-3 transition-[border-color,box-shadow] duration-200 hover:border-(color:--channel) hover:shadow-halo-lg hover:shadow-(color:--channel)/20"
+              className="flex w-32.5 min-w-32.5 flex-col px-2.5 py-3 transition-colors hover:border-(color:--channel)"
               // The channel colour comes from the project data, so it reaches the hover classes as a variable.
               style={cssVars({ '--channel': ch.color_hex })}
             >
@@ -47,12 +46,11 @@ export function StemStudioWorkspace({ studio, onHoverChannel, t }: StemStudioWor
                 <div
                   aria-hidden="true"
                   className="mx-auto mb-1 size-2.5 rounded-full"
-                  style={{ background: ch.color_hex, boxShadow: `0 0 8px ${ch.color_hex}` }}
+                  style={{ background: ch.color_hex }}
                 />
                 <span className={cn('block truncate text-ui font-bold', isMuted ? 'text-fg-muted' : 'text-fg')} title={ch.name}>
                   {ch.name}
                 </span>
-                <span className="text-xxs font-semibold text-fg-secondary uppercase">{ch.quality_tier}</span>
               </div>
 
               {/* Solo and mute */}
@@ -63,7 +61,7 @@ export function StemStudioWorkspace({ studio, onHoverChannel, t }: StemStudioWor
                   pressed={ch.solo}
                   onClick={() => studio.changeChannel(ch.id, ({ solo }) => ({ solo: !solo }))}
                   title={t.stems.soloTooltip}
-                  className="flex-1 justify-center font-extrabold"
+                  className="flex-1"
                 >
                   S
                 </Chip>
@@ -73,7 +71,7 @@ export function StemStudioWorkspace({ studio, onHoverChannel, t }: StemStudioWor
                   pressed={ch.mute}
                   onClick={() => studio.changeChannel(ch.id, ({ mute }) => ({ mute: !mute }))}
                   title={t.stems.muteTooltip}
-                  className="flex-1 justify-center font-extrabold"
+                  className="flex-1"
                 >
                   M
                 </Chip>
@@ -131,7 +129,7 @@ export function StemStudioWorkspace({ studio, onHoverChannel, t }: StemStudioWor
                 >
                   {isMuted || ch.volume <= 0.001 ? '-INF dB' : `${dbVal >= 0 ? '+' : ''}${dbVal.toFixed(1)} dB`}
                 </span>
-                <div className="text-xxs text-fg-muted">{Math.round(ch.volume * 100)}%</div>
+                <div className="text-xxs text-fg-muted tabular-nums">{Math.round(ch.volume * 100)}%</div>
               </div>
             </Card>
           );
@@ -159,12 +157,11 @@ export function StemStudioWorkspace({ studio, onHoverChannel, t }: StemStudioWor
 
         {/* Quick presets */}
         <div className="flex flex-col gap-1.5">
-          <span className="label-caps">{t.stems.quickModes}</span>
+          <h4 className="label-caps">{t.stems.quickModes}</h4>
           <div className="grid grid-cols-2 gap-1.5">
             {STEM_PRESETS.map((preset) => (
               <Button
                 key={preset.label}
-                variant="secondary"
                 size="sm"
                 onClick={() => studio.changeChannels((channel) => applyStemPreset(channel, preset))}
                 className="px-1.5 text-xxs whitespace-normal"

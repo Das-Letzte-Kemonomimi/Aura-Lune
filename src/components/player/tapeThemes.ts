@@ -163,7 +163,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
   },
   NOIR_GOLD: {
     kind: 'cassette',
-    biasShort: 'A • 90',
+    biasShort: 'A · 90',
     tapePackStart: '#261409',
     tapePackMid: '#3f2210',
     tapePackEnd: '#593118',
@@ -210,7 +210,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
   },
   SKY_C90: {
     kind: 'cassette',
-    biasShort: 'C90 • B',
+    biasShort: 'C90 · B',
     tapePackStart: '#23162b',
     tapePackMid: '#3a2448',
     tapePackEnd: '#523466',
@@ -238,7 +238,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
   },
   MINT_90: {
     kind: 'cassette',
-    biasShort: 'B • 90',
+    biasShort: 'B · 90',
     tapePackStart: '#27170e',
     tapePackMid: '#402617',
     tapePackEnd: '#5a3621',

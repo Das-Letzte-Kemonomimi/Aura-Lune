@@ -5,7 +5,7 @@ import { coverUrlWithSize } from '../../utils/mediaUrl';
 import { ListMusic } from '../ui/icons';
 import { resolveMosaicCovers } from './playlistCovers';
 
-type PlaylistMosaicSize = 'sm' | 'md' | 'lg' | 'fill';
+type PlaylistMosaicSize = 'sm' | 'md' | 'fill';
 
 interface PlaylistMosaicCoverProps {
   /** Deduplicated cover URLs derived from playlist tracks; the first 4 that load are shown. */
@@ -23,16 +23,14 @@ interface PlaylistMosaicCoverProps {
 }
 
 const SIZE_CLASSES: Record<PlaylistMosaicSize, string> = {
-  sm: 'size-10 rounded-xl',
+  sm: 'size-10 rounded-lg',
   md: 'size-20 rounded-xl',
-  lg: 'size-40 @lg:size-52 rounded-2xl',
   fill: 'aspect-square w-full rounded-xl',
 };
 
 const EMPTY_ICON_CLASSES: Record<PlaylistMosaicSize, string> = {
   sm: 'size-4.5',
   md: 'size-7',
-  lg: 'size-12',
   fill: 'size-1/2 max-h-11 max-w-11',
 };
 
@@ -65,15 +63,13 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
       data-testid="playlist-mosaic-frame"
       data-cover-count={covers.length}
       className={cn(
-        'relative flex shrink-0 items-center justify-center overflow-hidden border border-line bg-cover-placeholder shadow-sm',
+        'relative flex shrink-0 items-center justify-center overflow-hidden border border-line bg-cover-placeholder text-fg-muted',
         SIZE_CLASSES[size],
         className,
       )}
     >
       {covers.length === 0 ? (
-        <div className="flex size-full items-center justify-center bg-linear-135 from-accent-pink/25 via-accent-purple/20 to-accent-cyan/15 text-accent-pink">
-          <ListMusic className={EMPTY_ICON_CLASSES[size]} aria-hidden="true" />
-        </div>
+        <ListMusic className={EMPTY_ICON_CLASSES[size]} aria-hidden="true" />
       ) : (
         <div
           className={cn(

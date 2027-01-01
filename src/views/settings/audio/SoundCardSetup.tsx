@@ -1,8 +1,10 @@
 import React, { useId, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, X } from '../../../components/ui/icons';
-import { Button, Chip, Select, SettingRow, SettingsGroup } from '../../../components/ui';
+import { ChevronRight } from '../../../components/ui/icons';
+import { Chip, Select, SettingRow, SettingsGroup } from '../../../components/ui';
 import type { AudioCard } from '../../../types/audioDevices';
 import type { Translations } from '../../../i18n';
+import { cn } from '../../../utils/cn';
+import { ToggleRow } from '../ToggleRow';
 import { codecChoices } from './outputModel';
 
 export interface SoundCardSetupProps {
@@ -32,7 +34,6 @@ const CardSection: React.FC<CardSectionProps> = ({
   const profiles = card.profiles.filter((p) => (p.available && !p.bluetooth_codec) || p === active);
   const codecs = card.is_bluetooth ? codecChoices(card.profiles) : [];
   const proAudioReady = card.profiles.some((p) => p.is_pro_audio);
-  const proAudioOn = card.active_profile === 'pro-audio';
 
   return (
     <div>
@@ -43,7 +44,7 @@ const CardSection: React.FC<CardSectionProps> = ({
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
       >
-        {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
+        <ChevronRight className={cn('size-4 shrink-0 motion-safe:transition-transform', open && 'rotate-90')} />
         <span className="min-w-0 flex-1 truncate text-ui font-semibold text-fg">{card.description}</span>
         <span className="max-w-1/2 truncate text-xs text-fg-muted">
           {active?.description || card.active_profile}
@@ -68,20 +69,11 @@ const CardSection: React.FC<CardSectionProps> = ({
           />
 
           {proAudioReady && (
-            <SettingRow
-              compact
+            <ToggleRow
               title="Pro Audio"
-              control={
-                proAudioOn ? (
-                  <Button variant="secondary" size="sm" onClick={() => onDisableProAudio(card.name)}>
-                    <X /> {loc.settings.proAudioOff}
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={() => onEnableProAudio(card.name)}>
-                    <Check /> {loc.settings.proAudioOn}
-                  </Button>
-                )
-              }
+              description={loc.settings.proAudioDesc}
+              checked={card.active_profile === 'pro-audio'}
+              onChange={(on) => (on ? onEnableProAudio : onDisableProAudio)(card.name)}
             />
           )}
 

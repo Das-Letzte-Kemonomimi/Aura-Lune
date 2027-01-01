@@ -1,6 +1,6 @@
 import type React from 'react';
 import { cn } from '../../utils/cn';
-import { Card, CardOpenButton, IconButton } from '../ui';
+import { Card, CardOpenButton, CoverImage, IconButton } from '../ui';
 import { Play } from '../ui/icons';
 
 /** Fluid album grid; the library has its own density steps. */
@@ -52,21 +52,16 @@ export function AlbumCard({
         <div
           className={cn(
             'relative flex aspect-square w-full items-center justify-center overflow-hidden border border-line bg-cover-placeholder text-fg-muted/50 [&>svg]:size-8',
-            isArtist ? 'rounded-full' : 'rounded-xl',
+            isArtist ? 'rounded-full' : 'rounded-lg',
           )}
         >
-          {coverUrl ? (
-            <img
-              src={coverUrl}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-              className="absolute inset-0 size-full object-cover"
-            />
-          ) : (
-            fallbackIcon
-          )}
+          <CoverImage
+            src={coverUrl}
+            fallback={fallbackIcon}
+            loading="lazy"
+            draggable={false}
+            className="absolute inset-0 size-full object-cover"
+          />
         </div>
         {onPlay && (
           <IconButton

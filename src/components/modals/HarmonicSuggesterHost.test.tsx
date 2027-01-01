@@ -44,7 +44,7 @@ describe('HarmonicSuggesterHost', () => {
   it('suggests library tracks and plays one with its full record', async () => {
     const handlePlayLibraryTrack = setup();
     expect(await screen.findByText('Good Mix')).toBeTruthy();
-    expect(screen.getByText('B • Mixes')).toBeTruthy();
+    expect(screen.getByText('B · Mixes')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: loc.harmonicSuggester.mixNow }));
     await waitFor(() => expect(handlePlayLibraryTrack).toHaveBeenCalledWith(fullMatch));

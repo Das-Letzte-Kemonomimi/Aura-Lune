@@ -52,7 +52,7 @@ export interface PlaylistsViewProps {
   onToggleFavorite: (trackId: number, e?: React.MouseEvent) => void;
   onSetTrackRating: (trackId: number, stars: number) => void;
   onShowTrackStats: (track: TrackRecord) => void;
-  onCreatePlaylistWithTracks: (name: string, trackIds: number[]) => Promise<void>;
+  onCreatePlaylistWithTracks: (name: string, trackIds: number[]) => Promise<boolean>;
   smartPlaylists: SmartPlaylistsApi;
   onAddTracksToPlaylist: (playlistId: number, trackIds: number[]) => Promise<boolean>;
   onRemoveTrackFromPlaylist: (
@@ -126,8 +126,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = (props) => {
         />
         {playlists.length === 0 && (
           <EmptyState
-            icon={<ListMusic size={28} />}
-            title={loc.playlists.subtitle}
+            icon={<ListMusic />}
+            title={loc.playlists.noneYet}
             description={loc.playlists.emptyLibraryHint}
             action={
               <>
@@ -168,14 +168,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = (props) => {
             title={tracksForPlaylist.length === 1 ? tracksForPlaylist[0].title : undefined}
             playlists={playlists}
             albums={albums}
-            onSelectPlaylist={(playlistId, trackIds) => {
-              closePlaylistPicker();
-              void props.onAddTracksToPlaylist(playlistId, trackIds);
-            }}
-            onCreateAndAdd={async (name, trackIds) => {
-              await props.onCreatePlaylistWithTracks(name, trackIds);
-              closePlaylistPicker();
-            }}
+            onSelectPlaylist={props.onAddTracksToPlaylist}
+            onCreateAndAdd={props.onCreatePlaylistWithTracks}
             loc={loc}
           />
         </Suspense>
@@ -207,7 +201,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = (props) => {
         message={deleteTarget ? fmt(loc.playlists.deleteConfirmMessage, deleteTarget.name) : ''}
         confirmLabel={loc.playlists.delete}
         cancelLabel={loc.common.cancel}
-        icon={<Trash2 size={18} />}
+        icon={<Trash2 />}
         busy={deleteBusy}
       />
     </ViewPage>

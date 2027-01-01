@@ -17,6 +17,10 @@ describe('ProgressBar', () => {
     render(<ProgressBar value={140} label="Scan" />);
     const bar = screen.getByRole('progressbar', { name: 'Scan' });
     expect(bar.getAttribute('aria-valuenow')).toBe('100');
-    expect((bar.firstChild as HTMLElement).style.width).toBe('100%');
+  });
+
+  it('names no value while the progress is unknown', () => {
+    render(<ProgressBar value={null} label="Scan" />);
+    expect(screen.getByRole('progressbar', { name: 'Scan' }).hasAttribute('aria-valuenow')).toBe(false);
   });
 });

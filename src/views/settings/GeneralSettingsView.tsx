@@ -43,7 +43,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
   onOpenOnboarding,
 }) => (
   <SettingsPage title={loc.settings.nav.general} icon={<Settings />}>
-    <SettingsGroup label={loc.settings.language}>
+    <SettingsGroup label={loc.settings.group.interface}>
       <SettingRow
         compact
         title={loc.settings.language}
@@ -89,7 +89,11 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
       <SettingRow
         compact
         title={loc.settings.aboutOnboardingTitle}
-        control={<Button onClick={onOpenOnboarding}>{loc.settings.aboutOnboardingBtn}</Button>}
+        control={
+          <Button size="sm" onClick={onOpenOnboarding}>
+            {loc.settings.aboutOnboardingBtn}
+          </Button>
+        }
       />
     </SettingsGroup>
   </SettingsPage>

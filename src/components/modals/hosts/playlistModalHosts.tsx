@@ -29,7 +29,7 @@ export function PlaylistSelectModalHost() {
       title={trackToAddToPlaylist.title}
       playlists={playlists}
       albums={albums}
-      onSelectPlaylist={(playlistId, [trackId]) => void handleAddTrackToPlaylist(playlistId, trackId)}
+      onSelectPlaylist={(playlistId, [trackId]) => handleAddTrackToPlaylist(playlistId, trackId)}
       onCreateAndAdd={handleCreatePlaylistWithTracks}
       loc={loc}
     />

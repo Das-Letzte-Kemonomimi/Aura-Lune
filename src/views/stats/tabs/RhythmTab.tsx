@@ -48,7 +48,7 @@ export const RhythmTab = React.memo(function RhythmTab({ recap, loc, format, utc
 
   return (
     <>
-      <SectionFrame icon={<Clock size={16} />} title={loc.stats.weekHeatLabel}>
+      <SectionFrame icon={<Clock />} title={loc.stats.weekHeatLabel}>
         {peak && <p className="mb-5 text-md font-semibold text-fg">{peak}</p>}
         <WeekHeatmap
           tone="purple"
@@ -63,7 +63,7 @@ export const RhythmTab = React.memo(function RhythmTab({ recap, loc, format, utc
       </SectionFrame>
 
       {span && (
-        <SectionFrame icon={<Calendar size={16} />} title={loc.stats.calendarLabel}>
+        <SectionFrame icon={<Calendar />} title={loc.stats.calendarLabel}>
           <CalendarHeatmap
             tone="purple"
             label={loc.stats.calendarLabel}
@@ -94,7 +94,7 @@ export const RhythmTab = React.memo(function RhythmTab({ recap, loc, format, utc
         </SectionFrame>
       )}
 
-      <SectionFrame icon={<Flame size={16} />} title={loc.stats.habitsTitle}>
+      <SectionFrame icon={<Flame />} title={loc.stats.habitsTitle}>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(80),1fr))] gap-x-10 gap-y-6">
           <div className="flex flex-col gap-4">
             {shares.map(([label, share]) => (

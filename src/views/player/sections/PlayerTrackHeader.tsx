@@ -1,7 +1,7 @@
 import React from 'react';
-import { Disc, ListMusic, User, Users } from '../../../components/ui/icons';
+import { Disc, ListMusic, Radio, User, Users } from '../../../components/ui/icons';
 import type { PlayerViewProps } from '../PlayerView';
-import { Badge, Spinner, StatusDot } from '../../../components/ui';
+import { Badge, Spinner } from '../../../components/ui';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import { buildArtistSegments, primaryArtistName } from './artistLinks';
@@ -30,7 +30,7 @@ const SelectableLink: React.FC<{
     }}
     className={cn(
       className,
-      'cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-accent-purple',
+      'cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-accent-purple',
     )}
     title={title}
   >
@@ -150,14 +150,14 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
       </div>
       {status.is_loading && (
         <Badge tone="cyan" size="sm" className="mt-1.5 gap-1.5">
-          <Spinner size="sm" />
+          <Spinner size="sm" tone="current" />
           {loc.bottomDock.processingTrack}
         </Badge>
       )}
       {cleanLiveTitle && (
         <Badge tone="pink" size="sm" className="mt-1.5 max-w-full gap-1.5" title={cleanLiveTitle}>
-          <StatusDot tone="red" pulse className="size-1.5" />
-          <span className="truncate">LIVE: <span className="select-text">{cleanLiveTitle}</span></span>
+          <Radio size={12} className="shrink-0" />
+          <span className="truncate select-text">{cleanLiveTitle}</span>
         </Badge>
       )}
     </div>

@@ -126,7 +126,7 @@ describe('useStemProjectStudio', () => {
       return command === 'get_stem_project_mixes' ? [saved] : undefined;
     });
     await act(async () => {
-      expect(await view.result.current.saveMix('Karaoke')).toBe(true);
+      expect(await view.result.current.saveMix('Karaoke')).toBeNull();
     });
     await settle();
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Translations } from '../../i18n';
-import { Button, Callout, Spinner } from '../ui';
+import { Button, Callout, EmptyState, LoadingBlock } from '../ui';
 import { AlertCircle, Music, Wand2 } from '../ui/icons';
 import { LyricText } from './LyricLine';
 import { plainLines } from './lyricReadings';
@@ -20,7 +20,7 @@ const PlainLyrics: React.FC<PlainLyricsProps> = ({ loc, song, plain, isPlacing, 
   <div className="flex w-full max-w-170 min-w-0 flex-col gap-5 py-5">
     <Callout tone="purple" className="flex flex-wrap items-center justify-between gap-2.5">
       <div className="text-left text-ui text-fg-secondary">{loc.staticNotice}</div>
-      <Button variant="primary" disabled={isPlacing} onClick={onAutoDistribute}>
+      <Button variant="primary" busy={isPlacing} onClick={onAutoDistribute}>
         <Wand2 /> {loc.autoSyncAction}
       </Button>
     </Callout>
@@ -44,8 +44,6 @@ const PlainLyrics: React.FC<PlainLyricsProps> = ({ loc, song, plain, isPlacing, 
   </div>
 );
 
-const messageClass = 'flex h-full flex-col items-center justify-center gap-3 text-fg-muted';
-
 interface LyricsBodyProps extends LyricsLinesProps {
   isPlacing: boolean;
   onAutoDistribute: () => void;
@@ -57,23 +55,21 @@ export const LyricsBody: React.FC<LyricsBodyProps> = ({ isPlacing, onAutoDistrib
   const loc = props.loc.lyricsView;
   if (song.loading) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3.5 text-fg-secondary">
-        <Spinner size="lg" />
-        <span className="text-sm">{loc.searching}</span>
+      <div className="m-auto">
+        <LoadingBlock label={loc.searching} />
       </div>
     );
   }
   if (song.error !== null) {
     return (
-      <div className={messageClass}>
-        <AlertCircle size={32} className="text-fg-muted" />
-        <span className="text-sm">
+      <Callout tone="danger" icon={<AlertCircle />} className="m-auto max-w-110 text-left">
+        <p>
           {loc.errorPrefix} {song.error}
-        </span>
-        <Button onClick={song.reload} className="mt-2.5">
+        </p>
+        <Button size="sm" onClick={song.reload} className="mt-2.5">
           {loc.retry}
         </Button>
-      </div>
+      </Callout>
     );
   }
   if (song.lines.length > 0) return <LyricsLines {...props} />;
@@ -88,11 +84,5 @@ export const LyricsBody: React.FC<LyricsBodyProps> = ({ isPlacing, onAutoDistrib
       />
     );
   }
-  return (
-    <div className={messageClass}>
-      <Music size={32} opacity={0.5} />
-      <span className="text-sm">{loc.noLyricsFound}</span>
-      <div className="max-w-80 text-ui leading-normal">{loc.noLyricsHint}</div>
-    </div>
-  );
+  return <EmptyState icon={<Music />} title={loc.noLyricsFound} description={loc.noLyricsHint} className="m-auto" />;
 };

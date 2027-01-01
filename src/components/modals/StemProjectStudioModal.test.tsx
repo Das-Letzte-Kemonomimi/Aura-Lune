@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import { StemProjectStudioModal } from './StemProjectStudioModal';
 import { getTranslations, loadLocale } from '../../i18n';
 import { invokeMock } from '../../test/ipcMock';
@@ -77,6 +77,41 @@ describe('StemProjectStudioModal transport', () => {
     render(<StemProjectStudioModal {...defaultProps} currentLang="pl" />);
 
     expect(screen.getByRole('slider', { name: 'Pozycja projektu' })).toBeTruthy();
+  });
+});
+
+describe('StemProjectStudioModal: saving a mix', () => {
+  const { saveMix, saveMixTitle } = getTranslations('en').stems;
+
+  it('keeps the panel open with the reason until the mix is saved', async () => {
+    const fail = { current: true };
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'get_stem_project') return project;
+      if (command === 'save_stem_project_mix' && fail.current) throw new Error('disk full');
+      return command === 'get_stem_project_mixes' ? [] : null;
+    });
+    render(<StemProjectStudioModal {...defaultProps} />);
+    fireEvent.click(screen.getByRole('button', { name: saveMix }));
+    const panel = within(screen.getByRole('dialog', { name: saveMixTitle }));
+    fireEvent.change(panel.getByRole('textbox'), { target: { value: 'Live' } });
+
+    fireEvent.click(panel.getByRole('button', { name: saveMix }));
+    expect((await panel.findByRole('alert')).textContent).toContain('disk full');
+
+    fail.current = false;
+    fireEvent.click(panel.getByRole('button', { name: saveMix }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: saveMixTitle })).toBeNull());
+    expect(invokeMock).toHaveBeenCalledWith('save_stem_project_mix', { mix: expect.objectContaining({ name: 'Live' }) });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: saveMix }));
+  });
+
+  it('closes the panel with Escape, not the studio', () => {
+    const onClose = vi.fn();
+    render(<StemProjectStudioModal {...defaultProps} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: saveMix }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: saveMixTitle })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

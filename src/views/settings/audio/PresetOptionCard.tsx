@@ -1,6 +1,6 @@
 import type React from 'react';
 import { RotateCcw } from '../../../components/ui/icons';
-import { Badge, Button, Chip, SettingRow } from '../../../components/ui';
+import { Button, Chip, SettingRow } from '../../../components/ui';
 
 export interface ValuePreset {
   label: string;
@@ -11,11 +11,7 @@ export interface PresetOptionCardProps {
   title: string;
   description: string;
   value: number;
-  /** Readout next to the title, e.g. `600 ms`. */
-  readout: string;
   defaultValue: number;
-  /** Badge text shown while the default is in use. */
-  defaultBadge: string;
   /** Text and tooltip of the reset button. */
   resetLabel: string;
   resetTitle: string;
@@ -29,15 +25,13 @@ export interface PresetOptionCardProps {
 
 /**
  * A numeric engine setting with quick presets and a reset to its default (output buffer, DSP
- * block size), as one row of a `SettingsGroup`. The readout is green while the default is in use.
+ * block size), as one row of a `SettingsGroup`.
  */
 export function PresetOptionCard({
   title,
   description,
   value,
-  readout,
   defaultValue,
-  defaultBadge,
   resetLabel,
   resetTitle,
   presets,
@@ -45,24 +39,21 @@ export function PresetOptionCard({
   children,
   presetsEnd,
 }: PresetOptionCardProps) {
-  const isDefault = value === defaultValue;
   return (
     <SettingRow
       compact
-      title={
-        <span className="flex flex-wrap items-center gap-2">
-          {title}
-          {isDefault && <Badge>{defaultBadge}</Badge>}
-        </span>
-      }
+      title={title}
       description={description}
       control={
-        <div className="flex items-center gap-2">
-          <span className="px-2.5 py-0.5 font-mono text-ui font-bold whitespace-nowrap text-fg tabular-nums">{readout}</span>
-          <Button variant="ghost" size="sm" onClick={() => onChange(defaultValue)} disabled={isDefault} title={resetTitle}>
-            <RotateCcw /> {resetLabel}
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => onChange(defaultValue)}
+          disabled={value === defaultValue}
+          title={resetTitle}
+        >
+          <RotateCcw /> {resetLabel}
+        </Button>
       }
     >
       {children && <div className="mb-3">{children}</div>}

@@ -27,13 +27,13 @@ export function CoverMenuItems({
   return (
     <>
       <MenuItem
-        icon={<Sparkles size={16} />}
+        icon={<Sparkles />}
         title={loc.covers.matchCoverTitle}
         onClick={() => handleOpenCoverPicker(albumForCover(currentAlbum, currentPlayingTrack, albums, status))}
       >
         {loc.covers.matchCover}
       </MenuItem>
-      <MenuItem icon={<Upload size={16} />} onClick={() => handleUploadCustomCoverDirect(currentAlbum)}>
+      <MenuItem icon={<Upload />} onClick={() => handleUploadCustomCoverDirect(currentAlbum)}>
         {loc.covers.uploadCustomCover}
       </MenuItem>
     </>

@@ -20,7 +20,7 @@ import { useIsDockVisible } from '../useIsDockVisible';
 export function NotificationsHost() {
   const { loc } = usePreferencesState();
   const { isBigScreen } = useShellState();
-  const { dismissToast } = useShellActions();
+  const { dismissToast, holdToasts } = useShellActions();
   const toasts = useSnapshot(toastsStore);
   const { transcode } = usePlaybackState();
   const { libraryRefresh } = useLibraryState();
@@ -34,6 +34,7 @@ export function NotificationsHost() {
     <Toaster
       toasts={toasts}
       onDismiss={dismissToast}
+      onHold={holdToasts}
       closeLabel={loc.common.close}
       aboveDock={!isBigScreen && dockVisible}
     >
