@@ -1,5 +1,14 @@
 {
   "added": [],
   "changed": [],
-  "fixed": []
+  "fixed": [
+    {
+      "en": "On Linux, the volume slider is now the only volume of the app: the system no longer brings back an older, lower level on top of it.",
+      "pl": "W systemie Linux suwak głośności jest teraz jedyną głośnością aplikacji: system nie przywraca już na nim starszego, niższego poziomu."
+    },
+    {
+      "en": "Pressing mute twice quickly brings back the volume you had, instead of a quieter one.",
+      "pl": "Szybkie dwukrotne wciśnięcie wyciszenia przywraca poprzednią głośność, a nie cichszą."
+    }
+  ]
 }

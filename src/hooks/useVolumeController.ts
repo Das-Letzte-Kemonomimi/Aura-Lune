@@ -35,6 +35,8 @@ export interface UseVolumeControllerOptions extends Messenger {
 export function useVolumeController({ statusRef, instantVolume, showMessage, loc }: UseVolumeControllerOptions) {
   const attempt = useAttempt({ showMessage, loc });
   const lastNonZeroVolRef = useRef<number>(1.0);
+  /** Where the slider glides to, while it does: until then the live store holds a level in between. */
+  const glideTargetRef = useRef<number | null>(null);
 
   /** True while the listener moves the volume: status events must not pull the slider back. */
   const isVolumeInteractingRef = useRef<boolean>(false);
@@ -79,11 +81,13 @@ export function useVolumeController({ statusRef, instantVolume, showMessage, loc
       showVolume(target);
       return;
     }
+    glideTargetRef.current = target;
     const startedAt = performance.now();
     const step = (now: number) => {
       const progress = Math.min(1, (now - startedAt) / SMOOTH_JUMP_RAMP_MS);
       const isDone = progress >= 1;
       showVolume(isDone ? target : start + (target - start) * 0.5 * (1 - Math.cos(Math.PI * progress)));
+      if (isDone) glideTargetRef.current = null;
       sliderFrameRef.current = isDone ? null : requestAnimationFrame(step);
     };
     sliderFrameRef.current = requestAnimationFrame(step);
@@ -107,6 +111,7 @@ export function useVolumeController({ statusRef, instantVolume, showMessage, loc
     );
 
     clearFrame(sliderFrameRef);
+    glideTargetRef.current = null;
     if (!immediate) {
       showVolume(clamped);
       sendCoalesced(clamped, instantVolume ? INSTANT_VOLUME_RAMP_MS : SMOOTH_DRAG_RAMP_MS);
@@ -121,7 +126,7 @@ export function useVolumeController({ statusRef, instantVolume, showMessage, loc
   });
 
   const handleToggleMute = useStableCallback(() => {
-    const volume = currentVolume(statusRef.current.volume);
+    const volume = glideTargetRef.current ?? currentVolume(statusRef.current.volume);
     if (volume > 0) lastNonZeroVolRef.current = volume;
     handleVolumeChange(volume > 0 ? 0 : lastNonZeroVolRef.current, true);
   });
