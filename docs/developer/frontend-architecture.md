@@ -192,7 +192,7 @@ Standalone JSON translation dictionaries in `src/locales/`:
 ## Adding a new modal dialog
 
 1. Add an `isMyModalOpen` / `setIsMyModalOpen` state pair (and any payload state) to [`src/hooks/useModalManager.ts`](../../src/hooks/useModalManager.ts) and return it.
-2. Create your modal component under `src/components/modals/MyNewModal.tsx` and wrap its content in `<ModalShell onClose={…}>` from `components/ui` (pick a `layer` if it opens above another modal).
+2. Create your modal component under `src/components/modals/MyNewModal.tsx` and wrap its content in `<ModalShell onClose={…}>` from `components/ui` (a dialog never opens over another one: show a further step inline, in a `Popover` or in place of the content).
 3. Add a host to the matching file in [`components/modals/hosts/`](../../src/components/modals/hosts/): it lazy-loads the modal (`React.lazy`) and reads its values from the app contexts.
 4. Render `{modals.isMyModalOpen && <MyModalHost />}` in [`AppModalsContainer.tsx`](../../src/components/modals/AppModalsContainer.tsx), and open it with `useModalActions().setIsMyModalOpen(true)`.
 

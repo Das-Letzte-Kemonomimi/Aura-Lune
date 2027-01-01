@@ -317,9 +317,8 @@
 - [x] **Anime Ambience FX (`AnimeAmbienceFX`)**:
   - 16 canvas particle effects in near and far layers: sakura, momiji, feathers, snow, rain, butterflies, bubbles, fireflies, embers, lanterns, bokeh, neon rain, matrix rain, meteors, aurora and fireworks.
   - Settings → Now Playing: detail (Light, Balanced, Rich) and *Move with the music* (off by default), which speeds an effect up with the loudness and brightens it on the beat.
-- [x] **Interchangeable app icon styles & configurable cursor effects (Hover Glow)**:
+- [x] **Interchangeable app icon styles**:
   - Icon switch: classic style (*Classic Icon*) vs neon style (*Lineout Neon*).
-  - Optional toggle in Settings to turn off button brightening and glow on hover (Hover Glow / Spotlight).
 - [x] **Settings → Now Playing**:
   - Display, visualizer, waveform, particle effect, lyrics, desktop lyrics and Full Screen choices in one place; each is the same setting as the button on its own screen.
 - [x] **Interface scaling (UI Scale) & wide monitor support (Ultra Wide Layout)**:
