@@ -8,7 +8,7 @@ export const albumGridClass = 'grid grid-cols-[repeat(auto-fill,minmax(--spacing
 /** Playlists get wider tiles and more air than albums. */
 export const playlistGridClass = 'grid grid-cols-[repeat(auto-fill,minmax(--spacing(44),1fr))] gap-4';
 
-export interface AlbumCardProps {
+interface AlbumCardProps {
   title: string;
   subtitle?: React.ReactNode;
   coverUrl?: string | null;

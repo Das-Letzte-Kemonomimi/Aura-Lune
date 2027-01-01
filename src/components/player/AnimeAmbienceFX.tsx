@@ -6,10 +6,11 @@ import { useWindowActivity } from '../../state/windowActivity';
 import { prefersReducedMotion } from '../../utils/prefersReducedMotion';
 import { mulberry32 } from '../../utils/seededRandom';
 import type { AmbienceMode } from './ambienceModes';
-import { createAmbienceScene, type AmbienceStage } from './ambienceScenes';
+import { createAmbienceScene } from './ambienceScenes';
 import { CSS_PX_PER_UNIT, densityFor, resolutionFor } from './ambienceScenes/detail';
 import { createDrawBudget } from './ambienceScenes/drawBudget';
 import { createMusicPulse, STILL_PULSE, tempoOf } from './ambienceScenes/pulse';
+import type { AmbienceStage } from './ambienceScenes/stage';
 
 interface AnimeAmbienceFXProps {
   mode: AmbienceMode;

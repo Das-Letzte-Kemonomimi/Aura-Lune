@@ -17,9 +17,7 @@ export interface DownloadsViewProps {
 }
 
 export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, jobs, downloads, onOpenWindow }) => {
-  const activeCount = jobs.filter(
-    (j) => j.state === 'Pending' || j.state === 'Downloading',
-  ).length;
+  const activeCount = jobs.filter((job) => job.state === 'Pending' || job.state === 'Downloading').length;
 
   return (
     <ViewPage>
@@ -30,11 +28,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, jobs, downloa
           icon={<Download size={20} />}
           actions={
             <>
-              {activeCount > 0 && (
-                <Badge mono>
-                  {activeCount}
-                </Badge>
-              )}
+              {activeCount > 0 && <Badge mono>{activeCount}</Badge>}
               {onOpenWindow && (
                 <Button size="sm" onClick={onOpenWindow}>
                   <ExternalLink />
@@ -50,11 +44,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, jobs, downloa
         <Callout tone="amber" icon={<AlertCircle size={16} />}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 flex-1">{loc.tools.urlImportNeedsYtdlp}</span>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => requestOpenSettings('tools')}
-            >
+            <Button variant="secondary" size="sm" onClick={() => requestOpenSettings('tools')}>
               <Wrench />
               {loc.tools.setUp}
             </Button>
@@ -62,48 +52,9 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, jobs, downloa
         </Callout>
       )}
 
-      <NewDownloadForm
-        loc={loc}
-        defaultDir={downloads.defaultDir}
-        onChangeDefaultDir={downloads.setDefaultDir}
-        defaultFormat={downloads.defaultFormat}
-        onChangeDefaultFormat={downloads.setDefaultFormat}
-        defaultBitrate={downloads.defaultBitrate}
-        onChangeDefaultBitrate={downloads.setDefaultBitrate}
-        defaultFolderStructure={downloads.defaultFolderStructure}
-        onChangeDefaultFolderStructure={downloads.setDefaultFolderStructure}
-        autoQueue={downloads.autoQueue}
-        onChangeAutoQueue={downloads.setAutoQueue}
-        autoPlayFirst={downloads.autoPlayFirst}
-        onChangeAutoPlayFirst={downloads.setAutoPlayFirst}
-        probeResult={downloads.probeResult}
-        isProbing={downloads.isProbing}
-        probeError={downloads.probeError}
-        isEnqueuing={downloads.isEnqueuing}
-        enqueueError={downloads.enqueueError}
-        onProbe={downloads.probeUrl}
-        onClearProbe={downloads.clearProbe}
-        onEnqueue={downloads.enqueue}
-        onPickFolder={downloads.pickFolder}
-        ytdlpMissing={downloads.ytdlpMissing}
-      />
-
-      <JobQueue
-        loc={loc}
-        jobs={jobs}
-        onCancelJob={downloads.cancelJob}
-        onRetryJob={downloads.retryJob}
-        onClearFinished={downloads.clearFinished}
-      />
-
-      <FinishedList
-        loc={loc}
-        jobs={jobs}
-        onPlayItem={downloads.playItem}
-        onPlayItemNext={downloads.playItemNext}
-        onQueueItem={downloads.queueItem}
-        onOpenFolder={downloads.openContainingFolder}
-      />
+      <NewDownloadForm loc={loc} downloads={downloads} />
+      <JobQueue loc={loc} jobs={jobs} downloads={downloads} />
+      <FinishedList loc={loc} jobs={jobs} downloads={downloads} />
     </ViewPage>
   );
 };

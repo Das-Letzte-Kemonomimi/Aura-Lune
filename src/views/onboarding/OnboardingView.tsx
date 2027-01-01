@@ -80,7 +80,6 @@ export function OnboardingView(props: OnboardingViewProps) {
               <SetupUnit
                 loc={loc}
                 lit={lit}
-                language={props.language}
                 deck={props.deck}
                 coverUrl={props.coverUrl}
                 isPlaying={props.isPlaying}

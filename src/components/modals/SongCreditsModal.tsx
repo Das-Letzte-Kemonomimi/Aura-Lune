@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Play, RefreshCw, Users } from '../ui/icons';
 import type { Translations } from '../../i18n';
 import type { TrackRecord } from '../../types/library';
@@ -20,7 +20,7 @@ import {
 } from '../ui';
 import { connectionLabel, connectionsByKind, peopleByRole, roleLabel } from './songCreditsModel';
 
-export interface SongCreditsModalProps {
+interface SongCreditsModalProps {
   track: TrackRecord;
   loc: Translations;
   onPlay: (track: TrackRecord) => void;
@@ -46,7 +46,7 @@ function PersonRow({ person, byId, loc, onPlay }: RowProps & { person: CreditedP
         </span>
         {linked.length > 0 && (
           <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((prev) => !prev)}>
-            {fmt(loc.credits.inLibraryCount, String(linked.length))}
+            {fmt(loc.credits.inLibraryCount, linked.length)}
             {open ? <ChevronUp /> : <ChevronDown />}
           </Button>
         )}
@@ -88,7 +88,7 @@ function ConnectionRow({ connection, byId, loc, onPlay }: RowProps & { connectio
   );
 }
 
-export const SongCreditsModal: React.FC<SongCreditsModalProps> = ({ track, loc, onPlay, onClose }) => {
+export function SongCreditsModal({ track, loc, onPlay, onClose }: SongCreditsModalProps) {
   const titleId = useId();
   const { loading, credits, error, lookUpAgain } = useSongCredits(track.id);
   // The library tracks of the people and connected songs, to name and play them.
@@ -98,7 +98,7 @@ export const SongCreditsModal: React.FC<SongCreditsModalProps> = ({ track, loc, 
   );
   const byId = useTracksById(linkedIds);
   const rowProps = { byId, loc, onPlay };
-  const empty = credits !== null && credits.people.length === 0 && credits.connections.length === 0;
+  const empty = credits?.people.length === 0 && credits.connections.length === 0;
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="lg" labelledBy={titleId}>
@@ -119,7 +119,7 @@ export const SongCreditsModal: React.FC<SongCreditsModalProps> = ({ track, loc, 
           </div>
         )}
         {error !== null && <EmptyState title={loc.credits.loadError} description={error} />}
-        {credits && !credits.found && <EmptyState title={loc.credits.notFound} description={loc.credits.notFoundHint} />}
+        {credits?.found === false && <EmptyState title={loc.credits.notFound} description={loc.credits.notFoundHint} />}
         {credits?.found && empty && <EmptyState title={loc.credits.empty} />}
 
         {credits?.is_cover && (
@@ -173,4 +173,4 @@ export const SongCreditsModal: React.FC<SongCreditsModalProps> = ({ track, loc, 
       </ModalFooter>
     </ModalShell>
   );
-};
+}

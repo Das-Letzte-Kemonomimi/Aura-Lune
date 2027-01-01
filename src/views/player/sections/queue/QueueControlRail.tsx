@@ -24,7 +24,7 @@ import { LibraryColumnPicker } from '../../../library/sections/LibraryColumnPick
 import type { LibraryColumnId } from '../../../library/sections/libraryColumnsModel';
 import { QUEUE_COLUMN_IDS } from './queueColumnsModel';
 
-export interface QueueControlRailProps {
+interface QueueControlRailProps {
   loc: Translations;
   loopMode: PlaybackQueue['loop_mode'];
   shuffle: boolean;

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { type Language, loadLocale } from '../i18n';
-import { setSetting } from '../api/settings';
-import { errorMessage } from '../api/ipc';
+import { useEffect, useRef, useState } from 'react';
+import { isSupportedLanguage, type Language, loadLocale } from '../i18n';
+import { restoreSetting, saveSetting } from '../api/settings';
+import { useStableCallback } from './useStableCallback';
 
 /** The UI language: English until the saved choice is restored or the listener picks another. */
 export function useLanguage() {
@@ -13,17 +13,25 @@ export function useLanguage() {
     document.documentElement.lang = language;
   }, [language]);
 
-  /** A listener's choice: saved, and shown once its dictionary has loaded. */
-  const changeLanguage = useCallback((next: Language) => {
+  /** Shows a language once its dictionary has loaded, unless another was asked for meanwhile. */
+  const showLanguage = async (next: Language) => {
     pickedRef.current = next;
-    setSetting('app_language', next).catch((e: unknown) =>
-      console.warn('Failed to save app_language:', errorMessage(e)),
-    );
-    void loadLocale(next).then(() => {
-      if (pickedRef.current === next) setLanguage(next);
-    });
-  }, []);
+    await loadLocale(next);
+    if (pickedRef.current === next) setLanguage(next);
+  };
 
-  /** `setLanguage` only shows an already loaded language (startup restore). */
-  return { language, setLanguage, changeLanguage };
+  /** A listener's choice, which is saved. */
+  const changeLanguage = useStableCallback((next: Language) => {
+    void saveSetting('app_language', next);
+    void showLanguage(next);
+  });
+
+  /** Shows the saved language; resolves once its dictionary has loaded. */
+  const restoreLanguage = useStableCallback(() =>
+    restoreSetting('app_language', (saved) =>
+      pickedRef.current === null && isSupportedLanguage(saved) ? showLanguage(saved) : undefined,
+    ),
+  );
+
+  return { language, changeLanguage, restoreLanguage };
 }

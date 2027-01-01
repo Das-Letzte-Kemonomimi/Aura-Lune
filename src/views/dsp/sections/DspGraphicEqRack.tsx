@@ -1,6 +1,5 @@
 import React from 'react';
 import { Activity, Headphones, Power, Sliders } from '../../../components/ui/icons';
-import type { PlaybackStatus } from '../../../types/player';
 import type { DspStudioViewProps } from '../DspStudioView';
 import { ToggleSwitch } from '../../../components/common/ToggleSwitch';
 import {
@@ -16,9 +15,10 @@ import { GraphicEqFaders } from './graphic-eq/GraphicEqFaders';
 
 const EMPTY_BANDS: readonly number[] = [];
 
-export type DspGraphicEqRackProps = Pick<
+type DspGraphicEqRackProps = Pick<
   DspStudioViewProps,
   | 'loc'
+  | 'status'
   | 'selectedEqPreset'
   | 'eqPresets'
   | 'handleApplyEqPreset'
@@ -30,9 +30,7 @@ export type DspGraphicEqRackProps = Pick<
   | 'handleToggleEqAutoStartup'
   | 'eqAutoStartup'
   | 'handleEqBandChange'
-> & {
-  status: PlaybackStatus;
-};
+>;
 
 export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
   eqAutoStartup,
@@ -112,7 +110,6 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
       </div>
 
       <GraphicEqCurve
-        className="mt-4"
         bands={bands}
         enabled={Boolean(status.equalizer_enabled)}
         label={loc.dsp.eqCurveLabel}

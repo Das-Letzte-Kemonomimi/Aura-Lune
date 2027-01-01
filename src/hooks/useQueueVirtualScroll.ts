@@ -1,8 +1,9 @@
-import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
 import { getTranslations, type Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { TRACK_ROW_GAP_PX, TRACK_ROW_HEIGHT_PX, trackTableRowHeightPx } from '../components/track-table/rowStyles';
+import { useStableCallback } from './useStableCallback';
 import { useFontDelta } from './useTypography';
 import {
   buildQueueSearchIndex,
@@ -105,16 +106,10 @@ export function useQueueVirtualScroll({
   const currentDisplayIndex = useMemo(() => {
     const cur = queue.current_index;
     if (cur === null || cur < 0 || cur >= queue.items.length) return -1;
-    if (!displayIndices) return cur;
-    return displayIndices.indexOf(cur);
+    return displayIndices ? displayIndices.indexOf(cur) : cur;
   }, [queue.current_index, queue.items.length, displayIndices]);
 
-  const [viewport, setViewport] = useState<{ scrollTop: number; clientHeight: number }>({
-    scrollTop: 0,
-    clientHeight: 520,
-  });
-
-  const rafRef = useRef<number | null>(null);
+  const [viewport, setViewport] = useState({ scrollTop: 0, clientHeight: 520 });
 
   const measureViewport = useCallback(() => {
     const el = containerRef.current;
@@ -140,36 +135,23 @@ export function useQueueVirtualScroll({
     const el = containerEl;
     if (!el) return;
 
+    let frame: number | null = null;
     const scheduleMeasure = () => {
-      if (rafRef.current !== null) return;
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = null;
+      frame ??= requestAnimationFrame(() => {
+        frame = null;
         measureViewport();
       });
     };
 
     el.addEventListener('scroll', scheduleMeasure, { passive: true });
-    let resizeObserver: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(scheduleMeasure);
-      resizeObserver.observe(el);
-    } else {
-      window.addEventListener('resize', scheduleMeasure, { passive: true });
-    }
-
+    const resizeObserver = new ResizeObserver(scheduleMeasure);
+    resizeObserver.observe(el);
     measureViewport();
 
     return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
+      if (frame !== null) cancelAnimationFrame(frame);
       el.removeEventListener('scroll', scheduleMeasure);
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-      } else {
-        window.removeEventListener('resize', scheduleMeasure);
-      }
+      resizeObserver.disconnect();
     };
   }, [containerEl, measureViewport]);
 
@@ -183,47 +165,33 @@ export function useQueueVirtualScroll({
   const startIndex = Math.max(0, Math.min(Math.max(0, displayCount - 1), rawStart - QUEUE_OVERSCAN_ROWS));
   const endIndex = Math.min(displayCount, rawStart + visibleCount + QUEUE_OVERSCAN_ROWS);
 
-  const currentVisibility: CurrentTrackVisibility = useMemo(() => {
+  const visibilityOfCurrent = (): CurrentTrackVisibility => {
     if (currentDisplayIndex < 0) return 'none';
     const top = currentDisplayIndex * rowStride;
-    const bottom = top + rowHeight;
-    if (bottom <= viewport.scrollTop + 4) return 'above';
+    if (top + rowHeight <= viewport.scrollTop + 4) return 'above';
     if (top >= viewport.scrollTop + viewport.clientHeight - 4) return 'below';
     return 'visible';
-  }, [currentDisplayIndex, rowStride, rowHeight, viewport.scrollTop, viewport.clientHeight]);
+  };
 
-  const scrollToDisplayIndex = useCallback(
-    (displayIdx: number, align: 'center' | 'nearest' | 'start' = 'center') => {
-      const el = containerRef.current;
-      if (!el || displayIdx < 0 || displayIdx >= displayCount) return;
+  const scrollToDisplayIndex = useStableCallback((displayIdx: number, align: 'center' | 'nearest') => {
+    const el = containerRef.current;
+    if (!el || displayIdx < 0 || displayIdx >= displayCount) return;
 
-      const itemTop = displayIdx * rowStride;
-      const clientH = el.clientHeight || viewport.clientHeight;
-      let targetTop = itemTop;
+    const { scrollTop } = el;
+    const clientHeight = el.clientHeight || viewport.clientHeight;
+    const itemTop = displayIdx * rowStride;
+    const atBottom = itemTop + rowHeight - clientHeight;
+    if (align === 'nearest' && itemTop >= scrollTop && atBottom <= scrollTop) return;
 
-      if (align === 'center') {
-        targetTop = Math.max(0, itemTop - clientH / 2 + rowHeight / 2);
-      } else if (align === 'nearest') {
-        const curTop = el.scrollTop;
-        if (itemTop >= curTop && itemTop + rowHeight <= curTop + clientH) {
-          return;
-        }
-        targetTop = itemTop < curTop ? itemTop : Math.max(0, itemTop + rowHeight - clientH);
-      }
-
-      const distance = Math.abs(el.scrollTop - targetTop);
-      el.scrollTo({
-        top: targetTop,
-        behavior: distance > 2400 ? 'auto' : 'smooth',
-      });
-    },
-    [containerRef, displayCount, rowStride, rowHeight, viewport.clientHeight],
-  );
+    const nearest = itemTop < scrollTop ? itemTop : atBottom;
+    const top = Math.max(0, align === 'center' ? (itemTop + atBottom) / 2 : nearest);
+    el.scrollTo({ top, behavior: Math.abs(scrollTop - top) > 2400 ? 'auto' : 'smooth' });
+  });
 
   const getItemAtDisplay = useCallback(
     (displayIdx: number): { item: QueueItem; originalIdx: number } | null => {
       const originalIdx = displayIndices ? displayIndices[displayIdx] : displayIdx;
-      const item = queue.items[originalIdx];
+      const item = queue.items.at(originalIdx);
       return item ? { item, originalIdx } : null;
     },
     [displayIndices, queue.items],
@@ -244,7 +212,7 @@ export function useQueueVirtualScroll({
     rowHeight,
     rowStride,
     currentDisplayIndex,
-    currentVisibility,
+    currentVisibility: visibilityOfCurrent(),
     scrollToDisplayIndex,
     getItemAtDisplay,
     isSearchFiltering: deferredSearch.trim().length > 0,

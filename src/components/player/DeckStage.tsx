@@ -1,12 +1,14 @@
 import React from 'react';
-import type { Language, Translations } from '../../i18n';
+import type { Translations } from '../../i18n';
 import { useLiveSelector } from '../../state/livePlayback';
 import type { NowPlayingVisualMode } from '../../types/navigation';
 import type { PlaybackStatus } from '../../types/player';
 import { coverUrlWithSize } from '../../utils/mediaUrl';
+import { playbackSpeed } from '../../utils/playbackSpeed';
 import { CoverArtStage } from './CoverArtStage';
 import { TapeDeckWidget } from './TapeDeckWidget';
-import type { TapeType } from './tapeThemes';
+import type { TapeSpeed, TapeType } from './tapeThemes';
+import type { VinylRpm } from './vinyl/vinylModel';
 import { VinylTurntable } from './VinylTurntable';
 import { VuMeterWidget } from './VuMeterWidget';
 
@@ -16,30 +18,24 @@ function useLiveSecondMs(fallbackPositionMs: number): number {
   return liveSecond !== null ? liveSecond * 1000 : fallbackPositionMs;
 }
 
-type LiveTapeDeckProps = Omit<React.ComponentProps<typeof TapeDeckWidget>, 'positionMs'> & {
-  fallbackPositionMs: number;
-};
-
-const LiveTapeDeck: React.FC<LiveTapeDeckProps> = ({ fallbackPositionMs, ...tapeProps }) => (
-  <TapeDeckWidget {...tapeProps} positionMs={useLiveSecondMs(fallbackPositionMs)} />
+const LiveTapeDeck: React.FC<React.ComponentProps<typeof TapeDeckWidget> & { positionMs: number }> = (props) => (
+  <TapeDeckWidget {...props} positionMs={useLiveSecondMs(props.positionMs)} />
 );
 
 type LiveVinylProps = Omit<React.ComponentProps<typeof VinylTurntable>, 'progress'> & {
-  fallbackPositionMs: number;
-  durationMs?: number;
+  positionMs: number;
+  durationMs: number;
 };
 
-const LiveVinyl: React.FC<LiveVinylProps> = ({ fallbackPositionMs, durationMs, ...vinylProps }) => {
+const LiveVinyl: React.FC<LiveVinylProps> = ({ positionMs: fallbackPositionMs, durationMs, ...vinylProps }) => {
   // The tonearm glides between the per-second steps.
   const positionMs = useLiveSecondMs(fallbackPositionMs);
-  const progress = durationMs && durationMs > 0 ? positionMs / durationMs : 0;
-  return <VinylTurntable {...vinylProps} progress={progress} />;
+  return <VinylTurntable {...vinylProps} progress={durationMs > 0 ? positionMs / durationMs : 0} />;
 };
 
-export interface DeckStageProps {
+interface DeckStageProps {
   mode: NowPlayingVisualMode;
   loc: Translations;
-  language: Language;
   status: PlaybackStatus;
   coverUrl?: string | null;
   isCoverLoading?: boolean;
@@ -47,12 +43,12 @@ export interface DeckStageProps {
   artistName?: string;
   bpm?: number | null;
   dspTitle?: string;
-  vinylRpm: 33 | 45;
-  onVinylRpmChange: (rpm: 33 | 45) => void;
+  vinylRpm: VinylRpm;
+  onVinylRpmChange: (rpm: VinylRpm) => void;
   tapeType: TapeType;
   onTapeTypeChange: (type: TapeType) => void;
-  tapeSpeed: '7.5' | '3.75';
-  onTapeSpeedChange: (speed: '7.5' | '3.75') => void;
+  tapeSpeed: TapeSpeed;
+  onTapeSpeedChange: (speed: TapeSpeed) => void;
   /** Writes the song on the cassette label. */
   tapeShowsTrack?: boolean;
   /** Set to false to fade the controls on the vinyl and tape decks. */
@@ -61,17 +57,12 @@ export interface DeckStageProps {
   onOpenLoFi: () => void;
 }
 
-/**
- * The deck of Now Playing and the full player: cover, vinyl, tape or VU. It fills its parent, which
- * must be a size container (`player-deck-body`).
- */
-export const DeckStage: React.FC<DeckStageProps> = ({
+const Deck: React.FC<DeckStageProps> = ({
   mode,
   loc,
-  language,
   status,
   coverUrl,
-  isCoverLoading,
+  isCoverLoading = false,
   trackTitle,
   artistName,
   bpm,
@@ -82,35 +73,30 @@ export const DeckStage: React.FC<DeckStageProps> = ({
   onTapeTypeChange,
   tapeSpeed,
   onTapeSpeedChange,
-  tapeShowsTrack = false,
-  chromeVisible = true,
+  tapeShowsTrack,
+  chromeVisible,
   onTogglePlayPause,
   onOpenLoFi,
 }) => {
   const largeCover = coverUrlWithSize(coverUrl, 768);
   const isPlaying = status.state === 'Playing';
-  const isTrackLoading = Boolean(status.is_loading);
-  const durationMs = status.duration_ms || status.current_track?.duration_ms;
+  const durationMs = status.duration_ms || status.current_track?.duration_ms || 0;
   const shared = {
-    currentLang: language,
+    loc,
     isPlaying,
-    fallbackPositionMs: status.position_ms ?? 0,
-    tempo: status.tempo_ratio ?? 1.0,
-    rate: status.rate_ratio ?? 1.0,
-    engine: status.engine,
-    isDspActive: status.engine !== 'Bypass',
+    positionMs: status.position_ms,
+    speed: playbackSpeed({ engine: status.engine, tempo: status.tempo_ratio, rate: status.rate_ratio }),
     trackTitle,
     artistName,
     chromeVisible,
     onOpenLoFi,
   };
 
-  return (
-    <div key={mode} className="size-full motion-safe:animate-fade-in">
-      {mode === 'turntable' ? (
+  switch (mode) {
+    case 'turntable':
+      return (
         <LiveVinyl
           {...shared}
-          variant="stage"
           coverUrl={largeCover}
           isCoverLoading={isCoverLoading}
           durationMs={durationMs}
@@ -120,20 +106,24 @@ export const DeckStage: React.FC<DeckStageProps> = ({
           rpm={vinylRpm}
           onRpmChange={onVinylRpmChange}
         />
-      ) : mode === 'tape' ? (
+      );
+    case 'tape':
+      return (
         <LiveTapeDeck
           {...shared}
-          durationMs={durationMs || 180000}
+          durationMs={durationMs || undefined}
           tapeType={tapeType}
           onTapeTypeChange={onTapeTypeChange}
           tapeSpeed={tapeSpeed}
           onTapeSpeedChange={onTapeSpeedChange}
           showsTrack={tapeShowsTrack}
-          fill
         />
-      ) : mode === 'vumeter' ? (
-        <VuMeterWidget volume={status.volume} isPlaying={isPlaying} className="size-full" />
-      ) : (
+      );
+    case 'vumeter':
+      return <VuMeterWidget volume={status.volume} isPlaying={isPlaying} />;
+    case 'cover': {
+      const isTrackLoading = Boolean(status.is_loading);
+      return (
         <div className="relative flex size-full items-center justify-center overflow-hidden rounded-xl bg-black/30">
           {largeCover && (
             <div aria-hidden="true" className="absolute -inset-[10%] transform-gpu will-change-transform">
@@ -147,10 +137,19 @@ export const DeckStage: React.FC<DeckStageProps> = ({
             loadingLabel={isTrackLoading ? loc.bottomDock.processingTrack : loc.radio.loadingCover}
             playPauseLabel={isPlaying ? loc.player.pause : loc.player.play}
             onTogglePlayPause={onTogglePlayPause}
-            className="size-[min(100cqw,100cqh)]"
           />
         </div>
-      )}
-    </div>
-  );
+      );
+    }
+  }
 };
+
+/**
+ * The deck of Now Playing and the full player: cover, vinyl, tape or VU. It fills its parent, which
+ * must be a size container (`player-deck-body`).
+ */
+export const DeckStage: React.FC<DeckStageProps> = React.memo((props) => (
+  <div key={props.mode} className="size-full motion-safe:animate-fade-in">
+    <Deck {...props} />
+  </div>
+));

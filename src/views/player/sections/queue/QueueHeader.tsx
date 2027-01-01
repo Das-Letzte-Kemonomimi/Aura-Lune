@@ -19,7 +19,7 @@ import type { CurrentTrackVisibility } from '../../../../hooks/useQueueVirtualSc
 import { Badge, Button, IconButton, MenuDivider, MenuItem, Popover } from '../../../../components/ui';
 import { fmt } from '../../../../utils/fmt';
 
-export interface QueueHeaderProps {
+interface QueueHeaderProps {
   loc: Translations;
   totalCount: number;
   remainingCount: number;
@@ -57,7 +57,8 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
         ? loc.queue.itemFew
         : loc.queue.itemMany;
 
-  const canRemovePlayed = currentIndex !== null && currentIndex > 0;
+  // Counted in play order, so a shuffled queue that plays its first row may still have played songs.
+  const canRemovePlayed = currentIndex !== null && totalCount - remainingCount > 1;
   const canClearUpcoming = remainingCount > 0;
   const canShuffleUpcoming = remainingCount >= 2;
   const canDedupe = totalCount >= 2;
@@ -133,6 +134,7 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
             <Popover
               open={toolsOpen}
               onClose={() => setToolsOpen(false)}
+              closeOnSelect
               align="end"
               label={loc.queue.toolsMenu}
               className="w-56"
@@ -153,50 +155,35 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
               <MenuItem
                 icon={<XCircle size={14} className="text-fg-muted" />}
                 disabled={!canRemovePlayed}
-                onClick={() => {
-                  setToolsOpen(false);
-                  void onCleanupQueue('RemovePlayed');
-                }}
+                onClick={() => void onCleanupQueue('RemovePlayed')}
               >
                 {loc.queue.removePlayed}
               </MenuItem>
               <MenuItem
                 icon={<Trash2 size={14} />}
                 disabled={!canClearUpcoming}
-                onClick={() => {
-                  setToolsOpen(false);
-                  void onCleanupQueue('ClearUpcoming');
-                }}
+                onClick={() => void onCleanupQueue('ClearUpcoming')}
               >
                 {loc.queue.clearUpcoming}
               </MenuItem>
               <MenuItem
                 icon={<Shuffle size={14} />}
                 disabled={!canShuffleUpcoming}
-                onClick={() => {
-                  setToolsOpen(false);
-                  void onCleanupQueue('ShuffleUpcoming');
-                }}
+                onClick={() => void onCleanupQueue('ShuffleUpcoming')}
               >
                 {loc.queue.shuffleUpcoming}
               </MenuItem>
               <MenuItem
                 icon={<Copy size={14} />}
                 disabled={!canDedupe}
-                onClick={() => {
-                  setToolsOpen(false);
-                  void onCleanupQueue('Deduplicate');
-                }}
+                onClick={() => void onCleanupQueue('Deduplicate')}
               >
                 {loc.queue.removeDuplicates}
               </MenuItem>
               <MenuDivider />
               <MenuItem
                 icon={<Trash2 size={14} className="text-accent-red" />}
-                onClick={() => {
-                  setToolsOpen(false);
-                  onClearQueue();
-                }}
+                onClick={onClearQueue}
                 danger
               >
                 {loc.queue.clear}

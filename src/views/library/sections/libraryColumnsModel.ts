@@ -113,23 +113,22 @@ const FIT_ORDER: readonly LibraryColumnId[] = [
   'artist',
 ];
 
-/** The column registry, in the default display order. */
-export const LIBRARY_COLUMNS: readonly LibraryColumnDef[] = LIBRARY_COLUMN_IDS.map((id) => {
+export const isLibraryColumnId = (v: unknown): v is LibraryColumnId => typeof v === 'string' && Object.hasOwn(SPECS, v);
+/** Whether parsed JSON is an object, so its fields can be read one by one. */
+export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+export function libraryColumn(id: LibraryColumnId): LibraryColumnDef {
   const spec = SPECS[id];
-  const fit = FIT_ORDER.indexOf(id);
   return {
     ...spec,
     id,
-    fitPriority: spec.required ? Number.POSITIVE_INFINITY : fit + 1,
+    fitPriority: spec.required ? Number.POSITIVE_INFINITY : FIT_ORDER.indexOf(id) + 1,
     resizable: spec.resizable ?? id !== 'title',
   };
-});
+}
 
-const BY_ID = new Map<LibraryColumnId, LibraryColumnDef>(LIBRARY_COLUMNS.map((c) => [c.id, c]));
-const ORDER = new Map<LibraryColumnId, number>(LIBRARY_COLUMN_IDS.map((id, i) => [id, i]));
-
-export const libraryColumn = (id: LibraryColumnId): LibraryColumnDef => BY_ID.get(id) as LibraryColumnDef;
-export const isLibraryColumnId = (v: unknown): v is LibraryColumnId => typeof v === 'string' && BY_ID.has(v as LibraryColumnId);
+/** The column registry, in the default display order. */
+export const LIBRARY_COLUMNS: readonly LibraryColumnDef[] = LIBRARY_COLUMN_IDS.map(libraryColumn);
 
 const REQUIRED_IDS = LIBRARY_COLUMNS.filter((c) => c.required).map((c) => c.id);
 const TITLE_MIN = libraryColumn('title').minWidth;
@@ -156,7 +155,7 @@ export const DEFAULT_LIBRARY_TABLE: LibraryTableConfig = {
   showCovers: true,
 };
 
-const byRegistryOrder = (a: LibraryColumnId, b: LibraryColumnId): number => (ORDER.get(a) ?? 0) - (ORDER.get(b) ?? 0);
+const byRegistryOrder = (a: LibraryColumnId, b: LibraryColumnId): number => LIBRARY_COLUMN_IDS.indexOf(a) - LIBRARY_COLUMN_IDS.indexOf(b);
 const clamp = (n: number, min: number, max: number): number => Math.min(Math.max(n, min), max);
 
 /** Known ids, without duplicates, plus the required ones, in registry order. */
@@ -170,7 +169,7 @@ function normalizeVisible(ids: readonly unknown[]): LibraryColumnId[] {
  * A complete column order from a saved one: unknown and repeated ids are dropped, a column the saved
  * order does not know yet follows its registry neighbour, and the row buttons stay last.
  */
-export function normalizeOrder(ids: readonly unknown[]): LibraryColumnId[] {
+function normalizeOrder(ids: readonly unknown[]): LibraryColumnId[] {
   const order: LibraryColumnId[] = [...new Set(ids.filter(isLibraryColumnId))].filter((id) => id !== 'actions');
   LIBRARY_COLUMN_IDS.forEach((id, i) => {
     if (id === 'actions' || order.includes(id)) return;
@@ -202,15 +201,14 @@ export function columnWidth(widths: LibraryColumnWidths, id: LibraryColumnId): n
  * saved by an older or newer version still loads.
  */
 export function parseLibraryTableConfig(raw: string): LibraryTableConfig | undefined {
-  const data: unknown = JSON.parse(raw);
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) return undefined;
-  const obj = data as Record<string, unknown>;
+  const obj: unknown = JSON.parse(raw);
+  if (!isRecord(obj)) return undefined;
 
   const visible = Array.isArray(obj.visible) ? normalizeVisible(obj.visible) : DEFAULT_LIBRARY_TABLE.visible;
 
   const widths: LibraryColumnWidths = {};
-  if (typeof obj.widths === 'object' && obj.widths !== null && !Array.isArray(obj.widths)) {
-    for (const [id, w] of Object.entries(obj.widths as Record<string, unknown>)) {
+  if (isRecord(obj.widths)) {
+    for (const [id, w] of Object.entries(obj.widths)) {
       if (!isLibraryColumnId(id) || !libraryColumn(id).resizable) continue;
       if (typeof w !== 'number' || !Number.isFinite(w)) continue;
       widths[id] = columnWidth({ [id]: w }, id);

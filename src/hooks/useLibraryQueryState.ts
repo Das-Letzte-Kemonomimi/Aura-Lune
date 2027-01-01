@@ -1,7 +1,6 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type {
-  AlbumRecord,
   AlbumWithStatsRecord,
   LibrarySummary,
   LibraryTrackPage,
@@ -9,7 +8,6 @@ import type {
   TrackGroupBy,
   TrackRecord,
 } from '../types/library';
-import type { Translations } from '../i18n';
 import { NO_TRACK_FILTERS, trackFilterQuery, type TrackFilters } from '../views/library/sections/libraryFilterModel';
 import { DEFAULT_PAGE_SIZE, parsePageSize } from '../views/library/sections/paginationModel';
 import { LIBRARY_SORT_FIELDS, defaultSortOrder, type LibrarySortField } from '../views/library/sections/trackModel';
@@ -22,30 +20,29 @@ import type {
   SmartPlaylistFilter,
 } from './libraryListTypes';
 import { listAlbums } from './localAlbumListModel';
+import type { Messenger } from './useAttempt';
 import { useLibraryArtists } from './useLibraryArtists';
+import { useLoad } from './useLoad';
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
-import { savedSmartFilter, useSmartPlaylists } from './useSmartPlaylists';
+import { savedSmartFilter, savedSmartPlaylistId, useSmartPlaylists } from './useSmartPlaylists';
+import { useStableCallback } from './useStableCallback';
 
 /** Page size for reading a whole filtered list; the backend allows no larger page. */
 const FULL_LIST_PAGE_SIZE = 5000;
 
-const parseAlbumViewMode = (raw: string): AlbumViewMode | undefined =>
-  raw === 'grid' || raw === 'list' ? raw : undefined;
+const parseAlbumViewMode = parseOneOf(['grid', 'list'] as const);
 const parseLibrarySortField = parseOneOf(LIBRARY_SORT_FIELDS);
 const parseSortOrder = parseOneOf(['asc', 'desc'] as const);
 const parseGroupBy = parseOneOf(['none', 'album', 'artist', 'year'] as const);
-const parseAlbumGridSize = (raw: string): AlbumGridSize | undefined =>
-  raw === 'compact' || raw === 'medium' || raw === 'large' ? raw : undefined;
+const parseAlbumGridSize = parseOneOf(['compact', 'medium', 'large'] as const);
 
-export interface UseLibraryQueryStateOptions {
-  albums: Array<AlbumRecord | AlbumWithStatsRecord>;
+export interface UseLibraryQueryStateOptions extends Messenger {
+  albums: AlbumWithStatsRecord[];
   setTrackPage: React.Dispatch<React.SetStateAction<LibraryTrackPage | null>>;
   setLibrarySummary: React.Dispatch<React.SetStateAction<LibrarySummary>>;
   libraryVersion: number;
   /** False while another tab is open: nothing is filtered or queried then. */
   isLibraryActive: boolean;
-  showMessage: (msg: string, isError?: boolean) => void;
-  loc: Translations;
 }
 
 interface ListFacts {
@@ -65,7 +62,6 @@ export function useLibraryQueryState({
   loc,
 }: UseLibraryQueryStateOptions) {
   const [trackPageSize, setTrackPageSize] = usePersistedState('auralune_library_page_size', DEFAULT_PAGE_SIZE, { parse: parsePageSize });
-  const querySeqRef = useRef<number>(0);
   const [librarySubView, setLibrarySubView] = useState<'tracks' | 'albums' | 'artists'>('tracks');
   const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
   const librarySearchInputRef = useRef<HTMLInputElement>(null);
@@ -103,17 +99,17 @@ export function useLibraryQueryState({
   const [albumGridSize, setAlbumGridSize] = usePersistedState<AlbumGridSize>('auralune_album_grid_size', 'medium', { parse: parseAlbumGridSize });
   const [albumCoverFilter, setAlbumCoverFilter] = useState<AlbumCoverFilter>('all');
 
-  const handleSort = useCallback((field: LibrarySortField) => {
+  const handleSort = useStableCallback((field: LibrarySortField) => {
     if (sortField === field) {
       setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortField(field);
       setSortOrder(defaultSortOrder(field));
     }
-  }, [setSortField, setSortOrder, sortField]);
+  });
 
   // A saved smart playlist opens in its own order, so any table sort is cleared.
-  const selectSmartPlaylist = useCallback((id: number | null) => {
+  const selectSmartPlaylist = useStableCallback((id: number | null) => {
     if (id === null) {
       setSmartPlaylistFilter('all');
       return;
@@ -121,7 +117,7 @@ export function useLibraryQueryState({
     setSmartPlaylistFilter(savedSmartFilter(id));
     setSortField('default');
     setSortOrder('asc');
-  }, [setSortField, setSortOrder]);
+  });
   const smartPlaylists = useSmartPlaylists({
     filter: smartPlaylistFilter,
     onSelect: selectSmartPlaylist,
@@ -174,136 +170,99 @@ export function useLibraryQueryState({
   // avoiding a wasted SQLite query for the stale page number.
   const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: queryFilterKey, page: 1 });
   const trackPageNumber = pageState.key === queryFilterKey ? pageState.page : 1;
+  // Bound to the list it was made for: a page found for an older list is ignored.
   const setTrackPageNumber = useCallback(
     (page: number) => setPageState({ key: queryFilterKey, page }),
     [queryFilterKey],
   );
 
-  const buildCurrentTrackQuery = useCallback(
-    (overrides?: Partial<LibraryTrackQuery>): LibraryTrackQuery => {
-      const savedId = smartPlaylistFilter.startsWith('saved:')
-        ? Number(smartPlaylistFilter.slice('saved:'.length))
-        : null;
-      return {
-        search: deferredSearch.trim() || null,
-        format_filter: libraryFormatFilter === 'all' ? null : libraryFormatFilter,
-        smart_filter: savedId !== null || smartPlaylistFilter === 'all' ? null : smartPlaylistFilter,
-        smart_playlist_id: savedId !== null && Number.isFinite(savedId) ? savedId : null,
-        facet_format: facetSelectedFormat,
-        facet_artist: facetSelectedArtist,
-        facet_composer: facetSelectedComposer,
-        facet_album_id: facetSelectedAlbumId,
-        ...trackFilterQuery(trackFilters),
-        group_by: groupBy === 'none' ? null : groupBy,
-        hide_duplicates: hideDuplicates,
-        sort_field: sortField,
-        sort_order: sortOrder,
-        page: trackPageNumber,
-        page_size: trackPageSize,
-        include_letter_offsets: true,
-        ...overrides,
-      };
-    },
-    [
-      deferredSearch,
-      facetSelectedAlbumId,
-      facetSelectedArtist,
-      facetSelectedComposer,
-      facetSelectedFormat,
-      groupBy,
-      hideDuplicates,
-      libraryFormatFilter,
-      smartPlaylistFilter,
-      sortField,
-      sortOrder,
-      trackFilters,
-      trackPageNumber,
-      trackPageSize,
-    ],
-  );
+  const buildCurrentTrackQuery = useStableCallback((overrides?: Partial<LibraryTrackQuery>): LibraryTrackQuery => {
+    const savedId = savedSmartPlaylistId(smartPlaylistFilter);
+    return {
+      search: deferredSearch.trim() || null,
+      format_filter: libraryFormatFilter === 'all' ? null : libraryFormatFilter,
+      smart_filter: savedId !== null || smartPlaylistFilter === 'all' ? null : smartPlaylistFilter,
+      smart_playlist_id: savedId,
+      facet_format: facetSelectedFormat,
+      facet_artist: facetSelectedArtist,
+      facet_composer: facetSelectedComposer,
+      facet_album_id: facetSelectedAlbumId,
+      ...trackFilterQuery(trackFilters),
+      group_by: groupBy === 'none' ? null : groupBy,
+      hide_duplicates: hideDuplicates,
+      sort_field: sortField,
+      sort_order: sortOrder,
+      page: trackPageNumber,
+      page_size: trackPageSize,
+      include_letter_offsets: true,
+      ...overrides,
+    };
+  });
 
   const [trackPageError, setTrackPageError] = useState<string | null>(null);
   /** What stays the same on every page of the list that was read last. */
   const listFactsRef = useRef<ListFacts | null>(null);
-  const readPage = useCallback(
-    async (listKey: string): Promise<LibraryTrackPage | undefined> => {
-      const known = listFactsRef.current?.listKey === listKey ? listFactsRef.current : null;
-      if (known) {
-        const query = buildCurrentTrackQuery({ include_letter_offsets: false, skip_summary: true });
-        const res = await invoke<LibraryTrackPage | undefined>('query_library_tracks', { query });
-        // Another length means that the list itself has changed.
-        if (res?.total === known.total) return { ...res, ...known.facts };
-      }
-      const res = await invoke<LibraryTrackPage | undefined>('query_library_tracks', { query: buildCurrentTrackQuery() });
-      if (res) {
-        const { library_total, library_duration_ms, letter_offsets } = res;
-        listFactsRef.current = { listKey, total: res.total, facts: { library_total, library_duration_ms, letter_offsets } };
-      }
-      return res;
-    },
-    [buildCurrentTrackQuery],
-  );
+  const readPage = async (listKey: string): Promise<LibraryTrackPage> => {
+    const known = listFactsRef.current;
+    if (known?.listKey === listKey) {
+      const query = buildCurrentTrackQuery({ include_letter_offsets: false, skip_summary: true });
+      const page = await invoke<LibraryTrackPage>('query_library_tracks', { query });
+      // Another length means that the list itself has changed.
+      if (page.total === known.total) return { ...page, ...known.facts };
+    }
+    const page = await invoke<LibraryTrackPage>('query_library_tracks', { query: buildCurrentTrackQuery() });
+    const { total, library_total, library_duration_ms, letter_offsets } = page;
+    listFactsRef.current = { listKey, total, facts: { library_total, library_duration_ms, letter_offsets } };
+    return page;
+  };
 
   // Reads the page whenever the Library tab is active and the list or the library changes.
-  useEffect(() => {
-    if (!isLibraryActive) return;
-    const seq = ++querySeqRef.current;
-    readPage(`${libraryVersion}|${queryFilterKey}`)
-      .then((res) => {
-        if (seq !== querySeqRef.current) return;
-        if (res && Array.isArray(res.tracks)) {
-          setTrackPageError(null);
-          setTrackPage(res);
-          setLibrarySummary((prev) => ({
-            ...prev,
-            total_tracks: res.library_total,
-            total_duration_ms: res.library_duration_ms,
-          }));
-        }
-      })
-      .catch((e: unknown) => {
-        if (seq !== querySeqRef.current) return;
-        setTrackPageError(errorMessage(e));
-      });
-  }, [isLibraryActive, readPage, libraryVersion, queryFilterKey, setLibrarySummary, setTrackPage]);
+  const listKey = `${libraryVersion}|${queryFilterKey}`;
+  useLoad(
+    isLibraryActive ? `${trackPageNumber}|${listKey}` : null,
+    () => readPage(listKey),
+    (page) => {
+      setTrackPageError(null);
+      setTrackPage(page);
+      setLibrarySummary((prev) => ({
+        ...prev,
+        total_tracks: page.library_total,
+        total_duration_ms: page.library_duration_ms,
+      }));
+    },
+    (e) => setTrackPageError(errorMessage(e)),
+  );
 
   /** The tracks of the current list in its order, not only the page on screen; at most `limit` when given. */
-  const fetchListedTracks = useCallback(
-    async (overrides?: Partial<LibraryTrackQuery>, limit = Infinity): Promise<TrackRecord[]> => {
+  const fetchListedTracks = useStableCallback(
+    async (overrides?: Partial<LibraryTrackQuery>, limit: number = Infinity): Promise<TrackRecord[]> => {
+      const base = buildCurrentTrackQuery({
+        ...overrides,
+        page_size: Math.min(limit, FULL_LIST_PAGE_SIZE),
+        include_letter_offsets: false,
+        skip_groups: true,
+        skip_summary: true,
+      });
       const listed: TrackRecord[] = [];
-      for (let page = 1; ; page += 1) {
-        const remaining = limit - listed.length;
-        if (remaining <= 0) return listed;
-        const pageSize = Math.min(remaining, FULL_LIST_PAGE_SIZE);
-        const query = buildCurrentTrackQuery({
-          ...overrides,
-          page,
-          page_size: pageSize,
-          include_letter_offsets: false,
-          skip_groups: true,
-          skip_summary: true,
-        });
-        const res = await invoke<LibraryTrackPage | undefined>('query_library_tracks', { query });
-        if (!res || !Array.isArray(res.tracks)) return listed;
-        listed.push(...res.tracks);
-        if (res.tracks.length === 0 || listed.length >= Math.min(res.total, limit)) {
-          return Number.isFinite(limit) && listed.length > limit ? listed.slice(0, limit) : listed;
-        }
+      let wanted = limit;
+      for (let page = 1; listed.length < wanted; page += 1) {
+        const query = { ...base, page };
+        const { tracks, total } = await invoke<LibraryTrackPage>('query_library_tracks', { query });
+        listed.push(...tracks);
+        wanted = tracks.length === 0 ? 0 : Math.min(total, limit);
       }
+      return listed.slice(0, limit);
     },
-    [buildCurrentTrackQuery],
   );
 
   /** The ids of the whole current list, in its order. */
-  const fetchListedTrackIds = useCallback(async (): Promise<number[]> => {
-    return (await invoke<number[] | undefined>('query_library_track_ids', { query: buildCurrentTrackQuery() })) ?? [];
-  }, [buildCurrentTrackQuery]);
+  const fetchListedTrackIds = useStableCallback(() =>
+    invoke<number[]>('query_library_track_ids', { query: buildCurrentTrackQuery() }),
+  );
 
   /** Place of a track in the whole current list, counted from 0; `null` when it is not listed. */
-  const findListedTrack = useCallback(
-    async (trackId: number): Promise<number | null> =>
-      (await invoke<number | null | undefined>('find_library_track_index', { query: buildCurrentTrackQuery(), trackId })) ?? null,
-    [buildCurrentTrackQuery],
+  const findListedTrack = useStableCallback((trackId: number) =>
+    invoke<number | null>('find_library_track_index', { query: buildCurrentTrackQuery(), trackId }),
   );
 
   return {

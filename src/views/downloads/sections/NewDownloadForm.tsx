@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useState } from 'react';
 import type { SubmitEvent } from 'react';
+import type { DownloadsManager } from '../../../hooks/useDownloadsManager';
 import type { Translations } from '../../../i18n';
-import type { YtDlpEnqueueRequest, YtDlpProbeResultDto } from '../../../types/downloads';
+import type { YtDlpProbeResultDto } from '../../../types/downloads';
 import { fmt } from '../../../utils/fmt';
 import { formatDuration } from '../../../utils/timeFormat';
 import {
@@ -38,29 +39,10 @@ import {
 
 export interface NewDownloadFormProps {
   loc: Translations;
-  defaultDir: string;
-  onChangeDefaultDir: (dir: string) => void;
-  defaultFormat: string;
-  onChangeDefaultFormat: (fmt: string) => void;
-  defaultBitrate: string;
-  onChangeDefaultBitrate: (br: string) => void;
-  defaultFolderStructure: string;
-  onChangeDefaultFolderStructure: (layout: string) => void;
-  autoQueue: boolean;
-  onChangeAutoQueue: (v: boolean) => void;
-  autoPlayFirst: boolean;
-  onChangeAutoPlayFirst: (v: boolean) => void;
-  probeResult: YtDlpProbeResultDto | null;
-  isProbing: boolean;
-  probeError: string | null;
-  isEnqueuing: boolean;
-  enqueueError: string | null;
-  onProbe: (url: string) => Promise<YtDlpProbeResultDto | null>;
-  onClearProbe: () => void;
-  onEnqueue: (req: YtDlpEnqueueRequest) => Promise<unknown>;
-  onPickFolder: () => Promise<string | null>;
-  ytdlpMissing: boolean;
+  downloads: DownloadsManager;
 }
+
+const WEB_LINK = /^https?:\/\//;
 
 const TRACK_LIMITS = [
   [0, 'limitUnlimited'],
@@ -71,37 +53,152 @@ const TRACK_LIMITS = [
   [100, 'limit100'],
 ] as const satisfies readonly (readonly [number, keyof Translations['urlImport']])[];
 
-export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
-  loc,
-  defaultDir,
-  onChangeDefaultDir,
-  defaultFormat,
-  onChangeDefaultFormat,
-  defaultBitrate,
-  onChangeDefaultBitrate,
-  defaultFolderStructure,
-  onChangeDefaultFolderStructure,
-  autoQueue,
-  onChangeAutoQueue,
-  autoPlayFirst,
-  onChangeAutoPlayFirst,
-  probeResult,
-  isProbing,
-  probeError,
-  isEnqueuing,
-  enqueueError,
-  onProbe,
-  onClearProbe,
-  onEnqueue,
-  onPickFolder,
-  ytdlpMissing,
-}) => {
+const allIndices = (probe: YtDlpProbeResultDto) => new Set(probe.entries.map((entry) => entry.index));
+
+interface ProbePreviewProps {
+  loc: Translations;
+  probe: YtDlpProbeResultDto;
+  selected: ReadonlySet<number>;
+  onSelect: (selected: ReadonlySet<number>) => void;
+}
+
+/** What a check found behind the link; the songs of a list can be chosen one by one. */
+function ProbePreview({ loc, probe, selected, onSelect }: ProbePreviewProps) {
+  const hasChoice = probe.is_playlist && probe.entries.length > 0;
+
+  const toggle = (index: number) => {
+    const next = new Set(selected);
+    if (!next.delete(index)) next.add(index);
+    onSelect(next);
+  };
+
+  return (
+    <Card variant="inset" padding="sm" className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold text-fg">{probe.title}</div>
+          <div className="text-xs text-fg-muted">
+            {probe.is_playlist
+              ? fmt(loc.downloads.playlistEntriesSummary, selected.size, probe.entries.length)
+              : (probe.uploader ?? loc.downloads.singleTrackDetected)}
+          </div>
+        </div>
+        {hasChoice && (
+          <div className="flex items-center gap-1.5">
+            <Button size="sm" onClick={() => onSelect(allIndices(probe))}>
+              {loc.downloads.selectAll}
+            </Button>
+            <Button size="sm" onClick={() => onSelect(new Set())}>
+              {loc.downloads.deselectAll}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {hasChoice && (
+        <div className="max-h-52 space-y-1 overflow-y-auto pr-1">
+          {probe.entries.map((entry) => (
+            <Checkbox
+              key={entry.index}
+              checked={selected.has(entry.index)}
+              onChange={() => toggle(entry.index)}
+              label={
+                <span className="flex items-center gap-2 text-xs">
+                  <span className="w-6 shrink-0 font-mono text-fg-muted">{entry.index}.</span>
+                  <span className="min-w-0 flex-1 truncate text-fg">{entry.title}</span>
+                  {entry.duration_sec !== null && (
+                    <span className="shrink-0 font-mono text-fg-muted">
+                      {formatDuration(entry.duration_sec * 1000)}
+                    </span>
+                  )}
+                </span>
+              }
+            />
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+interface FormatPickerProps extends NewDownloadFormProps {
+  id: string;
+}
+
+/** The format, its quality where there is a choice, and what the format does to the sound. */
+function FormatPicker({ id, loc, downloads }: FormatPickerProps) {
+  const { defaultFormat, defaultBitrate, isEnqueuing } = downloads;
+  const bitrates = BITRATES[defaultFormat];
+  const qualityNote = formatQualityNote(loc, defaultFormat);
+
+  return (
+    <>
+      <div role="group" aria-labelledby={`${id}-format`}>
+        <span id={`${id}-format`} className="label-caps mb-1.5 block">
+          {loc.urlImport.targetFormat}
+        </span>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+          {downloadFormats(loc).map((format) => (
+            <OptionCard
+              key={format.id}
+              pressed={defaultFormat === format.id}
+              onClick={() => {
+                downloads.setDefaultFormat(format.id);
+                downloads.setDefaultBitrate(defaultBitrateFor(format.id));
+              }}
+              disabled={isEnqueuing}
+              className="items-center gap-0.5 px-1.5 py-2 text-center"
+            >
+              <span className="text-sm font-semibold">{format.name}</span>
+              <span className="text-xxs text-fg-secondary">{format.desc}</span>
+            </OptionCard>
+          ))}
+        </div>
+      </div>
+
+      {bitrates && (
+        <Card variant="inset" padding="none" className="p-3" role="group" aria-labelledby={`${id}-quality`}>
+          <div className="mb-2 flex items-center gap-2">
+            <SlidersHorizontal size={15} />
+            <span id={`${id}-quality`} className="text-ui font-medium text-fg">
+              {loc.urlImport.encodingQuality}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {bitrates.map((bitrate) => (
+              <Chip
+                key={bitrate.id}
+                pressed={defaultBitrate === bitrate.id}
+                onClick={() => downloads.setDefaultBitrate(bitrate.id)}
+                disabled={isEnqueuing}
+              >
+                <span className="font-semibold">{bitrate.label}</span>
+                <span className="text-xxs opacity-60">• {bitrate.desc}</span>
+              </Chip>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <Callout
+        tone={qualityNote ? 'amber' : 'cyan'}
+        icon={qualityNote ? <AlertCircle size={16} /> : <Sparkles size={16} />}
+        className="py-2.5"
+      >
+        {qualityNote ?? loc.urlImport.originalNotice}
+      </Callout>
+    </>
+  );
+}
+
+export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({ loc, downloads }) => {
+  const { probeResult, isProbing, isEnqueuing, ytdlpMissing } = downloads;
   const id = useId();
   const [url, setUrl] = useState('');
   const [playlistToggle, setPlaylistToggle] = useState(false);
   const [probedPlaylist, setProbedPlaylist] = useState(false);
   const [maxItems, setMaxItems] = useState(0);
-  const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
+  const [selectedIndices, setSelectedIndices] = useState<ReadonlySet<number>>(new Set());
   const [localError, setLocalError] = useState<string | null>(null);
 
   // A check counts only for the link it was made for, and so do the choices made in its preview.
@@ -112,99 +209,69 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
   useEffect(() => {
     if (!probe) return;
     setProbedPlaylist(probe.is_playlist);
-    setSelectedIndices(new Set(probe.entries.map((entry) => entry.index)));
+    setSelectedIndices(allIndices(probe));
   }, [probe]);
 
   const changeUrl = (next: string) => {
     setUrl(next);
     setLocalError(null);
-    if (next.trim() !== url.trim()) onClearProbe();
+    if (next.trim() !== url.trim()) downloads.clearProbe();
   };
 
-  const formats = downloadFormats(loc);
-
-  const bitrates = BITRATES[defaultFormat] ?? [];
-  const qualityNote = formatQualityNote(loc, defaultFormat);
-
-  const handleFormatChange = (newFmt: string) => {
-    onChangeDefaultFormat(newFmt);
-    onChangeDefaultBitrate(defaultBitrateFor(newFmt));
+  /** The link when it can be used; otherwise the form says that it cannot. */
+  const checkedUrl = (): string | null => {
+    const isValid = WEB_LINK.test(url.trim());
+    setLocalError(isValid ? null : loc.urlImport.errorInvalidUrl);
+    return isValid ? url.trim() : null;
   };
 
   const handlePaste = async () => {
     try {
       const text = await navigator.clipboard.readText();
-      if (text && (text.startsWith('http://') || text.startsWith('https://'))) {
-        changeUrl(text.trim());
-      }
+      if (WEB_LINK.test(text)) changeUrl(text.trim());
     } catch {
       // Ignore clipboard access errors
     }
   };
 
   const handleInspect = async () => {
-    const clean = url.trim();
-    if (!clean.startsWith('https://') && !clean.startsWith('http://')) {
-      setLocalError(loc.urlImport.errorInvalidUrl);
-      return;
-    }
-    setLocalError(null);
-    await onProbe(clean);
-  };
-
-  const toggleIndex = (idx: number) => {
-    setSelectedIndices((prev) => {
-      const next = new Set(prev);
-      if (next.has(idx)) next.delete(idx);
-      else next.add(idx);
-      return next;
-    });
+    const link = checkedUrl();
+    if (link) await downloads.probeUrl(link);
   };
 
   const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const clean = url.trim();
-    if (!clean.startsWith('https://') && !clean.startsWith('http://')) {
-      setLocalError(loc.urlImport.errorInvalidUrl);
-      return;
-    }
-    if (probe?.is_playlist && downloadPlaylist && selectedIndices.size === 0) {
+    const link = checkedUrl();
+    if (!link) return;
+    const list = probe?.is_playlist && downloadPlaylist ? probe : null;
+    if (list && selectedIndices.size === 0) {
       setLocalError(loc.downloads.selectAtLeastOne);
       return;
     }
-    setLocalError(null);
 
-    const chosenIndices =
-      probe?.is_playlist &&
-      downloadPlaylist &&
-      selectedIndices.size < probe.entries.length
-        ? [...selectedIndices].sort((a, b) => a - b)
-        : null;
-
-    const job = await onEnqueue({
-      url: clean,
+    const job = await downloads.enqueue({
+      url: link,
       title: probe?.title ?? null,
-      target_dir: defaultDir.trim() || null,
-      format: defaultFormat,
-      bitrate: defaultBitrate,
+      target_dir: downloads.defaultDir.trim() || null,
+      format: downloads.defaultFormat,
+      bitrate: downloads.defaultBitrate,
       download_playlist: downloadPlaylist,
-      max_items: maxItems > 0 ? maxItems : null,
-      selected_indices: chosenIndices,
-      folder_structure: defaultFolderStructure,
+      max_items: maxItems || null,
+      selected_indices:
+        list && selectedIndices.size < list.entries.length ? [...selectedIndices].sort((a, b) => a - b) : null,
+      folder_structure: downloads.defaultFolderStructure,
     });
     if (job) {
       setUrl('');
-      onClearProbe();
+      downloads.clearProbe();
     }
   };
 
-  const displayError = localError || probeError || enqueueError;
-  const busy = isEnqueuing || isProbing;
+  const displayError = localError || downloads.probeError || downloads.enqueueError;
 
   return (
     <Card variant="panel" padding="md">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        {/* Source URL + Inspect */}
         <div>
           <FieldLabel htmlFor={`${id}-url`}>{loc.urlImport.urlLabel}</FieldLabel>
           <div className="flex flex-wrap gap-2">
@@ -224,7 +291,7 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
             <Button
               variant="secondary"
               onClick={handleInspect}
-              disabled={busy || ytdlpMissing || !url.trim()}
+              disabled={isEnqueuing || isProbing || ytdlpMissing || !url.trim()}
             >
               {isProbing ? <Spinner size="sm" /> : <Search />}
               {isProbing ? loc.downloads.probing : loc.downloads.previewBtn}
@@ -235,115 +302,12 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
           </span>
         </div>
 
-        {/* Probe preview */}
         {probe && (
-          <Card variant="inset" padding="sm" className="flex flex-col gap-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-semibold text-fg">{probe.title}</div>
-                <div className="text-xs text-fg-muted">
-                  {probe.is_playlist
-                    ? fmt(loc.downloads.playlistEntriesSummary, String(selectedIndices.size), String(probe.entries.length))
-                    : probe.uploader ?? loc.downloads.singleTrackDetected}
-                </div>
-              </div>
-              {probe.is_playlist && probe.entries.length > 0 && (
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    onClick={() => setSelectedIndices(new Set(probe.entries.map((entry) => entry.index)))}
-                  >
-                    {loc.downloads.selectAll}
-                  </Button>
-                  <Button size="sm" onClick={() => setSelectedIndices(new Set())}>
-                    {loc.downloads.deselectAll}
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            {probe.is_playlist && probe.entries.length > 0 && (
-              <div className="max-h-52 space-y-1 overflow-y-auto pr-1">
-                {probe.entries.map((entry) => (
-                  <Checkbox
-                    key={entry.index}
-                    checked={selectedIndices.has(entry.index)}
-                    onChange={() => toggleIndex(entry.index)}
-                    label={
-                      <span className="flex items-center gap-2 text-xs">
-                        <span className="w-6 shrink-0 font-mono text-fg-muted">{entry.index}.</span>
-                        <span className="min-w-0 flex-1 truncate text-fg">{entry.title}</span>
-                        {entry.duration_sec !== null && (
-                          <span className="shrink-0 font-mono text-fg-muted">
-                            {formatDuration(entry.duration_sec * 1000)}
-                          </span>
-                        )}
-                      </span>
-                    }
-                  />
-                ))}
-              </div>
-            )}
-          </Card>
+          <ProbePreview loc={loc} probe={probe} selected={selectedIndices} onSelect={setSelectedIndices} />
         )}
 
-        {/* Codec selector */}
-        <div role="group" aria-labelledby={`${id}-format`}>
-          <span id={`${id}-format`} className="label-caps mb-1.5 block">
-            {loc.urlImport.targetFormat}
-          </span>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-            {formats.map((f) => (
-              <OptionCard
-                key={f.id}
-                pressed={defaultFormat === f.id}
-                onClick={() => handleFormatChange(f.id)}
-                disabled={isEnqueuing}
-                className="items-center gap-0.5 px-1.5 py-2 text-center"
-              >
-                <span className="text-sm font-semibold">{f.name}</span>
-                <span className="text-xxs text-fg-secondary">{f.desc}</span>
-              </OptionCard>
-            ))}
-          </div>
-        </div>
+        <FormatPicker id={id} loc={loc} downloads={downloads} />
 
-        {bitrates.length > 0 && (
-          <Card variant="inset" padding="none" className="p-3" role="group" aria-labelledby={`${id}-quality`}>
-            <div className="mb-2 flex items-center gap-2">
-              <SlidersHorizontal size={15} />
-              <span id={`${id}-quality`} className="text-ui font-medium text-fg">
-                {loc.urlImport.encodingQuality}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {bitrates.map((b) => (
-                <Chip
-                  key={b.id}
-                  pressed={defaultBitrate === b.id}
-                  onClick={() => onChangeDefaultBitrate(b.id)}
-                  disabled={isEnqueuing}
-                >
-                  <span className="font-semibold">{b.label}</span>
-                  <span className="text-xxs opacity-60">• {b.desc}</span>
-                </Chip>
-              ))}
-            </div>
-          </Card>
-        )}
-
-        {/* What the chosen format does to the sound */}
-        {qualityNote ? (
-          <Callout tone="amber" icon={<AlertCircle size={16} />} className="py-2.5">
-            {qualityNote}
-          </Callout>
-        ) : (
-          <Callout tone="cyan" icon={<Sparkles size={16} />} className="py-2.5">
-            {loc.urlImport.originalNotice}
-          </Callout>
-        )}
-
-        {/* Playlist options */}
         <ToggleCard
           icon={<ListMusic size={18} />}
           title={loc.urlImport.downloadPlaylistLabel}
@@ -371,9 +335,9 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
                 <Select
                   id={`${id}-folders`}
                   size="sm"
-                  value={defaultFolderStructure}
+                  value={downloads.defaultFolderStructure}
                   options={folderLayouts(loc)}
-                  onChange={onChangeDefaultFolderStructure}
+                  onChange={downloads.setDefaultFolderStructure}
                   disabled={isEnqueuing}
                 />
               </div>
@@ -381,7 +345,6 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
           )}
         </ToggleCard>
 
-        {/* Destination folder + Post-download toggles */}
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div>
             <FieldLabel htmlFor={`${id}-dir`}>{loc.urlImport.destFolder}</FieldLabel>
@@ -389,12 +352,12 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
               <TextField
                 id={`${id}-dir`}
                 mono
-                value={defaultDir}
-                onChange={(e) => onChangeDefaultDir(e.target.value)}
+                value={downloads.defaultDir}
+                onChange={(e) => downloads.setDefaultDir(e.target.value)}
                 disabled={isEnqueuing}
                 className="flex-1"
               />
-              <Button onClick={onPickFolder} disabled={isEnqueuing}>
+              <Button onClick={() => void downloads.pickFolder()} disabled={isEnqueuing}>
                 <FolderOpen />
                 {loc.urlImport.browse}
               </Button>
@@ -403,13 +366,13 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
 
           <Card variant="inset" padding="xs" className="flex flex-col justify-center gap-1">
             <Checkbox
-              checked={autoQueue}
-              onChange={(e) => onChangeAutoQueue(e.target.checked)}
+              checked={downloads.autoQueue}
+              onChange={(e) => downloads.setAutoQueue(e.target.checked)}
               label={loc.downloads.autoQueueToggle}
             />
             <Checkbox
-              checked={autoPlayFirst}
-              onChange={(e) => onChangeAutoPlayFirst(e.target.checked)}
+              checked={downloads.autoPlayFirst}
+              onChange={(e) => downloads.setAutoPlayFirst(e.target.checked)}
               label={loc.downloads.autoPlayFirstToggle}
             />
           </Card>

@@ -1,36 +1,28 @@
 import React, { useMemo, useState } from 'react';
 import { fmt } from '../../../utils/fmt';
-import { Callout, Spinner } from '../../ui';
+import { Callout, EmptyState, Spinner } from '../../ui';
+import { Headphones } from '../../ui/icons';
 import { AutoEqFilters } from './AutoEqFilters';
 import { AutoEqPreview } from './AutoEqPreview';
 import { AutoEqProfileList } from './AutoEqProfileList';
-import { NO_FILTERS, filterAutoEqProfiles, sourceOptions, topBrands, type AutoEqFilters as Filters } from './autoEqModel';
+import { NO_FILTERS, filterAutoEqProfiles, sourceOptions, topBrands } from './autoEqModel';
 import type { AutoEqPaneProps } from './autoEqPane';
 import { useBuiltInAutoEqProfiles } from './useAutoEqProfiles';
 
 const NO_PROFILES: never[] = [];
 
 /** The catalog that ships with the app: search it, preview a profile, apply it. Works offline. */
-export const AutoEqBuiltInPane: React.FC<AutoEqPaneProps> = ({
-  loc,
-  applyPreamp,
-  onApplyPreampChange,
-  matchEngine,
-  onMatchEngineChange,
-  appliedId,
-  onApply,
-  onResetFlat,
-}) => {
+export const AutoEqBuiltInPane: React.FC<AutoEqPaneProps> = ({ loc, onResetFlat, ...pane }) => {
   const catalog = useBuiltInAutoEqProfiles();
   const allProfiles = catalog.status === 'ready' ? catalog.profiles : NO_PROFILES;
 
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filters, setFilters] = useState(NO_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const brands = useMemo(() => topBrands(allProfiles), [allProfiles]);
   const sources = useMemo(() => sourceOptions(allProfiles), [allProfiles]);
   const visible = useMemo(() => filterAutoEqProfiles(allProfiles, filters), [allProfiles, filters]);
-  const active = useMemo(() => visible.find((p) => p.id === selectedId) ?? visible[0] ?? null, [visible, selectedId]);
+  const active = visible.find((p) => p.id === selectedId) ?? visible.at(0);
 
   return (
     <>
@@ -65,19 +57,16 @@ export const AutoEqBuiltInPane: React.FC<AutoEqPaneProps> = ({
               loc={loc}
               rows={visible}
               selectedId={active?.id ?? null}
-              appliedId={appliedId}
               onSelect={setSelectedId}
               resetKey={`${filters.query}|${filters.form}|${filters.source}|${filters.brand}`}
             />
-            <AutoEqPreview
-              loc={loc}
-              profile={active}
-              applyPreamp={applyPreamp}
-              onApplyPreampChange={onApplyPreampChange}
-              matchEngine={matchEngine}
-              onMatchEngineChange={onMatchEngineChange}
-              onApply={onApply}
-            />
+            {active ? (
+              <AutoEqPreview loc={loc} profile={active} {...pane} />
+            ) : (
+              <div className="flex items-center justify-center overflow-y-auto bg-ink/20 px-6 py-5">
+                <EmptyState icon={<Headphones size={28} />} title={loc.autoEq.noModels} />
+              </div>
+            )}
           </div>
         </>
       )}

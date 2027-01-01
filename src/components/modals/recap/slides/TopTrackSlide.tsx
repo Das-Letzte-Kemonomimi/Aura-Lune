@@ -5,13 +5,13 @@ import { fmt } from '../../../../utils/fmt';
 import { CoverPoster, Headline } from './Poster';
 import type { SlideProps } from './slideProps';
 
-export interface TopTrackSlideProps extends SlideProps {
-  onPlayTrackId?: (id: number) => void;
+interface TopTrackSlideProps extends SlideProps {
+  onPlayTrackId: (id: number) => void;
 }
 
 /** The #1 track with its cover, and a button to hear it. */
 export const TopTrackSlide = React.memo(function TopTrackSlide({ recap, loc, format, onPlayTrackId }: TopTrackSlideProps) {
-  const top = recap.tops.tracks[0];
+  const top = recap.tops.tracks.at(0);
   if (!top) return null;
   const { id, cover_path: cover } = top;
   const repeat = recap.habits.on_repeat;
@@ -22,11 +22,11 @@ export const TopTrackSlide = React.memo(function TopTrackSlide({ recap, loc, for
       {top.subtitle && <p className="text-2xl font-bold">{top.subtitle}</p>}
       <div className="text-xl font-bold">
         <p>{fmt(loc.recapModal.topTrackPlays, format.number(top.plays))}</p>
-        {repeat !== null && id !== null && repeat.track_id === id && (
+        {id !== null && repeat?.track_id === id && (
           <p>{fmt(loc.recapModal.onRepeatNote, format.dateLabel(repeat.date), format.number(repeat.plays))}</p>
         )}
       </div>
-      {onPlayTrackId && id !== null && (
+      {id !== null && (
         <Button variant="primary" size="lg" className="pointer-events-auto mt-2" onClick={() => onPlayTrackId(id)}>
           <Play fill="currentColor" /> {loc.recapModal.playAgain}
         </Button>

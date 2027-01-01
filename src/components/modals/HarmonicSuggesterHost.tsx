@@ -1,58 +1,42 @@
 import { useEffect, useMemo, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
-import type { Language, Translations } from '../../i18n';
-import type { MixCandidate } from '../../types/library';
-import type { AlbumRecord, PlaybackStatus, TrackRecord } from '../../types/player';
+import {
+  useDspActions,
+  useDspState,
+  useLibraryActions,
+  useLibraryState,
+  useModalActions,
+  usePlaybackActions,
+  usePlaybackState,
+  usePreferencesActions,
+  usePreferencesState,
+} from '../../contexts/appContexts';
+import type { MixCandidate, TrackRecord } from '../../types/library';
 import { fmt } from '../../utils/fmt';
 import { HarmonicSuggesterModal, type HarmonicTrack } from './HarmonicSuggesterModal';
-
-export interface HarmonicSuggesterHostProps {
-  onClose: () => void;
-  currentPlayingTrack: TrackRecord | null;
-  status: PlaybackStatus;
-  albums: AlbumRecord[];
-  crossfadeDuration: number;
-  onSetCrossfadeDuration: (durationMs: number) => void;
-  onTrackKeyBpmUpdated: (trackId: number, bpm: number, keyName: string) => void;
-  enqueueMixNextTrack: (track: TrackRecord) => Promise<void>;
-  onNext: () => Promise<void>;
-  onPlayLibraryTrack: (track: TrackRecord) => void;
-  onAddTrackNextToQueue: (track: TrackRecord) => void;
-  onAddTrackToQueue: (track: TrackRecord) => void;
-  onTempoChange: (tempo: number) => void | Promise<void>;
-  showMessage: (msg: string, isError?: boolean) => void;
-  language: Language;
-  loc: Translations;
-}
 
 const tempoRatio = (target: number, current: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, Math.round((target / current) * 100) / 100));
 
 /** Joins the harmonic mixing window with the library and the player. */
-export function HarmonicSuggesterHost({
-  onClose,
-  currentPlayingTrack,
-  status,
-  albums,
-  crossfadeDuration,
-  onSetCrossfadeDuration,
-  onTrackKeyBpmUpdated,
-  enqueueMixNextTrack,
-  onNext,
-  onPlayLibraryTrack,
-  onAddTrackNextToQueue,
-  onAddTrackToQueue,
-  onTempoChange,
-  showMessage,
-  language,
-  loc,
-}: HarmonicSuggesterHostProps) {
+export function HarmonicSuggesterHost() {
+  const { language, loc } = usePreferencesState();
+  const { showMessage } = usePreferencesActions();
+  const { status, currentPlayingTrack } = usePlaybackState();
+  const { handleNext, addTrackNextToQueue, enqueueMixNextTrack } = usePlaybackActions();
+  const { crossfadeDuration } = useDspState();
+  const { handleCrossfadeDurationChange, handleTempoChange } = useDspActions();
+  const { albums } = useLibraryState();
+  const { handlePlayLibraryTrack, handleTrackKeyBpmUpdated } = useLibraryActions();
+  const { setIsHarmonicSuggesterOpen } = useModalActions();
+  const onClose = () => setIsHarmonicSuggesterOpen(false);
+
   const [candidates, setCandidates] = useState<MixCandidate[]>([]);
   useEffect(() => {
     let cancelled = false;
     invoke<MixCandidate[]>('list_mix_candidates')
       .then((list) => {
-        if (!cancelled) setCandidates(list ?? []);
+        if (!cancelled) setCandidates(list);
       })
       .catch((e: unknown) => {
         if (!cancelled) showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
@@ -84,6 +68,8 @@ export function HarmonicSuggesterHost({
     };
   }, [albumTitles, currentPlayingTrack, playing, candidates]);
 
+  const currentBpm = currentTrack?.bpm;
+
   /** The full record of a suggestion, for the player and the queue. */
   const loadTrack = async (trackId: number): Promise<TrackRecord | null> => {
     try {
@@ -99,49 +85,44 @@ export function HarmonicSuggesterHost({
     if (!track) return;
     onClose();
     if (status.state !== 'Playing') {
-      onPlayLibraryTrack(track);
+      void handlePlayLibraryTrack(track);
       return;
     }
-    const currentBpm = currentPlayingTrack?.bpm || currentTrack?.bpm;
-    if (currentBpm && currentBpm > 0 && track.bpm && track.bpm > 0) {
+    if (currentBpm && track.bpm) {
       const ratio = tempoRatio(track.bpm, currentBpm, 0.8, 1.25);
-      if (Math.abs(ratio - 1) > 0.01) await onTempoChange(ratio);
+      if (Math.abs(ratio - 1) > 0.01) handleTempoChange(ratio);
     }
     await enqueueMixNextTrack(track);
-    await onNext();
+    await handleNext();
     showMessage(fmt(loc.notifications.djMixTransition, track.title, (crossfadeDuration / 1000).toFixed(1)));
   };
 
-  const enqueueTrack = async ({ id }: HarmonicTrack, playNext: boolean) => {
+  const enqueueNext = async ({ id }: HarmonicTrack) => {
     const track = await loadTrack(id);
-    if (!track) return;
-    if (playNext) onAddTrackNextToQueue(track);
-    else onAddTrackToQueue(track);
+    if (track) await addTrackNextToQueue(track);
   };
 
   const syncTempo = (targetBpm: number) => {
-    const currentBpm = currentPlayingTrack?.bpm;
-    if (!currentBpm || currentBpm <= 0) {
+    if (!currentBpm) {
       showMessage(loc.notifications.noBpmDetected, true);
       return;
     }
     const ratio = tempoRatio(targetBpm, currentBpm, 0.25, 3);
-    void onTempoChange(ratio);
+    handleTempoChange(ratio);
     showMessage(fmt(loc.notifications.tempoMatched, String(ratio), currentBpm.toFixed(1), targetBpm.toFixed(1)));
   };
 
   return (
     <HarmonicSuggesterModal
-      isOpen
       onClose={onClose}
       currentTrack={currentTrack}
       libraryTracks={libraryTracks}
       onPlayTrack={(track) => void playTrack(track)}
-      onEnqueueTrack={(track, playNext) => void enqueueTrack(track, playNext)}
+      onEnqueueNext={(track) => void enqueueNext(track)}
       onSyncTempo={syncTempo}
       crossfadeDurationMs={crossfadeDuration}
-      onSetCrossfadeDuration={onSetCrossfadeDuration}
-      onTrackKeyBpmUpdated={onTrackKeyBpmUpdated}
+      onSetCrossfadeDuration={handleCrossfadeDurationChange}
+      onTrackKeyBpmUpdated={handleTrackKeyBpmUpdated}
       currentLang={language}
     />
   );
@@ -154,7 +135,7 @@ function toHarmonicTrack(track: TrackRecord | MixCandidate, albumTitles: Readonl
     title: track.title,
     artist: track.artist,
     album: (track.album_id && albumTitles.get(track.album_id)) || null,
-    bpm: track.bpm,
-    initial_key: track.initial_key,
+    bpm: track.bpm ?? null,
+    initial_key: track.initial_key ?? null,
   };
 }

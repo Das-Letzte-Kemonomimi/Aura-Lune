@@ -9,7 +9,7 @@ import { fmt } from '../../utils/fmt';
 import { Badge, Button, Callout, Card, ConfirmDialog, IconButton, ProgressBar, Spinner } from '../ui';
 import { SoundAnalysisCard } from '../modals/SoundAnalysisCard';
 
-export interface AiModelListProps {
+interface AiModelListProps {
   loc: Translations;
   title: string;
   /** A model to scroll to and highlight, for a feature that sent the user here. */
@@ -34,7 +34,7 @@ export function AiModelList({ loc, title, focusedId }: AiModelListProps) {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const scrollHere = useCallback((node: HTMLDivElement | null) => {
-    node?.scrollIntoView?.({ block: 'center' });
+    node?.scrollIntoView({ block: 'center' });
   }, []);
 
   const handleConfirmDelete = () => {
@@ -108,7 +108,7 @@ export function AiModelList({ loc, title, focusedId }: AiModelListProps) {
                   <Trash2 />
                 </IconButton>
               </div>
-            ) : progress !== undefined ? (
+            ) : model.id in downloads ? (
               <div className="flex w-35 flex-col gap-1">
                 <ProgressBar value={progress * 100} label={model.name} />
                 <span className="text-center font-mono text-xxs text-fg-secondary">

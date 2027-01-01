@@ -2,12 +2,16 @@ import React, { useEffect } from 'react';
 import { Button, SettingRow, SettingsGroup } from '../../../components/ui';
 import { fmt } from '../../../utils/fmt';
 import { ToggleRow } from '../ToggleRow';
-import type { AudioSettingsProps } from './audioSettingsProps';
+import type { SoundProfilesOverview } from '../../../types/soundProfiles';
+import type { PlayingThroughCardProps } from './PlayingThroughCard';
 
-export type DeviceSoundProfilesProps = Pick<
-  AudioSettingsProps,
-  'loc' | 'outputs' | 'soundProfiles' | 'onRefreshSoundProfiles' | 'onRememberSoundProfile' | 'onForgetSoundProfile'
->;
+export interface DeviceSoundProfilesProps extends PlayingThroughCardProps {
+  /** Per-device sound profiles; `null` until first read. */
+  soundProfiles: SoundProfilesOverview | null;
+  onRefreshSoundProfiles: () => void;
+  onRememberSoundProfile: () => void;
+  onForgetSoundProfile: (device: string) => void;
+}
 
 /** Opt-in per device: the current one has a switch, other remembered ones can be forgotten. */
 export const DeviceSoundProfiles: React.FC<DeviceSoundProfilesProps> = ({

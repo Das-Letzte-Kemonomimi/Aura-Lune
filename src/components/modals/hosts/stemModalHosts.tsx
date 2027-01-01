@@ -14,26 +14,27 @@ const MusicAnalysisModal = React.lazy(() => import('../MusicAnalysisModal').then
 const StemProjectStudioModal = React.lazy(() => import('../StemProjectStudioModal').then((m) => ({ default: m.StemProjectStudioModal })));
 const CreateStemProjectModal = React.lazy(() => import('../CreateStemProjectModal').then((m) => ({ default: m.CreateStemProjectModal })));
 
+/** The length of a timeline while the player does not know the real one. */
+const UNKNOWN_DURATION_MS = 180_000;
+
 /** What the file measures, chords, piano roll, stems and the AI models. */
 export function MusicAnalysisModalHost() {
   const { language } = usePreferencesState();
   const { showMessage } = usePreferencesActions();
   const { status, currentPlayingTrack, activeTrackId, filePath } = usePlaybackState();
   const { handleSeek, setLoopPointA, setLoopPointB } = usePlaybackActions();
-  const { analysisInitialTab } = useModalState();
   const { setIsAnalysisModalOpen, openStemProject, openCreateStemProject } = useModalActions();
   const { engine, current_track: playingItem } = status;
 
   return (
     <MusicAnalysisModal
-      isOpen
       onClose={() => setIsAnalysisModalOpen(false)}
       trackId={currentPlayingTrack?.id || activeTrackId || playingItem?.track_id || undefined}
       trackPath={currentPlayingTrack?.path || playingItem?.uri || filePath || undefined}
       trackTitle={currentPlayingTrack?.title || playingItem?.title || undefined}
       trackArtist={currentPlayingTrack?.artist || playingItem?.artist || undefined}
       currentTimeMs={currentPositionMs(status.position_ms)}
-      durationMs={status.duration_ms ?? undefined}
+      durationMs={status.duration_ms ?? UNKNOWN_DURATION_MS}
       isPlaying={status.state === 'Playing'}
       playbackSpeed={playbackSpeed({ engine, tempo: status.tempo_ratio, rate: status.rate_ratio })}
       onNotify={showMessage}
@@ -47,7 +48,7 @@ export function MusicAnalysisModalHost() {
         setLoopPointA(start);
         setLoopPointB(end);
       }}
-      initialTab={analysisInitialTab}
+      initialTab="audio"
       onOpenStemProject={(projectId) => {
         setIsAnalysisModalOpen(false);
         openStemProject(projectId);
@@ -70,17 +71,17 @@ export function StemStudioModalHost() {
   const { setIsStemStudioOpen } = useModalActions();
   if (!activeStemProjectId) return null;
   // A library file opened by its path plays without an id; the library record has it.
-  const playingTrackId = status.current_track ? (status.current_track.track_id ?? currentPlayingTrack?.id) : null;
+  const playingTrackId = status.current_track ? (status.current_track.track_id ?? currentPlayingTrack?.id ?? null) : null;
 
   return (
     <StemProjectStudioModal
-      isOpen
+      key={activeStemProjectId}
       onClose={() => setIsStemStudioOpen(false)}
       projectId={activeStemProjectId}
       playingTrackId={playingTrackId}
-      playingProjectId={status.is_stems_active ? status.active_stem_project_id : null}
+      playingProjectId={(status.is_stems_active && status.active_stem_project_id) || null}
       currentTimeMs={currentPositionMs(status.position_ms)}
-      durationMs={status.duration_ms ?? undefined}
+      durationMs={status.duration_ms ?? UNKNOWN_DURATION_MS}
       isPlaying={status.state === 'Playing'}
       onPlayPause={handlePlayPause}
       onSeek={handleSeek}
@@ -97,7 +98,6 @@ export function CreateStemProjectModalHost() {
 
   return (
     <CreateStemProjectModal
-      isOpen
       onClose={() => setIsCreateStemProjectOpen(false)}
       track={createStemProjectTrack}
       onProjectCreated={openStemProject}

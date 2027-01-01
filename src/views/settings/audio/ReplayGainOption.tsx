@@ -1,26 +1,26 @@
 import React from 'react';
 import { Activity, Zap, ShieldCheck } from '../../../components/ui/icons';
-import { Badge, Button, SegmentedControl, SettingRow, SettingsGroup, SliderRow, Spinner } from '../../../components/ui';
+import { Badge, Button, SettingRow, SettingsGroup, SliderRow, Spinner } from '../../../components/ui';
+import { SegmentedRow } from '../ChoiceRow';
 import { ToggleRow } from '../ToggleRow';
-import type { AudioSettingsProps } from './audioSettingsProps';
+import type { Translations } from '../../../i18n';
 import { formatSignedDb } from '../../../utils/preamp';
 
-export type ReplayGainOptionProps = Pick<
-  AudioSettingsProps,
-  | 'replaygainMode'
-  | 'loc'
-  | 'onSetReplayGain'
-  | 'replaygainPreAmp'
-  | 'replaygainFallbackGain'
-  | 'replaygainPreventClipping'
-  | 'replaygainStatus'
-  | 'replaygainScanWriteTags'
-  | 'onToggleReplaygainScanWriteTags'
-  | 'onScanLibraryReplayGain'
-  | 'isReplaygainScanning'
->;
+type ReplayGainMode = 'Off' | 'Track' | 'Album' | 'Auto';
 
-type ReplayGainMode = ReplayGainOptionProps['replaygainMode'];
+export interface ReplayGainOptionProps {
+  loc: Translations;
+  replaygainMode: ReplayGainMode;
+  replaygainPreAmp: number;
+  replaygainFallbackGain: number;
+  replaygainPreventClipping: boolean;
+  onSetReplayGain: (mode: ReplayGainMode, preAmp: number, fallback: number, preventClipping: boolean) => void;
+  replaygainStatus: [number, number, boolean];
+  replaygainScanWriteTags: boolean;
+  onToggleReplaygainScanWriteTags: () => void;
+  onScanLibraryReplayGain: () => void;
+  isReplaygainScanning: boolean;
+}
 
 /** Mirrors `domain::replaygain::{TAGGED,UNTAGGED}_PREAMP_*`. */
 const TAGGED_PREAMP_MIN_DB = -12;
@@ -41,19 +41,13 @@ export const ReplayGainOption: React.FC<ReplayGainOptionProps> = ({
   replaygainScanWriteTags,
   replaygainStatus,
 }) => {
-  const modeLabels: Record<ReplayGainMode, string> = {
-    Off: loc.settings.replaygainModeOff,
-    Track: loc.settings.replaygainModeTrack,
-    Album: loc.settings.replaygainModeAlbum,
-    Auto: loc.settings.replaygainModeAuto,
-  };
+  const modes: { value: ReplayGainMode; label: string }[] = [
+    { value: 'Off', label: loc.settings.replaygainModeOff },
+    { value: 'Track', label: loc.settings.replaygainModeTrack },
+    { value: 'Album', label: loc.settings.replaygainModeAlbum },
+    { value: 'Auto', label: loc.settings.replaygainModeAuto },
+  ];
   const active = replaygainMode !== 'Off';
-  const set = (
-    mode = replaygainMode,
-    preAmp = replaygainPreAmp,
-    fallback = replaygainFallbackGain,
-    preventClipping = replaygainPreventClipping,
-  ) => onSetReplayGain(mode, preAmp, fallback, preventClipping);
 
   return (
     <SettingsGroup
@@ -62,71 +56,67 @@ export const ReplayGainOption: React.FC<ReplayGainOptionProps> = ({
       actions={
         active && (
           <Badge tone="purple">
-            <Zap size={12} /> {modeLabels[replaygainMode]}
+            <Zap size={12} /> {modes.find((mode) => mode.value === replaygainMode)?.label}
           </Badge>
         )
       }
     >
-      {/* Normalisation modes: Off / Track / Album / Auto */}
-      <SettingRow
-        compact
+      <SegmentedRow
         title={loc.settings.replaygainTitle}
-        control={
-          <SegmentedControl
-            size="sm"
-            items={(['Off', 'Track', 'Album', 'Auto'] as const).map((m) => ({ value: m, label: modeLabels[m] }))}
-            value={replaygainMode}
-            onChange={(m) => set(m)}
-            label={loc.settings.replaygainTitle}
-          />
+        items={modes}
+        value={replaygainMode}
+        onChange={(mode) =>
+          onSetReplayGain(mode, replaygainPreAmp, replaygainFallbackGain, replaygainPreventClipping)
         }
       />
 
       {/* Pre-amps, clipping guard and live status: only while normalisation is on */}
       {active && (
-        <div className="flex flex-col gap-3 px-4 py-3">
-          <SliderRow
-            label={loc.settings.replaygainPreampTagged}
-            min={TAGGED_PREAMP_MIN_DB}
-            max={TAGGED_PREAMP_MAX_DB}
-            step={0.5}
-            value={replaygainPreAmp}
-            format={formatSignedDb}
-            onChange={(v) => set(replaygainMode, v)}
-          />
-          <SliderRow
-            label={loc.settings.replaygainPreampUntagged}
-            min={UNTAGGED_PREAMP_MIN_DB}
-            max={UNTAGGED_PREAMP_MAX_DB}
-            step={0.5}
-            value={replaygainFallbackGain}
-            format={formatSignedDb}
-            onChange={(v) => set(replaygainMode, replaygainPreAmp, v)}
-          />
-        </div>
-      )}
-      {active && (
-        <ToggleRow
-          icon={<ShieldCheck size={16} className="text-accent-green" />}
-          title={loc.settings.replaygainPreventClipping}
-          checked={replaygainPreventClipping}
-          onChange={(on) => set(replaygainMode, replaygainPreAmp, replaygainFallbackGain, on)}
-        />
-      )}
-      {active && (
-        <div className="flex items-center justify-between px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-1.5 text-fg-muted">
-            <span>{loc.settings.replaygainTargetAdjustment}:</span>
-            <strong className="font-mono text-fg">{formatSignedDb(replaygainStatus[0])}</strong>
+        <>
+          <div className="flex flex-col gap-3 px-4 py-3">
+            <SliderRow
+              label={loc.settings.replaygainPreampTagged}
+              min={TAGGED_PREAMP_MIN_DB}
+              max={TAGGED_PREAMP_MAX_DB}
+              step={0.5}
+              value={replaygainPreAmp}
+              format={formatSignedDb}
+              onChange={(preAmp) =>
+                onSetReplayGain(replaygainMode, preAmp, replaygainFallbackGain, replaygainPreventClipping)
+              }
+            />
+            <SliderRow
+              label={loc.settings.replaygainPreampUntagged}
+              min={UNTAGGED_PREAMP_MIN_DB}
+              max={UNTAGGED_PREAMP_MAX_DB}
+              step={0.5}
+              value={replaygainFallbackGain}
+              format={formatSignedDb}
+              onChange={(fallback) =>
+                onSetReplayGain(replaygainMode, replaygainPreAmp, fallback, replaygainPreventClipping)
+              }
+            />
           </div>
-          {replaygainStatus[2] ? (
-            <div className="flex items-center gap-1 font-semibold text-accent-green">
-              <ShieldCheck size={14} /> {loc.settings.replaygainLimiterActive}
+          <ToggleRow
+            icon={<ShieldCheck size={16} className="text-accent-green" />}
+            title={loc.settings.replaygainPreventClipping}
+            checked={replaygainPreventClipping}
+            onChange={(on) => onSetReplayGain(replaygainMode, replaygainPreAmp, replaygainFallbackGain, on)}
+          />
+          <div className="flex items-center justify-between px-4 py-2.5 text-xs">
+            <div className="flex items-center gap-1.5 text-fg-muted">
+              <span>{loc.settings.replaygainTargetAdjustment}:</span>
+              <strong className="font-mono text-fg">{formatSignedDb(replaygainStatus[0])}</strong>
             </div>
-          ) : (
-            <div className="flex items-center gap-1 text-fg-muted">{loc.settings.replaygainLimiterOff}</div>
-          )}
-        </div>
+            {replaygainStatus[2] ? (
+              <div className="flex items-center gap-1 font-semibold text-accent-green">
+                <ShieldCheck size={14} /> {loc.settings.replaygainLimiterActive}
+              </div>
+            ) : (
+              <div className="flex items-center gap-1 text-fg-muted">{loc.settings.replaygainLimiterOff}</div>
+            )}
+          </div>
+        </>
       )}
 
       {/* EBU R128 loudness scanner */}

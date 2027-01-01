@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { getTranslations } from '../../../i18n';
 import { invokeMock } from '../../../test/ipcMock';
-import { DEFAULT_PLAYBACK_STATUS } from '../../../types/player';
 import type { ArtistSummary, ArtistTracks, MergedArtist, TrackRecord } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
 import type { ArtistLibraryItem } from '../../../hooks/useArtistsIndex';
@@ -34,12 +33,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 async function openArtist(selectedArtistName: string | null, listed = selectedArtistName ?? '') {
+  const albums = [
+    { id: 1, title: 'Own album', album_artist: 'TENMON', year: 2020, cover_path: null },
+    { id: 2, title: 'Guest album', album_artist: 'Yui', year: 2021, cover_path: null },
+  ];
   const props = {
     loc,
-    albums: [
-      { id: 1, title: 'Own album', album_artist: 'TENMON', year: 2020, cover_path: null },
-      { id: 2, title: 'Guest album', album_artist: 'Yui', year: 2021, cover_path: null },
-    ],
+    albums,
+    albumById: new Map(albums.map((album) => [album.id, album])),
     libraryArtists: ['TENMON', '天門', 'Aiko', 'Various Artists'].map(summary),
     // The search of the page hides the other artists; the picker still offers them.
     filteredArtists: [artist(listed)],
@@ -49,12 +50,10 @@ async function openArtist(selectedArtistName: string | null, listed = selectedAr
     selectedArtistName,
     setSelectedArtistName: vi.fn(),
     loadLibrary: vi.fn(async () => {}),
-    handleAddUrisToQueue: vi.fn(async () => {}),
+    onQueueTracks: vi.fn(),
     handlePlayLibraryTrack: vi.fn(),
     handleShuffleAll: vi.fn(),
     showMessage: vi.fn(),
-    formatTime: String,
-    status: DEFAULT_PLAYBACK_STATUS,
   } as unknown as LibraryArtistsViewProps;
   await act(async () => {
     render(<LibraryArtistsView {...props} />);
@@ -104,7 +103,7 @@ describe('the tracks of an artist', () => {
 
     artistTracks = { own: [], guest };
     await click(screen.getByRole('button', { name: loc.library.addToQueue }));
-    expect(props.handleAddUrisToQueue).toHaveBeenCalledWith(['/m/2.flac']);
+    expect(props.onQueueTracks).toHaveBeenCalledWith(guest);
   });
 
   it('report a failed read', async () => {

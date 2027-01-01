@@ -1,6 +1,6 @@
 import type { TrackArtist } from '../../../types/library';
 
-export type ArtistSegment =
+type ArtistSegment =
   | { text: string; artistName: string }
   | { text: string; artistName: null };
 
@@ -69,5 +69,5 @@ export function buildArtistSegments(
 
 /** Name of the first primary credited artist, or the first credited artist if none is marked primary. */
 export function primaryArtistName(artists: readonly TrackArtist[]): string | null {
-  return artists.find((artist) => artist.role === 'primary')?.name ?? artists[0]?.name ?? null;
+  return artists.find((artist) => artist.role === 'primary')?.name ?? artists.at(0)?.name ?? null;
 }

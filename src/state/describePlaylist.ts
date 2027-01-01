@@ -3,6 +3,13 @@ export const DESCRIBE_PLAYLIST_EVENT = 'auralune:describe-playlist';
 /** A playlist was created outside the playlist manager, which should reload its list. */
 export const PLAYLISTS_CHANGED_EVENT = 'auralune:playlists-changed';
 
+declare global {
+  interface WindowEventMap {
+    [DESCRIBE_PLAYLIST_EVENT]: Event;
+    [PLAYLISTS_CHANGED_EVENT]: Event;
+  }
+}
+
 function announce(name: string): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new Event(name));

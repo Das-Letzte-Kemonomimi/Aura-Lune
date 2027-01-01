@@ -11,16 +11,18 @@ const rows = (...ids: string[]): QueueItem[] =>
 
 function setup(items: QueueItem[], selected: string[] = []) {
   const container = document.createElement('div');
+  const list = document.createElement('div');
   const onMoveSingle = vi.fn();
   const onMoveBatch = vi.fn();
   const selectedIds = new Set(selected);
   const hook = renderHook(
-    (list: QueueItem[]) =>
+    (shown: QueueItem[]) =>
       useQueuePointerDrag({
         enabled: true,
         containerRef: { current: container },
+        listboxRef: { current: list },
         rowStride: ROW,
-        items: list,
+        items: shown,
         displayIndices: null,
         selectedIds,
         onMoveSingle,
@@ -41,7 +43,7 @@ function setup(items: QueueItem[], selected: string[] = []) {
     );
   const moveToSlot = (slot: number) => fireEvent.pointerMove(window, { pointerId: 1, clientX: 20, clientY: slot * ROW });
   const drop = () => fireEvent.pointerUp(window, { pointerId: 1 });
-  return { ...hook, onMoveSingle, onMoveBatch, press, moveToSlot, drop };
+  return { ...hook, list, onMoveSingle, onMoveBatch, press, moveToSlot, drop };
 }
 
 describe('useQueuePointerDrag', () => {
@@ -61,6 +63,21 @@ describe('useQueuePointerDrag', () => {
     drag.rerender(rows('b', 'c', 'd'));
     drag.drop();
     expect(drag.onMoveBatch).toHaveBeenCalledWith([0, 1], 3);
+  });
+
+  it('finds the gap under the pointer at another interface scale', () => {
+    const drag = setup(rows('a', 'b', 'c', 'd', 'e'));
+    document.documentElement.style.zoom = '1.5';
+    Object.defineProperties(drag.list, { clientWidth: { value: 100 }, clientHeight: { value: 50 } });
+    drag.list.getBoundingClientRect = () => new DOMRect(0, 0, 150, 75);
+
+    drag.press(0, 'a');
+    // 30 px on screen are 20 px of the list: below its second row.
+    drag.moveToSlot(3);
+    drag.drop();
+    document.documentElement.style.zoom = '';
+
+    expect(drag.onMoveSingle).toHaveBeenCalledWith(0, 1);
   });
 
   it('drops the move when a dragged row is gone', () => {

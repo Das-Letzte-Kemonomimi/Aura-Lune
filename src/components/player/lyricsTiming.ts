@@ -9,7 +9,7 @@ import type { LyricReadings, LyricWord } from './lyricReadings';
 import type { LyricLineDto, LyricsDto } from './lyricsStore';
 
 /** The smallest piece that is highlighted on its own: a kana, a kanji or a word, with its spaces. */
-export interface TimedUnit {
+interface TimedUnit {
   text: string;
   startMs: number;
   endMs: number;
@@ -156,15 +156,15 @@ export function timeLyrics(
   const lineUnits = lines.map((line, i) => splitUnits(line.text, japanese, known[i]));
   const weights = lineUnits.map(totalWeight);
   const paces = lines.flatMap((line, i) => {
-    const until = line.end_ms ?? lines[i + 1]?.time_ms;
+    const until = line.end_ms ?? lines.at(i + 1)?.time_ms;
     return until !== undefined && weights[i] > 0 ? [(until - line.time_ms) / weights[i]] : [];
   });
   const pace = Math.min(MAX_PACE_MS, Math.max(MIN_PACE_MS, median(paces) ?? DEFAULT_PACE_MS));
 
   return lines.map((line, i) => {
-    const nextMs = lines[i + 1]?.time_ms ?? Infinity;
+    const nextMs = lines.at(i + 1)?.time_ms ?? Infinity;
     const lineEnd = line.end_ms ?? Math.min(nextMs, line.time_ms + Math.max(1, weights[i]) * pace * SLOW_LINE);
-    const words = line.words ?? [];
+    const { words = [] } = line;
     if (words.length === 0) {
       return { endMs: lineEnd, units: spread(lineUnits[i], line.time_ms, lineEnd) };
     }
@@ -173,7 +173,7 @@ export function timeLyrics(
       const pieces = splitUnits(word.text, japanese, known[i], offset);
       offset += word.text.length;
       const openEnd = Math.min(nextMs, Math.max(lineEnd, word.time_ms + Math.max(1, totalWeight(pieces)) * pace));
-      const end = word.end_ms ?? words[w + 1]?.time_ms ?? openEnd;
+      const end = word.end_ms ?? words.at(w + 1)?.time_ms ?? openEnd;
       return spread(pieces, word.time_ms, Math.max(word.time_ms, end));
     });
     return { endMs: units.at(-1)?.endMs ?? lineEnd, units };

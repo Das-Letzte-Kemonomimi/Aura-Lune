@@ -63,39 +63,54 @@ export function installCanvasMock(css = { width: 300, height: 100 }): CanvasMock
   const resizeCallbacks = new Set<() => void>();
 
   const gradient = { addColorStop: () => {} };
-  const ctxState: Record<string, unknown> = {};
-  const ctx = new Proxy(ctxState, {
-    get(target, prop: string) {
-      if (prop in target) return target[prop];
-      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') {
+  /** Each canvas has its own state, as in a browser; all of them record into `calls`. */
+  const createContext = (canvas: HTMLCanvasElement) => {
+    const ctxState: Record<string, unknown> = { canvas };
+    const savedStates: Array<Record<string, unknown>> = [];
+    return new Proxy(ctxState, {
+      get(target, prop: string) {
+        if (prop in target) return target[prop];
+        if (prop === 'createLinearGradient' || prop === 'createRadialGradient') {
+          return () => {
+            calls.push(prop);
+            return gradient;
+          };
+        }
+        if (prop === 'measureText') return () => ({ width: 0 });
+        if (prop === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+        if (prop === 'createImageData' || prop === 'getImageData') {
+          return (...args: number[]) => {
+            calls.push(prop);
+            // createImageData(w, h) or getImageData(x, y, w, h)
+            const [w, h] = args.slice(-2);
+            return { width: w, height: h, data: new Uint8ClampedArray(Math.max(0, w * h * 4)) };
+          };
+        }
         return () => {
           calls.push(prop);
-          return gradient;
+          if (prop === 'save') savedStates.push({ ...target });
+          const saved = prop === 'restore' ? savedStates.pop() : undefined;
+          if (!saved) return;
+          for (const key of Object.keys(target)) delete target[key];
+          Object.assign(target, saved);
         };
-      }
-      if (prop === 'measureText') return () => ({ width: 0 });
-      if (prop === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
-      if (prop === 'createImageData' || prop === 'getImageData') {
-        return (...args: number[]) => {
-          calls.push(prop);
-          // createImageData(w, h) or getImageData(x, y, w, h)
-          const [w, h] = args.slice(-2);
-          return { width: w, height: h, data: new Uint8ClampedArray(Math.max(0, w * h * 4)) };
-        };
-      }
-      return () => {
-        calls.push(prop);
-      };
-    },
-    set(target, prop: string, value) {
-      target[prop] = value;
-      return true;
-    },
-  }) as unknown as CanvasRenderingContext2D;
+      },
+      set(target, prop: string, value) {
+        target[prop] = value;
+        return true;
+      },
+    }) as unknown as CanvasRenderingContext2D;
+  };
+  const contexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
+  function getContextOf(this: HTMLCanvasElement): CanvasRenderingContext2D {
+    const ctx = contexts.get(this) ?? createContext(this);
+    contexts.set(this, ctx);
+    return ctx;
+  }
 
   const getContext = vi
     .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    .mockImplementation((() => ctx) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    .mockImplementation(getContextOf as never);
 
   const protoDescriptors = {
     width: Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width'),

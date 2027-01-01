@@ -1,6 +1,6 @@
 /** Fixed-size spark pool for the scene visualizers: struct-of-arrays, no allocation after construction. */
 
-export const PARTICLE_CAPACITY = 256;
+const PARTICLE_CAPACITY = 256;
 
 export class ParticlePool {
   readonly capacity: number;
@@ -17,14 +17,14 @@ export class ParticlePool {
   private cursor = 0;
 
   constructor(capacity = PARTICLE_CAPACITY) {
-    this.capacity = Math.max(1, Math.floor(capacity));
-    this.x = new Float32Array(this.capacity);
-    this.y = new Float32Array(this.capacity);
-    this.vx = new Float32Array(this.capacity);
-    this.vy = new Float32Array(this.capacity);
-    this.life = new Float32Array(this.capacity);
-    this.maxLife = new Float32Array(this.capacity);
-    this.color = new Uint8Array(this.capacity);
+    this.capacity = capacity;
+    this.x = new Float32Array(capacity);
+    this.y = new Float32Array(capacity);
+    this.vx = new Float32Array(capacity);
+    this.vy = new Float32Array(capacity);
+    this.life = new Float32Array(capacity);
+    this.maxLife = new Float32Array(capacity);
+    this.color = new Uint8Array(capacity);
   }
 
   spawn(x: number, y: number, vx: number, vy: number, life: number, color: number): void {
@@ -57,16 +57,5 @@ export class ParticlePool {
       if (this.life[i] > 0) alive++;
     }
     return alive;
-  }
-
-  get alive(): number {
-    let n = 0;
-    for (let i = 0; i < this.capacity; i++) if (this.life[i] > 0) n++;
-    return n;
-  }
-
-  clear(): void {
-    this.life.fill(0);
-    this.cursor = 0;
   }
 }

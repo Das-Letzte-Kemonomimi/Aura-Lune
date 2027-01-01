@@ -18,12 +18,12 @@ interface CollectionTrackListProps {
   collection: CollectionDetail;
   tracks: CatalogItem[];
   /** The addresses of the playing song, see `usePlayingCatalogUris`. */
-  playingUris?: readonly string[];
-  startingItemId?: string | null;
+  playingUris: readonly string[];
+  startingItemId: string | null;
   playlist?: OpenServerPlaylist;
   onPlay: (index: number) => void;
   onQueue: (track: CatalogItem, mode: QueueInsertMode) => void;
-  onDownload?: (target: DownloadTarget) => void;
+  onDownload: (target: DownloadTarget) => void;
 }
 
 /** The tracks of an album, playlist or artist page, under column headings. */
@@ -64,7 +64,7 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
               playlist={playlist}
               track={track}
               index={idx}
-              isCurrent={playingUris?.includes(buildProviderTrackUri(track.provider_id, track.id)) ?? false}
+              isCurrent={playingUris.includes(buildProviderTrackUri(track.provider_id, track.id))}
               isStarting={startingItemId === track.id}
               showCover={!isAlbum}
               album={showAlbum ? 'column' : 'hidden'}

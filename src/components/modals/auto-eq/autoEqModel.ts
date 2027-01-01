@@ -14,7 +14,7 @@ export const NO_FILTERS: AutoEqFilters = { query: '', form: ALL, source: ALL, br
 
 /** The manufacturer is the first word of a model name ("Sennheiser HD 600" -> "Sennheiser"). */
 export function brandOf(name: string): string {
-  return name.trim().split(/\s+/)[0] ?? '';
+  return name.trim().split(/\s+/)[0];
 }
 
 /** Brands with at least `minCount` models, most models first, at most `max` of them. */

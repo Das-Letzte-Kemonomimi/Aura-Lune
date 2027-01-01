@@ -19,7 +19,7 @@ const toneBorders: Record<ToneOrNeutral, string> = {
   red: 'border border-accent-red/25 bg-accent-red/10',
 };
 
-export interface SkeletonProps extends React.ComponentProps<'div'> {
+interface SkeletonProps extends React.ComponentProps<'div'> {
   shape?: keyof typeof shapeClasses;
   tone?: ToneOrNeutral;
 }
@@ -43,23 +43,13 @@ export function Skeleton({
   );
 }
 
-export interface SkeletonLoadingPillProps {
-  label: string;
-  className?: string;
-}
-
 /**
  * Compact status pill with animated mini equalizer bars shown in the header of a
  * view skeleton while the chunk or data renders in the background.
  */
-export function SkeletonLoadingPill({ label, className }: SkeletonLoadingPillProps) {
+export function SkeletonLoadingPill({ label }: { label: string }) {
   return (
-    <div
-      className={cn(
-        'inline-flex items-center gap-2 rounded-full border border-line-accent/45 bg-black/35 px-3 py-1 text-xs font-semibold text-fg-secondary',
-        className,
-      )}
-    >
+    <div className="inline-flex items-center gap-2 rounded-full border border-line-accent/45 bg-black/35 px-3 py-1 text-xs font-semibold text-fg-secondary">
       <EqBars />
       <span className="truncate">{label}</span>
     </div>

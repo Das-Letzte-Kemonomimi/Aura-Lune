@@ -5,7 +5,6 @@ import {
   IconButton,
   OptionCard,
   SearchableSelect,
-  SegmentedControl,
   SettingRow,
   SettingsGroup,
   SliderRow,
@@ -20,7 +19,7 @@ import { useFontSize, useSystemFonts, useUiFont } from '../../hooks/useTypograph
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize } from '../../utils/typography';
 import { NavTabsPicker } from './appearance/NavTabsPicker';
 import { ThemesGroup, type ThemesGroupProps } from './appearance/ThemesGroup';
-import { VolumeOsdRow } from './appearance/VolumeOsdRow';
+import { SegmentedRow, SelectRow } from './ChoiceRow';
 import { PlayerBarSettingsGroup } from './PlayerBarSettingsGroup';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
@@ -53,6 +52,8 @@ export interface AppearanceSettingsViewProps extends ThemesGroupProps {
   onSetVolumeOsdPosition: (position: VolumeOsdPosition) => void;
 }
 
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
 export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   loc,
   buttonGlowEnabled,
@@ -60,13 +61,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   uiScale,
   onResetScale,
   onSelectScale,
-  themes,
-  currentTheme,
-  onSelectTheme,
-  onImportTheme,
-  onExportTheme,
-  onDeleteTheme,
-  onRestoreTheme,
   customBgPath,
   onCustomBgPathChange,
   themeBgImage,
@@ -83,6 +77,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   onSelectIconStyle,
   volumeOsdPosition,
   onSetVolumeOsdPosition,
+  ...themesProps
 }) => {
   const isBrightWallpaper = useIsBrightWallpaper(themeBgImage);
   const [ambienceOpacity, setAmbienceOpacity] = useAmbienceOpacity();
@@ -98,13 +93,9 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
     { value: '', label: loc.settings.fontDefault },
     ...fontFamilies.map((family) => ({ value: family, label: family })),
   ];
-  const [isDraggingWallpaper, setIsDraggingWallpaper] = useState<boolean>(false);
+  const [isDraggingWallpaper, setIsDraggingWallpaper] = useState(false);
+  const isDropTarget = isDraggingWallpaper || isExternalWallpaperDrag;
   const id = useId();
-
-  const handleInternalDrop = (e: React.DragEvent) => {
-    setIsDraggingWallpaper(false);
-    onWallpaperDrop(e);
-  };
 
   const setDragging = (dragging: boolean) => (e: React.DragEvent) => {
     e.preventDefault();
@@ -113,22 +104,15 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   };
 
   const scaleOptions = [
-    { scale: 1.0, label: loc.settings.uiScale100Label },
-    { scale: 1.1, label: loc.settings.uiScale110Label },
-    { scale: 1.2, label: loc.settings.uiScale120Label },
-    { scale: 1.3, label: loc.settings.uiScale130Label },
+    { value: 1.0, label: loc.settings.uiScale100Label },
+    { value: 1.1, label: loc.settings.uiScale110Label },
+    { value: 1.2, label: loc.settings.uiScale120Label },
+    { value: 1.3, label: loc.settings.uiScale130Label },
   ];
-  const selectedScale = scaleOptions.find((item) => Math.abs(uiScale - item.scale) < 0.03);
 
   const pageWidthOptions = [
     { value: 'centered', label: loc.settings.pageWidthCentered, column: 'w-1/2' },
     { value: 'wide', label: loc.settings.pageWidthWide, column: 'w-full' },
-  ] as const;
-
-  const backgroundVisualsOptions = [
-    { value: 'slow', label: loc.settings.backgroundVisualsSlow },
-    { value: 'freeze', label: loc.settings.backgroundVisualsFreeze },
-    { value: 'full', label: loc.settings.backgroundVisualsFull },
   ] as const;
 
   const iconStyles = [
@@ -150,16 +134,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
 
   return (
     <SettingsPage title={loc.settings.nav.appearance} icon={<Palette />}>
-      <ThemesGroup
-        loc={loc}
-        themes={themes}
-        currentTheme={currentTheme}
-        onSelectTheme={onSelectTheme}
-        onImportTheme={onImportTheme}
-        onExportTheme={onExportTheme}
-        onDeleteTheme={onDeleteTheme}
-        onRestoreTheme={onRestoreTheme}
-      />
+      <ThemesGroup loc={loc} {...themesProps} />
 
       {/* Width of the main views */}
       <SettingsGroup label={loc.settings.pageWidthTitle}>
@@ -237,56 +212,49 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
       </SettingsGroup>
 
       <SettingsGroup label={loc.settings.group.interface}>
-        {/* UI scale */}
-        <SettingRow
-          compact
+        <SegmentedRow
+          stacked
           title={loc.settings.uiScaleLayoutTitle}
-          control={
+          action={
             <Button variant="ghost" size="sm" onClick={onResetScale} disabled={uiScale === 1.0}>
               {loc.settings.uiScaleReset}
             </Button>
           }
-        >
-          <SegmentedControl
-            size="sm"
-            label={loc.settings.uiScaleLayoutTitle}
-            items={scaleOptions.map((item) => ({ value: String(item.scale), label: item.label }))}
-            value={selectedScale ? String(selectedScale.scale) : ''}
-            onChange={(v) => onSelectScale(Number(v))}
-            className="flex-wrap"
-          />
-        </SettingRow>
-
-        {/* Entries of the main navigation bar */}
-        <NavTabsPicker loc={loc} />
-
-        {/* Floating volume HUD */}
-        <VolumeOsdRow loc={loc} value={volumeOsdPosition} onChange={onSetVolumeOsdPosition} />
-
-        {/* Button hover glow */}
-        <ToggleRow
-          title={loc.settings.buttonHoverGlowTitle}
-          checked={buttonGlowEnabled}
-          onChange={onToggleGlow}
+          items={scaleOptions}
+          value={scaleOptions.find((option) => Math.abs(uiScale - option.value) < 0.03)?.value}
+          onChange={onSelectScale}
         />
-
+        <NavTabsPicker loc={loc} />
+        <SelectRow
+          title={loc.settings.volumeOsdPosTitle}
+          description={loc.settings.volumeOsdPosDesc}
+          value={volumeOsdPosition}
+          options={[
+            { value: 'bottom-right', label: loc.settings.volumeOsdBottomRight },
+            { value: 'bottom-center', label: loc.settings.volumeOsdBottomCenter },
+            { value: 'bottom-left', label: loc.settings.volumeOsdBottomLeft },
+            { value: 'center', label: loc.settings.volumeOsdCenter },
+            { value: 'top-right', label: loc.settings.volumeOsdTopRight },
+            { value: 'top-left', label: loc.settings.volumeOsdTopLeft },
+            { value: 'off', label: loc.settings.volumeOsdOff },
+          ]}
+          onChange={onSetVolumeOsdPosition}
+        />
+        <ToggleRow title={loc.settings.buttonHoverGlowTitle} checked={buttonGlowEnabled} onChange={onToggleGlow} />
         {/* Visuals while another window has the focus */}
-        <SettingRow
-          compact
+        <SegmentedRow
+          stacked
           title={loc.settings.backgroundVisualsTitle}
           description={loc.settings.backgroundVisualsDesc}
-        >
-          <SegmentedControl
-            size="sm"
-            label={loc.settings.backgroundVisualsTitle}
-            items={backgroundVisualsOptions}
-            value={backgroundVisuals}
-            onChange={setBackgroundVisuals}
-            className="flex-wrap"
-          />
-        </SettingRow>
+          items={[
+            { value: 'slow', label: loc.settings.backgroundVisualsSlow },
+            { value: 'freeze', label: loc.settings.backgroundVisualsFreeze },
+            { value: 'full', label: loc.settings.backgroundVisualsFull },
+          ]}
+          value={backgroundVisuals}
+          onChange={setBackgroundVisuals}
+        />
 
-        {/* App icon style (Neon Lineout vs Classic Anime) */}
         <SettingRow compact title={loc.settings.appIconTitle}>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(56),1fr))] gap-2">
             {iconStyles.map((opt) => {
@@ -326,17 +294,20 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
               data-wallpaper-dropzone="true"
               onDragOver={setDragging(true)}
               onDragLeave={setDragging(false)}
-              onDrop={handleInternalDrop}
+              onDrop={(e) => {
+                setIsDraggingWallpaper(false);
+                onWallpaperDrop(e);
+              }}
               onClick={onPickWallpaperFromDisk}
               className={cn(
                 'flex items-center justify-center gap-3 rounded-xl border-2 border-dashed px-4 py-4',
-                isDraggingWallpaper || isExternalWallpaperDrag ? highlightTones.pink : 'border-line bg-ink/20',
+                isDropTarget ? highlightTones.pink : 'border-line bg-ink/20',
               )}
             >
               <span
                 className={cn(
                   'flex size-9 shrink-0 items-center justify-center rounded-full',
-                  isDraggingWallpaper || isExternalWallpaperDrag ? iconTileTones.pink : iconTileTones.cyan,
+                  isDropTarget ? iconTileTones.pink : iconTileTones.cyan,
                 )}
               >
                 <UploadCloud size={20} />
@@ -399,7 +370,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             max={0.9}
             step={0.05}
             value={themeOverlay}
-            format={(v) => `${Math.round(v * 100)}%`}
+            format={percent}
             onChange={onThemeOverlayChange}
           />
           {isBrightWallpaper && themeOverlay < BRIGHT_WALLPAPER_MIN_DIM && (
@@ -411,7 +382,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             max={1}
             step={0.05}
             value={surfaceOpacity}
-            format={(v) => `${Math.round(v * 100)}%`}
+            format={percent}
             onChange={setSurfaceOpacity}
           />
           <SliderRow
@@ -420,7 +391,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             max={1}
             step={0.05}
             value={ambienceOpacity}
-            format={(v) => `${Math.round(v * 100)}%`}
+            format={percent}
             onChange={setAmbienceOpacity}
           />
           <SliderRow

@@ -80,7 +80,7 @@ describe('Popover', () => {
   describe('fixed', () => {
     const renderFixed = (rect: Partial<DOMRect>, onClose = vi.fn()) => {
       const original = HTMLElement.prototype.getBoundingClientRect;
-      HTMLElement.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}), ...rect }) as DOMRect;
+      HTMLElement.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}), ...rect });
       render(
         <Popover open onClose={onClose} fixed align="end" label="More" trigger={<button type="button">More</button>}>
           <MenuItem>Rename</MenuItem>

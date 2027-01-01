@@ -1,22 +1,20 @@
 import React from 'react';
-import type { Translations, Language } from '../../i18n';
-import { useStableCallback } from '../../hooks/useStableCallback';
+import type { Translations } from '../../i18n';
 import { useLiveVolume } from '../../state/livePlayback';
 import type { SpectralBandTriple } from '../../types/analysis';
 import type { PlaybackStatus } from '../../types/player';
 import { cn } from '../../utils/cn';
-import { formatTime } from '../../utils/timeFormat';
 import { PlayerCounter } from '../../views/player/sections/PlayerCounter';
 import { IconButton } from '../ui';
 import { Disc, Maximize2, Pause, Play, SkipBack, SkipForward } from '../ui/icons';
 import { CoverLoadingOverlay } from './CoverLoadingOverlay';
 import { Lamp } from './Lamp';
+import type { SeekHandlers } from './useWaveformDrag';
 import { VolumeIcon, VolumeSlider } from './VolumeSlider';
 import { WaveformCanvas } from './WaveformCanvas';
 
-export interface MiniPlayerWidgetProps {
+export interface MiniPlayerWidgetProps extends Required<SeekHandlers> {
   loc: Translations;
-  language: Language;
   title: string;
   artist: string;
   album?: string | null;
@@ -31,65 +29,12 @@ export interface MiniPlayerWidgetProps {
   onPlayPause: () => void;
   onPrev: () => void;
   onNext: () => void;
-  onSeek: (positionMs: number) => void;
-  onSeekPreview?: (positionMs: number) => void;
-  onSeekCommit?: (positionMs: number) => void;
-  onSeekCancel?: () => void;
   onVolumeChange: (volume: number, immediate?: boolean) => void;
   /** Mute / unmute that remembers the last level (`usePlaybackController().handleToggleMute`). */
   onToggleMute: () => void;
   formatVolumeValue: (gain: number, unit?: 'percent' | 'db') => string;
   onRestore: () => void;
 }
-
-const WAVE_HEIGHT = 28;
-const NO_PEAKS: number[] = [];
-
-type MiniWaveProps = Pick<
-  MiniPlayerWidgetProps,
-  'language' | 'status' | 'waveformPeaks' | 'waveformBands' | 'isWaveformLoading' | 'onSeek' | 'onSeekPreview' | 'onSeekCommit' | 'onSeekCancel'
->;
-
-/** The seek bar. */
-const MiniWave: React.FC<MiniWaveProps> = ({
-  language,
-  status,
-  waveformPeaks,
-  waveformBands,
-  isWaveformLoading,
-  onSeek,
-  onSeekPreview,
-  onSeekCommit,
-  onSeekCancel,
-}) => {
-  const durationMs = status.duration_ms || 0;
-  const toMs = (fraction: number) => Math.round(fraction * durationMs);
-  const seek = useStableCallback((fraction: number) => onSeek(toMs(fraction)));
-  const previewSeek = useStableCallback((fraction: number) => onSeekPreview?.(toMs(fraction)));
-  const commitSeek = useStableCallback((fraction: number) => onSeekCommit?.(toMs(fraction)));
-  return (
-    <WaveformCanvas
-      compact
-      peaks={waveformPeaks ?? NO_PEAKS}
-      spectralBands={waveformBands ?? undefined}
-      isLoading={isWaveformLoading}
-      isPlaying={status.state === 'Playing'}
-      followLivePlayback
-      progress={durationMs > 0 ? (status.position_ms / durationMs) * 100 : 0}
-      durationMs={durationMs}
-      positionMs={status.position_ms}
-      height={WAVE_HEIGHT}
-      colorPlayedStart="var(--accent-pink)"
-      colorPlayedEnd="var(--accent-purple)"
-      showStyleSelector={false}
-      currentLang={language}
-      onSeek={seek}
-      onSeekPreview={onSeekPreview && previewSeek}
-      onSeekCommit={onSeekCommit && commitSeek}
-      onSeekCancel={onSeekCancel}
-    />
-  );
-};
 
 type MiniVolumeProps = Pick<MiniPlayerWidgetProps, 'loc' | 'onVolumeChange' | 'onToggleMute' | 'formatVolumeValue'> & {
   volumeFallback: number;
@@ -120,7 +65,6 @@ const MiniVolume: React.FC<MiniVolumeProps> = ({ loc, onVolumeChange, onToggleMu
  */
 export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
   loc,
-  language,
   title,
   artist,
   album,
@@ -134,7 +78,6 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
   onPlayPause,
   onPrev,
   onNext,
-  onSeek,
   onSeekPreview,
   onSeekCommit,
   onSeekCancel,
@@ -185,16 +128,19 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
                 {dspChange && <Lamp tone="cyan" title={`DSP ${dspChange}`}>{dspChange}</Lamp>}
               </div>
             </div>
-            <PlayerCounter loc={loc} formatTime={formatTime} fallbackPositionMs={status.position_ms} durationMs={status.duration_ms} />
+            <PlayerCounter loc={loc} status={status} />
           </div>
           <div className="[@container(height<8.5rem)]:hidden">
-            <MiniWave
-              language={language}
-              status={status}
-              waveformPeaks={waveformPeaks}
-              waveformBands={waveformBands}
-              isWaveformLoading={isWaveformLoading}
-              onSeek={onSeek}
+            <WaveformCanvas
+              compact
+              loc={loc}
+              peaks={waveformPeaks}
+              spectralBands={waveformBands}
+              isLoading={isWaveformLoading}
+              isPlaying={isPlaying}
+              durationMs={status.duration_ms || 0}
+              positionMs={status.position_ms}
+              height={28}
               onSeekPreview={onSeekPreview}
               onSeekCommit={onSeekCommit}
               onSeekCancel={onSeekCancel}

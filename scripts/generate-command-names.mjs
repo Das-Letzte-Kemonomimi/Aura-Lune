@@ -4,10 +4,8 @@
 //
 // Run after adding or removing a command:  npm run gen:commands
 // `src-tauri/tests/it/ipc_contract_test.rs` checks that the file stays in sync.
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { syncCommandNames } from './ipc-sync.mjs';
+import { ROOT } from './lib/cli.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const names = syncCommandNames(root);
+const names = syncCommandNames(ROOT);
 console.log(`Wrote ${names.length} command names to src/api/commands.generated.ts`);

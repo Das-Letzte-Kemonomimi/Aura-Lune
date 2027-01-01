@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { Check, ChevronRight, Headphones } from '../../ui/icons';
+import { ChevronRight, Headphones } from '../../ui/icons';
 import type { Translations } from '../../../i18n';
 import { useFontDelta } from '../../../hooks/useTypography';
 import { useVirtualScroll } from '../../../hooks/useVirtualScroll';
 import type { AutoEqProfile } from '../../../utils/autoEqDatabase';
+import { cn } from '../../../utils/cn';
 import { growRowHeight } from '../../../utils/typography';
-import { Badge, EmptyState, OptionCard } from '../../ui';
+import { EmptyState, OptionCard } from '../../ui';
 
 const ROW_HEIGHT_PX = 54;
 const ROW_GAP_PX = 6;
@@ -13,12 +14,10 @@ const ROW_GAP_PX = 6;
 /** What a row shows: the built-in profiles and the online entries both fit. */
 export type AutoEqRow = Pick<AutoEqProfile, 'id' | 'name' | 'source' | 'rig'>;
 
-export interface AutoEqProfileListProps {
+interface AutoEqProfileListProps {
   loc: Translations;
   rows: readonly AutoEqRow[];
   selectedId: string | null;
-  /** Id of the profile applied from this dialog, if any. */
-  appliedId: string | null;
   onSelect: (id: string) => void;
   /** Changing this scrolls the list back to the top (new search or filter). */
   resetKey: string;
@@ -31,7 +30,6 @@ export const AutoEqProfileList: React.FC<AutoEqProfileListProps> = ({
   loc,
   rows,
   selectedId,
-  appliedId,
   onSelect,
   resetKey,
   footer,
@@ -46,7 +44,7 @@ export const AutoEqProfileList: React.FC<AutoEqProfileListProps> = ({
   });
 
   useEffect(() => {
-    scrollRef.current?.scrollTo?.({ top: 0 });
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [resetKey]);
 
   return (
@@ -79,14 +77,7 @@ export const AutoEqProfileList: React.FC<AutoEqProfileListProps> = ({
                     {profile.rig ? ` • ${profile.rig}` : ''}
                   </span>
                 </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  {profile.id === appliedId && (
-                    <Badge tone="green" size="xs">
-                      <Check size={12} /> {loc.autoEq.active}
-                    </Badge>
-                  )}
-                  <ChevronRight size={16} className={isSelected ? 'text-accent-purple' : 'text-fg-muted'} />
-                </span>
+                <ChevronRight size={16} className={cn('shrink-0', isSelected ? 'text-accent-purple' : 'text-fg-muted')} />
               </OptionCard>
             );
           })}

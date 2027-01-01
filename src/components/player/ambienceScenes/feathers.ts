@@ -1,3 +1,4 @@
+import { withStops } from '../canvasArt';
 import type { AmbienceScene, AmbienceStage } from './stage';
 import { tumbleScene } from './tumble';
 
@@ -63,9 +64,10 @@ function paintFeather(ctx: CanvasRenderingContext2D, { tip, base, barb, quill, d
 
   const left = vaneEdge(-1, size);
   const right = vaneEdge(1, size).reverse();
-  const gradient = ctx.createLinearGradient(0, size * 0.3, 0, -size * 0.48);
-  gradient.addColorStop(0, base);
-  gradient.addColorStop(1, tip);
+  const gradient = withStops(ctx.createLinearGradient(0, size * 0.3, 0, -size * 0.48), [
+    [0, base],
+    [1, tip],
+  ]);
   ctx.fillStyle = gradient;
   ctx.lineJoin = 'round';
   ctx.beginPath();

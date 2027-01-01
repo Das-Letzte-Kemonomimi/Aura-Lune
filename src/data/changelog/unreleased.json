@@ -14,6 +14,46 @@
     {
       "en": "Songs you open or drop onto the app now show up under their artists straight away.",
       "pl": "Utwory otwierane w aplikacji lub upuszczane na nią od razu pojawiają się przy swoich wykonawcach."
+    },
+    {
+      "en": "Songs added to a shuffled queue after a restart no longer make the app skip most of the queue, and “Remove played”, playing next after a radio station and undoing a removal now work correctly with shuffle on.",
+      "pl": "Dodanie utworów do tasowanej kolejki po ponownym uruchomieniu nie pomija już większości kolejki, a „usuń odtworzone”, następny utwór po radiu i cofanie usunięcia działają poprawnie przy włączonym losowaniu."
+    },
+    {
+      "en": "Switches and dialogs no longer pretend a change was saved when it was not: they go back or stay open and tell you what went wrong.",
+      "pl": "Przełączniki i okna nie udają już, że zmiana została zapisana, gdy tak się nie stało: wracają do poprzedniego stanu albo pozostają otwarte i mówią, co poszło nie tak."
+    },
+    {
+      "en": "When you quickly change songs, albums or search results, covers, bookmarks, waveforms and cover matches of the previous one no longer show up on the new one.",
+      "pl": "Przy szybkiej zmianie utworów, albumów lub wyników wyszukiwania okładki, zakładki, wykresy fali i dopasowania poprzedniej pozycji nie pojawiają się już przy nowej."
+    },
+    {
+      "en": "Bass Boost comes back at the level you set after a restart, and loading a sound preset updates the highlighted vibe.",
+      "pl": "Po ponownym uruchomieniu Bass Boost wraca na ustawiony poziom, a wczytanie presetu dźwięku aktualizuje podświetlony klimat."
+    },
+    {
+      "en": "More album covers are found in online stores, and covers and loudness saved for streamed songs are no longer lost at times.",
+      "pl": "W sklepach internetowych znajduje się więcej okładek albumów, a zapisane okładki i głośność utworów strumieniowanych nie giną już czasami."
+    },
+    {
+      "en": "The tempo written in MP3 and M4A tags is now read, lyrics with “mm:ss:xx” times keep their exact timing, and Navidrome playlists are found with accented capital letters too.",
+      "pl": "Tempo zapisane w tagach MP3 i M4A jest teraz odczytywane, teksty z czasami „mm:ss:xx” zachowują dokładną synchronizację, a playlisty Navidrome znajdują się także przy wielkich literach ze znakami diakrytycznymi."
+    },
+    {
+      "en": "Dragging songs in the queue lands on the right row at every interface size, and the separate Downloads window uses your language and no longer queues finished songs twice.",
+      "pl": "Przeciąganie utworów w kolejce trafia we właściwy wiersz przy każdym rozmiarze interfejsu, a osobne okno Pobierania używa Twojego języka i nie dodaje już ukończonych utworów dwa razy."
+    },
+    {
+      "en": "Soundscapes and the lo-fi effect no longer stay silent after being switched off and on quickly.",
+      "pl": "Pejzaże dźwiękowe i efekt lo-fi nie milkną już po szybkim wyłączeniu i ponownym włączeniu."
+    },
+    {
+      "en": "Saving lyrics or a playlist file can no longer leave a half-written file behind when it is interrupted.",
+      "pl": "Przerwany zapis tekstu utworu lub pliku playlisty nie zostawia już uszkodzonego, niepełnego pliku."
+    },
+    {
+      "en": "The messages after adding files, connecting ListenBrainz or changing the Discord application are now in your language.",
+      "pl": "Komunikaty po dodaniu plików, połączeniu z ListenBrainz i zmianie aplikacji Discord są teraz w Twoim języku."
     }
   ]
 }

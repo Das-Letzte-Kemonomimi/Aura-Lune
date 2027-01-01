@@ -19,7 +19,7 @@ import {
 } from '../ui';
 import { Play, Save, Sparkles } from '../ui/icons';
 
-export interface DescribePlaylistModalProps {
+interface DescribePlaylistModalProps {
   loc: Translations;
   showMessage: (message: string, isError?: boolean) => void;
   onClose: () => void;

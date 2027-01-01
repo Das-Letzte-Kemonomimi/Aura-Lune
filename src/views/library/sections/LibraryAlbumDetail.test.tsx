@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import { getTranslations } from '../../../i18n';
 import { broadcastTrackUpdate } from '../../../state/trackUpdates';
 import { invokeMock } from '../../../test/ipcMock';
-import { DEFAULT_PLAYBACK_STATUS, type AlbumRecord, type TrackRecord } from '../../../types/player';
+import type { AlbumRecord, TrackRecord } from '../../../types/player';
 import { LibraryAlbumDetail, type LibraryAlbumDetailProps } from './LibraryAlbumDetail';
 
 const loc = getTranslations('en');
@@ -45,10 +45,7 @@ function makeProps(overrides: Partial<LibraryAlbumDetailProps> = {}): LibraryAlb
     libraryVersion: 0,
     activeTrackId: null,
     currentPlayingTrack: null,
-    status: DEFAULT_PLAYBACK_STATUS,
     loc,
-    t: loc,
-    formatTime: (ms) => `${Math.floor(ms / 60_000)}:00`,
     handleBackFromAlbumDetail: vi.fn(),
     handleOpenCoverPicker: vi.fn(),
     handlePlayAlbum: vi.fn(),
@@ -59,8 +56,7 @@ function makeProps(overrides: Partial<LibraryAlbumDetailProps> = {}): LibraryAlb
     handleToggleFavorite: vi.fn(),
     handleAddTrackToQueue: vi.fn(),
     setTagEditorTrack: vi.fn(),
-    setCreateStemProjectTrack: vi.fn(),
-    setIsCreateStemProjectOpen: vi.fn(),
+    openCreateStemProject: vi.fn(),
     ...overrides,
   };
 }

@@ -12,7 +12,7 @@ it('says why the songs could not be read and tries again once per click', async 
   render(<LibraryLoadError loc={loc} message="database is locked" onRetry={onRetry} />);
   expect(screen.getByRole('alert').textContent).toContain('database is locked');
 
-  const button = screen.getByRole('button', { name: loc.library.retryLoad }) as HTMLButtonElement;
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: loc.library.retryLoad });
   fireEvent.click(button);
   expect(button.disabled).toBe(true);
   finish();

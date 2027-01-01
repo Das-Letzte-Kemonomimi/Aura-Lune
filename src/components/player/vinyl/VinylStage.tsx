@@ -20,7 +20,7 @@ const GLOW_BOX = stageBox(RECORD.center.x - GLOW_SIZE / 2, RECORD.center.y - GLO
 const DISH_SIZE = RECORD.diameter + DISH_RIM * 2;
 const DISH_BOX = stageBox(RECORD.center.x - DISH_SIZE / 2, RECORD.center.y - DISH_SIZE / 2, DISH_SIZE, DISH_SIZE);
 
-export interface VinylStageProps {
+interface VinylStageProps {
   coverUrl?: string | null;
   isCoverLoading?: boolean;
   isPlaying: boolean;
@@ -42,7 +42,8 @@ export interface VinylStageProps {
  * label, turning while playing, and a tonearm at the top right that tracks the song. The stage is square and
  * scales with its width.
  */
-const VinylStageBase: React.FC<VinylStageProps> = ({
+/** Memoised: all props are primitives or stable callbacks, so live-position re-renders of the parent skip it. */
+export const VinylStage = React.memo(function VinylStage({
   coverUrl,
   isCoverLoading,
   isPlaying,
@@ -52,7 +53,7 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
   onTogglePlayPause,
   label,
   className,
-}) => {
+}: VinylStageProps) {
   const [reduceMotion] = useState(prefersReducedMotion);
   const armAngle = tonearmAngle({ playing: isPlaying, rpm, progress });
 
@@ -92,7 +93,7 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
         style={DISH_BOX}
       />
 
-      <VinylRecord geometry={RECORD} coverUrl={coverUrl} isCoverLoading={isCoverLoading} isPlaying={isPlaying} platterRef={platterRef} />
+      <VinylRecord coverUrl={coverUrl} isCoverLoading={isCoverLoading} isPlaying={isPlaying} platterRef={platterRef} />
       <VinylTonearm angle={armAngle} isPlaying={isPlaying} />
 
       {onTogglePlayPause && (
@@ -115,7 +116,4 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
       )}
     </div>
   );
-};
-
-/** Memoised: all props are primitives or stable callbacks, so live-position re-renders of the parent skip it. */
-export const VinylStage = React.memo(VinylStageBase);
+});

@@ -4,10 +4,10 @@ import { CamelotWheel } from '../../../components/charts/CamelotWheel';
 import { ColumnChart } from '../../../components/charts/ColumnChart';
 import { ProgressBar, SegmentedControl } from '../../../components/ui';
 import { Headphones, Music, Waves } from '../../../components/ui/icons';
-import { usePersistedState } from '../../../hooks/usePersistedState';
+import { parseOneOf, usePersistedState } from '../../../hooks/usePersistedState';
 import type { LabelMs } from '../../../types/recap';
 import { fmt } from '../../../utils/fmt';
-import { ERA_GRANULARITY_STORAGE_KEY, buildEraBuckets, parseEraGranularity, type EraGranularity } from '../eraModel';
+import { ERA_GRANULARITIES, ERA_GRANULARITY_STORAGE_KEY, buildEraBuckets, type EraGranularity } from '../eraModel';
 import { ChartTitle, PanelHint, SectionFrame } from '../sections/SectionFrame';
 import type { SectionProps } from '../sections/sectionProps';
 import { TempoAnalysisProgress } from '../sections/TempoAnalysisProgress';
@@ -23,7 +23,7 @@ export interface SoundTabProps extends SectionProps {
 function GenresAndEras({ recap, loc, format }: SectionProps) {
   const { sound, tops } = recap;
   const [eraStep, setEraStep] = usePersistedState<EraGranularity>(ERA_GRANULARITY_STORAGE_KEY, '10y', {
-    parse: parseEraGranularity,
+    parse: parseOneOf(ERA_GRANULARITIES),
   });
   const eras = useMemo(
     () => buildEraBuckets(sound, eraStep, loc.stats.decadeName),

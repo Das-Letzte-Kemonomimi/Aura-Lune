@@ -36,7 +36,7 @@ describe('useTrackArtists', () => {
         () => new Promise<TrackArtist[]>((resolve) => { resolveSecond = resolve; }),
       );
 
-    const { result, rerender } = renderHook(({ id }) => useTrackArtists(id), { initialProps: { id: 10 as number | null } });
+    const { result, rerender } = renderHook(({ id }) => useTrackArtists(id), { initialProps: { id: 10 } });
     await waitFor(() => expect(result.current).toEqual(EF_ARTISTS));
     expect(invokeMock).toHaveBeenCalledWith('get_track_artists', { trackId: 10 });
 

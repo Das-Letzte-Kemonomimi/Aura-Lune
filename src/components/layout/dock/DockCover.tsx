@@ -19,8 +19,6 @@ export const DockCover: React.FC<DockCoverProps> = ({
   onOpenPlayer,
   compact,
 }) => {
-  const isTrackLoading = Boolean(status.is_loading);
-  const showOverlay = Boolean(isCoverLoading || isTrackLoading);
   const isInteractive = activeTab !== 'player';
 
   const className = cn(
@@ -45,9 +43,9 @@ export const DockCover: React.FC<DockCoverProps> = ({
         </span>
       )}
       <CoverLoadingOverlay
-        isLoading={showOverlay}
+        isLoading={isCoverLoading || Boolean(status.is_loading)}
         size="sm"
-        label={isTrackLoading ? loc.bottomDock.processingTrack : loc.radio.loadingCover}
+        label={status.is_loading ? loc.bottomDock.processingTrack : loc.radio.loadingCover}
       />
     </>
   );

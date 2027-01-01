@@ -1,13 +1,5 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
-import {
-  Activity,
-  Music,
-  Piano,
-  Layers,
-  Cpu,
-  BarChart2,
-  Sliders,
-} from '../ui/icons';
+import React, { useEffect, useId, useState } from 'react';
+import { Activity, Music, Piano, Layers, Cpu, BarChart2, Sliders } from '../ui/icons';
 import { invoke } from '../../api/ipc';
 import { AudioReportView } from '../player/audio-report/AudioReportView';
 import type { AnalysisTab } from '../../hooks/useModalManager';
@@ -17,14 +9,13 @@ import { ModalBody, ModalHeader, ModalShell, SegmentedControl, Spinner, type Seg
 // Only the report is on screen when the dialog opens; the other tabs load with the first look at them.
 const ChordTimelineView = React.lazy(() => import('../player/ChordTimelineView').then((m) => ({ default: m.ChordTimelineView })));
 const PianoRollView = React.lazy(() => import('../player/piano-roll/PianoRollView').then((m) => ({ default: m.PianoRollView })));
-const StemMixerModal = React.lazy(() => import('./StemMixerModal').then((m) => ({ default: m.StemMixerModal })));
-const ModelManagerModal = React.lazy(() => import('./ModelManagerModal').then((m) => ({ default: m.ModelManagerModal })));
+const StemMixerPanel = React.lazy(() => import('./StemMixerPanel').then((m) => ({ default: m.StemMixerPanel })));
+const ModelManagerPanel = React.lazy(() => import('./ModelManagerPanel').then((m) => ({ default: m.ModelManagerPanel })));
 const StemProjectsLibraryView = React.lazy(() =>
   import('../../views/stems/StemProjectsLibraryView').then((m) => ({ default: m.StemProjectsLibraryView })),
 );
 
 export interface MusicAnalysisModalProps {
-  isOpen: boolean;
   onClose: () => void;
   trackId?: number;
   trackPath?: string;
@@ -32,77 +23,65 @@ export interface MusicAnalysisModalProps {
   trackArtist?: string;
   /** Fallback position (until the first live status); the cards read the live position themselves. */
   currentTimeMs: number;
-  durationMs?: number;
-  isPlaying?: boolean;
+  durationMs: number;
+  isPlaying: boolean;
   /** Speed of the source time relative to real time (see `playbackSpeed`). */
-  playbackSpeed?: number;
-  onNotify?: (message: string, isError?: boolean) => void;
-  pitchSemitones?: number;
+  playbackSpeed: number;
+  onNotify: (message: string, isError?: boolean) => void;
+  pitchSemitones: number;
   onSeek: (positionMs: number) => void;
-  onSetLoop?: (startMs: number, endMs: number) => void;
-  initialTab?: AnalysisTab;
-  onOpenStemProject?: (projectId: number) => void;
-  onOpenCreateProject?: () => void;
-  currentLang?: Language;
+  onSetLoop: (startMs: number, endMs: number) => void;
+  initialTab: AnalysisTab;
+  onOpenStemProject: (projectId: number) => void;
+  onOpenCreateProject: () => void;
+  currentLang: Language;
 }
 
-export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
-  isOpen,
+export function MusicAnalysisModal({
   onClose,
   trackId,
   trackPath,
   trackTitle,
   trackArtist,
   currentTimeMs,
-  durationMs = 180000,
-  isPlaying = false,
+  durationMs,
+  isPlaying,
   playbackSpeed,
   onNotify,
-  pitchSemitones = 0,
+  pitchSemitones,
   onSeek,
   onSetLoop,
-  initialTab = 'audio',
+  initialTab,
   onOpenStemProject,
   onOpenCreateProject,
-  currentLang = 'en',
-}) => {
+  currentLang,
+}: MusicAnalysisModalProps) {
   const t = getTranslations(currentLang);
   const titleId = useId();
   const displayTitle = trackTitle || t.player.track;
   const displayArtist = trackArtist || t.player.artist;
   // A new track starts these views afresh, so a late result of the last one cannot land in them.
   const trackKey = trackId ?? trackPath;
-  const [activeTab, setActiveTab] = useState<AnalysisTab>(
-    initialTab
-  );
-
-  useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
+  const [activeTab, setActiveTab] = useState(initialTab);
 
   // Closing the window ends the report's decode; another tab keeps it going.
   useEffect(() => {
-    if (!isOpen || !trackPath) return;
+    if (!trackPath) return;
     return () => {
       void invoke('cancel_audio_report', { path: trackPath }).catch(() => {
         // The measuring then runs to its end, as it would without the request.
       });
     };
-  }, [isOpen, trackPath]);
+  }, [trackPath]);
 
-  const tabItems = useMemo<SegmentedItem<AnalysisTab>[]>(
-    () => [
-      { value: 'audio', label: t.audioReport.tab, icon: <Activity size={14} /> },
-      { value: 'chords', label: t.analysis.tabChords, icon: <Music size={14} /> },
-      { value: 'pianoroll', label: t.analysis.tabPianoRoll, icon: <Piano size={14} /> },
-      { value: 'stems', label: t.analysis.tabStems, icon: <Layers size={14} /> },
-      { value: 'projects', label: t.analysis.tabProjects, icon: <Sliders size={14} /> },
-      { value: 'models', label: t.analysis.tabModels, icon: <Cpu size={14} /> },
-    ],
-    [t],
-  );
-
-  if (!isOpen) return null;
+  const tabs: SegmentedItem<AnalysisTab>[] = [
+    { value: 'audio', label: t.audioReport.tab, icon: <Activity size={14} /> },
+    { value: 'chords', label: t.analysis.tabChords, icon: <Music size={14} /> },
+    { value: 'pianoroll', label: t.analysis.tabPianoRoll, icon: <Piano size={14} /> },
+    { value: 'stems', label: t.analysis.tabStems, icon: <Layers size={14} /> },
+    { value: 'projects', label: t.analysis.tabProjects, icon: <Sliders size={14} /> },
+    { value: 'models', label: t.analysis.tabModels, icon: <Cpu size={14} /> },
+  ];
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="full" labelledBy={titleId}>
@@ -114,12 +93,7 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
         onClose={onClose}
         closeLabel={t.common.close}
         actions={
-          <SegmentedControl
-            label={t.analysis.title}
-            items={tabItems}
-            value={activeTab}
-            onChange={setActiveTab}
-          />
+          <SegmentedControl label={t.analysis.title} items={tabs} value={activeTab} onChange={setActiveTab} />
         }
       />
 
@@ -162,44 +136,22 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
           )}
 
           {activeTab === 'stems' && (
-            <StemMixerModal
-              key={trackKey}
-              isOpen={true}
-              onClose={onClose}
-              trackId={trackId}
-              trackPath={trackPath}
-              trackTitle={displayTitle}
-              embedded={true}
-              currentLang={currentLang}
-            />
+            <StemMixerPanel key={trackKey} trackId={trackId} trackPath={trackPath} currentLang={currentLang} />
           )}
 
           {activeTab === 'projects' && (
             <div className="h-full overflow-y-auto">
               <StemProjectsLibraryView
                 currentLang={currentLang}
-                onOpenProject={(pid) => {
-                  onClose();
-                  onOpenStemProject?.(pid);
-                }}
-                onOpenCreateProject={() => {
-                  onClose();
-                  onOpenCreateProject?.();
-                }}
+                onOpenProject={onOpenStemProject}
+                onOpenCreateProject={onOpenCreateProject}
               />
             </div>
           )}
 
-          {activeTab === 'models' && (
-            <ModelManagerModal
-              isOpen={true}
-              onClose={onClose}
-              embedded={true}
-              currentLang={currentLang}
-            />
-          )}
+          {activeTab === 'models' && <ModelManagerPanel currentLang={currentLang} />}
         </React.Suspense>
       </ModalBody>
     </ModalShell>
   );
-};
+}

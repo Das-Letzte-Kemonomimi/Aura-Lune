@@ -10,7 +10,7 @@ import { normalizeStr } from '../../../utils/textNormalize';
 /** Rows on screen at once; a longer list is narrowed with the search. */
 const MAX_ROWS = 100;
 
-export interface ArtistMergeModalProps {
+interface ArtistMergeModalProps {
   /** The artist that will be listed under the picked one. */
   name: string;
   artists: readonly ArtistSummary[];

@@ -3,11 +3,14 @@ import { Speaker } from '../../../components/ui/icons';
 import { Badge, SettingsGroup, Skeleton } from '../../../components/ui';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
-import type { AudioSettingsProps } from './audioSettingsProps';
 import { findSink, isChoiceMissing } from './outputModel';
+import type { PlayingThroughCardProps } from './PlayingThroughCard';
 import { SINK_ICONS } from './sinkIcons';
 
-export type OutputDeviceListProps = Pick<AudioSettingsProps, 'loc' | 'outputs' | 'onSelectOutput'>;
+export interface OutputDeviceListProps extends PlayingThroughCardProps {
+  /** `null` follows the system default. */
+  onSelectOutput: (device: string | null) => void;
+}
 
 interface DeviceRowProps {
   group: string;

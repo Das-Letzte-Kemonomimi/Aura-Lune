@@ -24,7 +24,7 @@ import { fmt } from '../../../utils/fmt';
 import { formatAlbumDuration } from '../../../utils/timeFormat';
 import type { PlaylistDetailStats } from '../playlistModel';
 
-export interface PlaylistDetailHeroProps {
+interface PlaylistDetailHeroProps {
   playlist: Playlist;
   stats: PlaylistDetailStats;
   coverUrls: readonly string[];
@@ -60,12 +60,8 @@ export function PlaylistDetailHero({
   ...on
 }: PlaylistDetailHeroProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const choose = (action: () => void) => () => {
-    setMenuOpen(false);
-    action();
-  };
   const empty = stats.trackCount === 0;
-  const note = playlist.description?.trim();
+  const note = playlist.description.trim();
   const created = shortDate(playlist.created_at);
   const updated = shortDate(playlist.updated_at || playlist.created_at);
   const meta = [
@@ -115,6 +111,7 @@ export function PlaylistDetailHero({
           <Popover
             open={menuOpen}
             onClose={() => setMenuOpen(false)}
+            closeOnSelect
             align="end"
             label={loc.library.moreActions}
             trigger={
@@ -129,25 +126,31 @@ export function PlaylistDetailHero({
               </Button>
             }
           >
-            <MenuItem icon={<Plus size={15} />} disabled={empty} onClick={choose(on.onAddToQueue)}>{loc.playlists.addToQueue}</MenuItem>
+            <MenuItem icon={<Plus size={15} />} disabled={empty} onClick={on.onAddToQueue}>
+              {loc.playlists.addToQueue}
+            </MenuItem>
             <MenuDivider />
-            <MenuItem icon={<Edit2 size={15} />} onClick={choose(on.onOpenEdit)}>{loc.playlists.editDetails}</MenuItem>
-            <MenuItem icon={<Image size={15} />} onClick={choose(on.onPickCover)}>{loc.playlists.changeCover}</MenuItem>
+            <MenuItem icon={<Edit2 size={15} />} onClick={on.onOpenEdit}>{loc.playlists.editDetails}</MenuItem>
+            <MenuItem icon={<Image size={15} />} onClick={on.onPickCover}>{loc.playlists.changeCover}</MenuItem>
             {playlist.custom_cover_url && (
-              <MenuItem icon={<RotateCcw size={15} />} onClick={choose(on.onClearCover)}>{loc.playlists.resetMosaic}</MenuItem>
+              <MenuItem icon={<RotateCcw size={15} />} onClick={on.onClearCover}>
+                {loc.playlists.resetMosaic}
+              </MenuItem>
             )}
-            <MenuItem icon={playlist.pinned ? <PinOff size={15} /> : <Pin size={15} />} onClick={choose(on.onTogglePin)}>
+            <MenuItem icon={playlist.pinned ? <PinOff size={15} /> : <Pin size={15} />} onClick={on.onTogglePin}>
               {playlist.pinned ? loc.playlists.unpin : loc.playlists.pin}
             </MenuItem>
-            <MenuItem icon={<Copy size={15} />} onClick={choose(on.onOpenDuplicate)}>{loc.playlists.duplicate}</MenuItem>
-            <MenuItem icon={<Download size={15} />} onClick={choose(on.onExportM3u8)}>{loc.playlists.exportM3u8}</MenuItem>
+            <MenuItem icon={<Copy size={15} />} onClick={on.onOpenDuplicate}>{loc.playlists.duplicate}</MenuItem>
+            <MenuItem icon={<Download size={15} />} onClick={on.onExportM3u8}>{loc.playlists.exportM3u8}</MenuItem>
             {stats.duplicateCount > 0 && (
-              <MenuItem icon={<ListX size={15} />} onClick={choose(on.onRemoveDuplicates)}>
+              <MenuItem icon={<ListX size={15} />} onClick={on.onRemoveDuplicates}>
                 {fmt(loc.playlists.removeDuplicates, String(stats.duplicateCount))}
               </MenuItem>
             )}
             <MenuDivider />
-            <MenuItem danger icon={<Trash2 size={15} />} onClick={choose(on.onRequestDelete)}>{loc.playlists.delete}</MenuItem>
+            <MenuItem danger icon={<Trash2 size={15} />} onClick={on.onRequestDelete}>
+              {loc.playlists.delete}
+            </MenuItem>
           </Popover>
         </div>
       </div>

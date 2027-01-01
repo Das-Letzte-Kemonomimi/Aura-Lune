@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Badge, Button, ConfirmDialog, IconButton, SettingRow, SettingsGroup } from '../../../components/ui';
 import { History, Trash2 } from '../../../components/ui/icons';
 import type { Language, Translations } from '../../../i18n';
-import type { ResetTarget, SafetyCopy } from '../../../types/maintenance';
+import { BACKUP_PARTS } from '../../../types/backup';
+import type { ResetTarget, SafetyCopy, SafetyCopyReason } from '../../../types/maintenance';
 import { formatBytes } from '../../../utils/fileSizeFormat';
 import { fmt } from '../../../utils/fmt';
 import { intlLocale } from '../../stats/statsFormat';
@@ -18,10 +19,12 @@ export interface SafetyCopiesGroupProps {
   onDelete: (fileName: string) => Promise<boolean>;
 }
 
-function reasonText(reason: SafetyCopy['reason'], loc: Translations): string {
+const RESET_TARGETS: readonly ResetTarget[] = [...BACKUP_PARTS, 'everything'];
+
+function reasonText(reason: SafetyCopyReason, loc: Translations): string {
   const { reasons } = loc.maintenance;
-  if (!reason.startsWith('reset_')) return reasons[reason as keyof typeof reasons] ?? reasons.unknown;
-  return fmt(reasons.reset, resetText(reason.slice('reset_'.length) as ResetTarget, loc).title);
+  const target = RESET_TARGETS.find((name) => reason === `reset_${name}`);
+  return target ? fmt(reasons.reset, resetText(target, loc).title) : ((reasons as Partial<Record<SafetyCopyReason, string>>)[reason] ?? reasons.unknown);
 }
 
 /** The copies of all data that resets and restores leave behind, to go back to or delete. */

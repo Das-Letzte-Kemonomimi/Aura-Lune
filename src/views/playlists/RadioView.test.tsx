@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
-import { RadioView, CURATED_RADIO_COVERS_COMMIT, type RadioStation } from './RadioView';
+import { CURATED_RADIO_COVERS_COMMIT, type RadioStation } from '../../utils/radioStation';
+import { RadioView } from './RadioView';
 import { clearPreloadedCoverCache } from '../../hooks/usePreloadedCover';
 import { invokeMock } from '../../test/ipcMock';
 import { getTranslations } from '../../i18n';
@@ -34,7 +35,7 @@ describe('RadioView', () => {
     const featuredGrid = container.querySelector('.lg\\:grid-cols-3');
     expect(featuredGrid).toBeTruthy();
 
-    const gensokyoImg = screen.getByRole('img', { name: 'Gensokyo Radio' }) as HTMLImageElement;
+    const gensokyoImg = screen.getByRole<HTMLImageElement>('img', { name: 'Gensokyo Radio' });
     expect(gensokyoImg.getAttribute('src')).toBe('/radio-covers/gensokyo-radio.jpg');
 
     const websiteButtons = screen.getAllByRole('button', { name: 'Website' });
@@ -71,6 +72,7 @@ describe('RadioView', () => {
       src = '';
       onload: null | (() => void) = null;
       onerror: null | (() => void) = null;
+      decode = () => Promise.resolve();
       constructor() {
         loadedImages.push(this);
       }

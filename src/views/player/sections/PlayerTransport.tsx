@@ -2,15 +2,12 @@ import React from 'react';
 import { Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from '../../../components/ui/icons';
 import { Chip, IconButton } from '../../../components/ui';
 import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
-import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 
 export type PlayerTransportProps = Pick<
   PlayerViewProps,
-  'loc' | 'queue' | 'handleToggleShuffle' | 'handlePrevious' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode'
-> & {
-  status: PlaybackStatus;
-};
+  'loc' | 'status' | 'queue' | 'handleToggleShuffle' | 'handlePrevious' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode'
+>;
 
 /** Shuffle, previous, play/pause, next and repeat on the faceplate. */
 export const PlayerTransport: React.FC<PlayerTransportProps> = React.memo(({
@@ -67,5 +64,3 @@ export const PlayerTransport: React.FC<PlayerTransportProps> = React.memo(({
     </div>
   );
 });
-
-PlayerTransport.displayName = 'PlayerTransport';

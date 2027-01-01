@@ -1,23 +1,27 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { render, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { act, render, cleanup, fireEvent } from '@testing-library/react';
+import { getTranslations } from '../../i18n';
+import { vinylSimulator } from '../../utils/vinylSimulator';
 import { TapeDeckWidget } from './TapeDeckWidget';
 import { installFakeRaf, type FakeRaf } from '../../test/canvasMock';
 
-let raf: FakeRaf;
+const loc = getTranslations('en');
+let raf: FakeRaf | undefined;
 
 afterEach(() => {
   cleanup();
   raf?.restore();
+  raf = undefined;
 });
 
 describe('TapeDeckWidget', () => {
   it('keeps a single loop per reel while the position (reel radii) advances (regression: loop restarted on every tick)', () => {
     raf = installFakeRaf();
-    const { rerender } = render(<TapeDeckWidget isPlaying positionMs={10_000} durationMs={180_000} />);
+    const { rerender } = render(<TapeDeckWidget loc={loc} isPlaying positionMs={10_000} durationMs={180_000} />);
     raf.step();
     const pending = raf.pending();
     for (let s = 11; s < 20; s++) {
-      rerender(<TapeDeckWidget isPlaying positionMs={s * 1000} durationMs={180_000} />);
+      rerender(<TapeDeckWidget loc={loc} isPlaying positionMs={s * 1000} durationMs={180_000} />);
       expect(raf.pending()).toBe(pending);
       raf.step();
     }
@@ -25,9 +29,9 @@ describe('TapeDeckWidget', () => {
 
   it('goes idle after playback stops', () => {
     raf = installFakeRaf();
-    const { rerender } = render(<TapeDeckWidget isPlaying positionMs={0} durationMs={60_000} />);
+    const { rerender } = render(<TapeDeckWidget loc={loc} isPlaying positionMs={0} durationMs={60_000} />);
     for (let i = 0; i < 40; i++) raf.step(16);
-    rerender(<TapeDeckWidget isPlaying={false} positionMs={0} durationMs={60_000} />);
+    rerender(<TapeDeckWidget loc={loc} isPlaying={false} positionMs={0} durationMs={60_000} />);
     for (let i = 0; i < 600 && raf.pending() > 0; i++) raf.step(16);
     expect(raf.pending()).toBe(0);
   });
@@ -36,8 +40,8 @@ describe('TapeDeckWidget', () => {
     raf = installFakeRaf();
     const { container } = render(
       <>
-        <TapeDeckWidget isPlaying={false} />
-        <TapeDeckWidget isPlaying={false} tapeType="METAL" />
+        <TapeDeckWidget loc={loc} isPlaying={false} />
+        <TapeDeckWidget loc={loc} isPlaying={false} tapeType="METAL" />
       </>
     );
     const ids = [...container.querySelectorAll('radialGradient, linearGradient')].map((n) => n.id).filter(Boolean);
@@ -45,24 +49,18 @@ describe('TapeDeckWidget', () => {
     expect(ids.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('defaults to CR-II and lazy-loads cassette artwork only when a cassette theme is selected', async () => {
-    raf = installFakeRaf();
-    const { getByRole, container } = render(<TapeDeckWidget isPlaying={false} />);
+  it('shows the chosen tape and asks for another one', () => {
+    const onTapeTypeChange = vi.fn();
+    const { getByRole } = render(<TapeDeckWidget loc={loc} isPlaying={false} onTapeTypeChange={onTapeTypeChange} />);
     expect(getByRole('button', { name: 'CR-II' }).getAttribute('aria-pressed')).toBe('true');
-    expect(container.querySelector('clipPath')).toBeNull();
-
     fireEvent.click(getByRole('button', { name: 'Sakura Pink (1)' }));
-    expect(getByRole('button', { name: 'Sakura Pink (1)' }).getAttribute('aria-pressed')).toBe('true');
-    await waitFor(() => {
-      expect(container.querySelector('clipPath')).not.toBeNull();
-    });
+    expect(onTapeTypeChange).toHaveBeenCalledWith('SAKURA_PINK');
   });
 
-  it('fills its container and writes the song on the cassette label', async () => {
-    raf = installFakeRaf();
+  it('writes the song on the cassette label', () => {
     const { container } = render(
       <TapeDeckWidget
-        fill
+        loc={loc}
         showsTrack
         isPlaying={false}
         tapeType="SAKURA_PINK"
@@ -70,11 +68,17 @@ describe('TapeDeckWidget', () => {
         artistName="M83"
       />,
     );
-    const root = container.firstElementChild as HTMLElement;
-    expect(root.style.width).toBe('');
-    expect(root.style.height).toBe('');
-    await waitFor(() => {
-      expect(container.textContent).toContain('M83 — Midnight City');
-    });
+    expect(container.textContent).toContain('M83 — Midnight City');
+  });
+
+  it('shows the Lo-Fi noise as soon as it is turned on or changed elsewhere', () => {
+    const { getByText } = render(<TapeDeckWidget loc={loc} isPlaying={false} />);
+    act(() => vinylSimulator.setIntensity(0.3));
+    act(() => vinylSimulator.setEnabled(true));
+    expect(getByText('30%')).toBeTruthy();
+    act(() => vinylSimulator.setIntensity(0.5));
+    expect(getByText('50%')).toBeTruthy();
+    act(() => vinylSimulator.setEnabled(false));
+    expect(getByText('FX')).toBeTruthy();
   });
 });

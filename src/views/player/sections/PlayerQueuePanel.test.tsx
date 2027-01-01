@@ -28,7 +28,6 @@ function makeProps(overrides: Partial<PlayerQueuePanelProps> = {}): PlayerQueueP
     handleToggleShuffle: vi.fn(),
     handleToggleInfinityQueue: vi.fn(),
     infinityQueue: false,
-    isPlaybackPlaying: true,
     queueLookup: buildQueueTrackLookup([], []),
     handlePickFiles: vi.fn(),
     setIsSaveQueueModalOpen: vi.fn(),
@@ -42,7 +41,6 @@ function makeProps(overrides: Partial<PlayerQueuePanelProps> = {}): PlayerQueueP
     setStatsModalTrack: vi.fn(),
     setTrackToAddToPlaylist: vi.fn(),
     setShowPlaylistModal: vi.fn(),
-    formatTime: (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`,
     handleMoveQueueItem: vi.fn(),
     handleMoveQueueItems: vi.fn(),
     handleMoveShuffleItems: vi.fn(),
@@ -84,7 +82,7 @@ describe('PlayerQueuePanel', () => {
 
     beforeEach(() => {
       scrollTo.mockClear();
-      Element.prototype.scrollTo = scrollTo as unknown as typeof Element.prototype.scrollTo;
+      Element.prototype.scrollTo = scrollTo;
     });
 
     it('brings the playing track into view when the panel first shows it', () => {
@@ -141,7 +139,6 @@ describe('PlayerQueuePanel', () => {
 
   it('projects effective shuffle order in both Queue Order and Up Next view modes', () => {
     const props = makeProps({
-      isPlaybackPlaying: false,
       queue: {
         items: makeProps().queue.items,
         current_index: 2,
@@ -195,6 +192,22 @@ describe('PlayerQueuePanel', () => {
     expect(handleMoveShuffleItems).toHaveBeenCalledWith([2], 1);
   });
 
+  it('selects a range as shown: Shift and a click replaces the selection, a checkbox adds to it', () => {
+    render(<PlayerQueuePanel {...makeProps()} />);
+    const rows = () => screen.getAllByRole('option');
+    const boxes = () => screen.getAllByRole('checkbox', { name: getTranslations('en').queue.selectTrack });
+    const selected = () => rows().map((row) => row.getAttribute('aria-selected') === 'true');
+
+    fireEvent.click(rows()[0], { ctrlKey: true });
+    fireEvent.click(rows()[1], { ctrlKey: true });
+    fireEvent.click(rows()[2], { shiftKey: true });
+    expect(selected()).toEqual([false, true, true]);
+
+    fireEvent.click(rows()[0], { ctrlKey: true });
+    fireEvent.click(boxes()[1], { shiftKey: true });
+    expect(selected()).toEqual([true, true, true]);
+  });
+
   it('supports multi-select and bulk remove / play next actions', () => {
     const handleRemoveQueueItems = vi.fn();
     const handleMoveQueueItems = vi.fn();
@@ -226,6 +239,19 @@ describe('PlayerQueuePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: props.loc.queue.toolsMenu }));
     fireEvent.click(screen.getByRole('menuitem', { name: props.loc.queue.removePlayed }));
     expect(handleCleanupQueue).toHaveBeenCalledWith('RemovePlayed');
+  });
+
+  it('can remove played songs of a shuffled queue whose first row is playing', () => {
+    const { queue } = makeProps();
+    const shuffle_order = [...queue.items.keys()].reverse();
+    const props = makeProps({
+      queue: { ...queue, current_index: 0, shuffle: true, shuffle_order, shuffle_cursor: shuffle_order.length - 1 },
+    });
+    render(<PlayerQueuePanel {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: props.loc.queue.toolsMenu }));
+    const removePlayed = screen.getByRole<HTMLButtonElement>('menuitem', { name: props.loc.queue.removePlayed });
+    expect(removePlayed.disabled).toBe(false);
   });
 
   it('shows a Clear queue button in the header that clears in one click', () => {

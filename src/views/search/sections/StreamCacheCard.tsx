@@ -16,17 +16,16 @@ const CACHE_PRESET_MB: ReadonlyArray<{ mb: number; label: string }> = [
   { mb: 16384, label: '16 GB' },
 ];
 
-function formatLimitLabel(mb: number): string {
-  return formatBytes(mb * 1024 * 1024);
+interface StreamCacheCardProps {
+  copy: SearchCopy;
+  /** `null` until the cache has been measured. */
+  cacheStats: ProviderCacheStats | null;
+  isSubmitting: boolean;
+  onUpdateCacheSettings: (cacheEnabled: boolean, maxCacheMb: number) => Promise<unknown>;
+  onClearStreamCache: () => Promise<void>;
 }
 
-export interface StreamCacheCardProps {
-  copy: SearchCopy;
-  cacheStats?: ProviderCacheStats | null;
-  isSubmitting: boolean;
-  onUpdateCacheSettings?: (cacheEnabled: boolean, maxCacheMb: number) => Promise<unknown>;
-  onClearStreamCache?: () => Promise<void>;
-}
+const NO_STATS = { cache_enabled: true, max_mb: 2048, used_bytes: 0, cached_tracks: 0 };
 
 export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
   copy,
@@ -36,26 +35,15 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
   onClearStreamCache,
 }) => {
   const id = useId();
-  const [cacheLimitInputMb, setCacheLimitInputMb] = useState<string>(
-    String(cacheStats?.max_mb ?? 2048),
-  );
+  const { cache_enabled: cacheEnabled, max_mb: maxMb, used_bytes: usedBytes, cached_tracks: cachedTracks } = cacheStats ?? NO_STATS;
+  const [cacheLimitInputMb, setCacheLimitInputMb] = useState(String(maxMb));
+  useEffect(() => setCacheLimitInputMb(String(maxMb)), [maxMb]);
 
-  useEffect(() => {
-    if (cacheStats?.max_mb != null) {
-      setCacheLimitInputMb(String(cacheStats.max_mb));
-    }
-  }, [cacheStats?.max_mb]);
-
-  const cacheEnabled = cacheStats?.cache_enabled ?? true;
-  const maxMb = cacheStats?.max_mb ?? 2048;
-  const usedBytes = cacheStats?.used_bytes ?? 0;
-  const cachedTracks = cacheStats?.cached_tracks ?? 0;
   const maxBytes = maxMb * 1024 * 1024;
   const usagePct = maxBytes > 0 ? Math.min(100, Math.round((usedBytes / maxBytes) * 100)) : 0;
 
   const applyCustomLimit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!onUpdateCacheSettings) return;
     const parsed = Math.round(Number(cacheLimitInputMb));
     if (!Number.isFinite(parsed)) return;
     const clamped = Math.max(64, Math.min(65_536, parsed));
@@ -67,36 +55,29 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
     <div className="flex flex-col gap-2.5">
       <span className="label-caps px-1 text-fg-muted">{copy.cacheSectionTitle}</span>
       <Card padding="md" className="flex flex-col gap-4 rounded-2xl">
-        {onUpdateCacheSettings && (
-          <SettingRow
-            compact
-            icon={<Database size={16} />}
-            title={copy.cacheEnabledTitle}
-            description={copy.cacheEnabledDesc}
-            htmlFor={`${id}-cache-enabled`}
-            control={
-              <ToggleSwitch
-                id={`${id}-cache-enabled`}
-                label={copy.cacheEnabledTitle}
-                checked={cacheEnabled}
-                disabled={isSubmitting}
-                onChange={(next) => {
-                  void onUpdateCacheSettings(next, maxMb);
-                }}
-              />
-            }
-          />
-        )}
+        <SettingRow
+          compact
+          icon={<Database size={16} />}
+          title={copy.cacheEnabledTitle}
+          description={copy.cacheEnabledDesc}
+          htmlFor={`${id}-cache-enabled`}
+          control={
+            <ToggleSwitch
+              id={`${id}-cache-enabled`}
+              label={copy.cacheEnabledTitle}
+              checked={cacheEnabled}
+              disabled={isSubmitting}
+              onChange={(next) => {
+                void onUpdateCacheSettings(next, maxMb);
+              }}
+            />
+          }
+        />
 
         <div className="flex flex-col gap-2 rounded-xl bg-black/25 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-fg">
-              {fmt(
-                copy.cacheUsageSummary,
-                formatBytes(usedBytes),
-                formatLimitLabel(maxMb),
-                cachedTracks,
-              )}
+              {fmt(copy.cacheUsageSummary, formatBytes(usedBytes), formatBytes(maxBytes), cachedTracks)}
             </span>
             <span className="font-mono text-fg-muted">{usagePct}%</span>
           </div>
@@ -107,7 +88,7 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
             />
           </div>
 
-          {onUpdateCacheSettings && cacheEnabled && (
+          {cacheEnabled && (
             <div className="mt-2 flex flex-col gap-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <FieldLabel htmlFor={`${id}-cache-limit`} className="mb-0">
@@ -158,20 +139,18 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
             </div>
           )}
 
-          {onClearStreamCache && (
-            <div className="mt-1 flex justify-end">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={isSubmitting}
-                onClick={() => void onClearStreamCache()}
-              >
-                <Trash2 />
-                {copy.clearCacheBtn}
-              </Button>
-            </div>
-          )}
+          <div className="mt-1 flex justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => void onClearStreamCache()}
+            >
+              <Trash2 />
+              {copy.clearCacheBtn}
+            </Button>
+          </div>
         </div>
       </Card>
     </div>

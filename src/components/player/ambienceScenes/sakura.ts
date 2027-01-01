@@ -1,3 +1,4 @@
+import { withStops } from '../canvasArt';
 import type { AmbienceScene, AmbienceStage } from './stage';
 import { tumbleScene } from './tumble';
 
@@ -30,10 +31,11 @@ function paintPetal(ctx: CanvasRenderingContext2D, { width, lean, colors }: Peta
   ctx.closePath();
 
   const [tipColor, middleColor, baseColor] = back ? BACK_COLORS : colors;
-  const gradient = ctx.createLinearGradient(0, -length, 0, 0);
-  gradient.addColorStop(0, tipColor);
-  gradient.addColorStop(0.55, middleColor);
-  gradient.addColorStop(1, baseColor);
+  const gradient = withStops(ctx.createLinearGradient(0, -length, 0, 0), [
+    [0, tipColor],
+    [0.55, middleColor],
+    [1, baseColor],
+  ]);
   ctx.fillStyle = gradient;
   ctx.fill();
   // A thin darker rim keeps pale petals visible on a bright background.

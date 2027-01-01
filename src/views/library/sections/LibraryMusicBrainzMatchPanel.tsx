@@ -3,7 +3,7 @@ import { CheckCircle, Globe, Search } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
 import { Badge, Button, Card, EmptyState, ModalBody, ModalHeader, ModalShell, TextField } from '../../../components/ui';
 
-export type LibraryMusicBrainzMatchPanelProps = Pick<LibraryViewProps, 'setSelectedAlbumForMb' | 'loc' | 'mbSearchTitle' | 'setMbSearchTitle' | 'mbSearchArtist' | 'setMbSearchArtist' | 'handleSearchMusicBrainz' | 'isSearchingMb' | 'mbCandidates' | 'handleSelectCandidateAndFetchCover' | 'isFetchingCover'>;
+type LibraryMusicBrainzMatchPanelProps = Pick<LibraryViewProps, 'setSelectedAlbumForMb' | 'loc' | 'mbSearchTitle' | 'setMbSearchTitle' | 'mbSearchArtist' | 'setMbSearchArtist' | 'handleSearchMusicBrainz' | 'isSearchingMb' | 'mbCandidates' | 'handleSelectCandidateAndFetchCover' | 'isFetchingCover'>;
 
 export const LibraryMusicBrainzMatchPanel: React.FC<LibraryMusicBrainzMatchPanelProps> = ({
   handleSearchMusicBrainz,

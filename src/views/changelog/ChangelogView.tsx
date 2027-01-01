@@ -54,8 +54,8 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
   const loc = getTranslations(currentLang).changelog;
   const effectiveChannel = channel ?? (__APP_VERSION__.includes('-dev') ? 'dev' : 'stable');
   const entries = useMemo(() => visibleEntries(releaseEntries, effectiveChannel), [effectiveChannel]);
-  const [current, ...earlier] = useMemo(() => groupByMajor(entries), [entries]);
-  const newest = entries[0];
+  const groups = useMemo(() => groupByMajor(entries), [entries]);
+  const newest = entries.at(0);
   const latest = entries.find((entry) => !entry.unreleased);
 
   const renderRow = (entry: ReleaseEntry) => (
@@ -83,8 +83,8 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
           )
         }
       />
-      <div className="flex flex-col gap-2">{current?.entries.map(renderRow)}</div>
-      {earlier.map((group, idx) => (
+      <div className="flex flex-col gap-2">{groups.at(0)?.entries.map(renderRow)}</div>
+      {groups.slice(1).map((group, idx) => (
         <MajorSection key={group.major} group={group} defaultOpen={idx === 0} loc={loc} renderRow={renderRow} />
       ))}
     </div>

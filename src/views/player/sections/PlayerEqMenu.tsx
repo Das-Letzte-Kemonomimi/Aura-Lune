@@ -12,6 +12,7 @@ import { KitButton } from './kit';
 export type PlayerEqMenuProps = Pick<
   PlayerViewProps,
   | 'loc'
+  | 'status'
   | 'handleEqToggle'
   | 'handleEqBandChange'
   | 'preampDb'
@@ -22,9 +23,7 @@ export type PlayerEqMenuProps = Pick<
   | 'seekFadeEnabled'
   | 'handleToggleSeekFade'
   | 'setActiveTab'
-> & {
-  status: PlaybackStatus;
-};
+>;
 
 const FLAT_BANDS: readonly number[] = Array.from({ length: 10 }, () => 0);
 

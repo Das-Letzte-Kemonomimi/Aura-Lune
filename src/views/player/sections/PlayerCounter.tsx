@@ -1,21 +1,14 @@
-import React from 'react';
 import { SevenSegment } from '../../../components/player/SevenSegment';
 import { useLiveSelector } from '../../../state/livePlayback';
 import type { PlayerViewProps } from '../PlayerView';
 import { useCounterRemaining } from '../../../hooks/useCounterRemaining';
 import { fmt } from '../../../utils/fmt';
+import { formatTime } from '../../../utils/timeFormat';
 import { counterText } from './playerDisplayModel';
 
-export interface PlayerCounterProps {
-  loc: PlayerViewProps['loc'];
-  formatTime: PlayerViewProps['formatTime'];
-  /** Position before the first live status. */
-  fallbackPositionMs: number;
-  durationMs: number | null;
-}
-
 /** Seven-segment song clock. A click switches between the time played and the time left. */
-export const PlayerCounter: React.FC<PlayerCounterProps> = ({ loc, formatTime, fallbackPositionMs, durationMs }) => {
+export function PlayerCounter({ loc, status }: Pick<PlayerViewProps, 'loc' | 'status'>) {
+  const { position_ms: fallbackPositionMs, duration_ms: durationMs } = status;
   // Whole seconds only, so the counter renders once a second instead of on every status event.
   const live = useLiveSelector((s) => (s.ready ? Math.floor(s.positionMs / 1000) : null));
   const seconds = live ?? Math.floor(fallbackPositionMs / 1000);
@@ -38,4 +31,4 @@ export const PlayerCounter: React.FC<PlayerCounterProps> = ({ loc, formatTime, f
       </span>
     </button>
   );
-};
+}

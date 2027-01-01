@@ -7,7 +7,7 @@ import { ChevronDown, Search } from './icons';
 import { MenuItem, Popover } from './Popover';
 import type { SelectOption } from './Select';
 
-export interface SearchableSelectProps<V extends string | number> {
+interface SearchableSelectProps<V extends string | number> {
   value: V;
   options: readonly SelectOption<V>[];
   onChange: (value: V) => void;
@@ -17,10 +17,8 @@ export interface SearchableSelectProps<V extends string | number> {
   emptyText: string;
   /** Accessible name of the trigger and the panel. */
   'aria-label': string;
-  /** Which edge of the trigger the panel lines up with. */
-  align?: 'start' | 'end';
   /** Classes for the trigger's box. */
-  className?: string;
+  className: string;
 }
 
 /** `Select` with a search field, for lists too long to scroll through (installed fonts). */
@@ -31,7 +29,6 @@ export function SearchableSelect<V extends string | number>({
   searchLabel,
   emptyText,
   'aria-label': ariaLabel,
-  align = 'end',
   className,
 }: SearchableSelectProps<V>) {
   const [open, setOpen] = useState(false);
@@ -56,8 +53,6 @@ export function SearchableSelect<V extends string | number>({
     if (next !== value) onChange(next);
   };
 
-  const items = () => Array.from(listRef.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []);
-
   // Keys typed in the panel never reach the player's hotkeys. Escape is handled by `Popover`.
   const onPanelKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     e.stopPropagation();
@@ -74,11 +69,12 @@ export function SearchableSelect<V extends string | number>({
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    const list = items();
+    const list = [...(listRef.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
     const step = e.key === 'ArrowDown' ? 1 : -1;
     // The search field sits between the last and the first option.
-    const from = inSearch ? (step === 1 ? -1 : list.length) : list.indexOf(e.target as HTMLElement);
-    (list[from + step] ?? searchRef.current)?.focus();
+    const from = inSearch ? (step === 1 ? -1 : list.length) : list.findIndex((item) => item === e.target);
+    const next = from + step;
+    (next in list ? list[next] : searchRef.current)?.focus();
   };
 
   return (
@@ -87,7 +83,7 @@ export function SearchableSelect<V extends string | number>({
       onClose={close}
       fixed
       matchWidth
-      align={align}
+      align="end"
       role="dialog"
       label={ariaLabel}
       rootClassName={cn('w-full min-w-0', className)}

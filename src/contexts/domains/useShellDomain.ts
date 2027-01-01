@@ -1,22 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
+import { invoke, logFailure } from '../../api/ipc';
 import type { BootState } from '../../hooks/useAppBootstrap';
+import type { Messenger } from '../../hooks/useAttempt';
 import { useBackgroundVisuals } from '../../hooks/useBackgroundVisuals';
 import { useMiniPlayer } from '../../hooks/useMiniPlayer';
 import type { useModalManager } from '../../hooks/useModalManager';
 import { resolveActiveTabAfterNavVisibilityChange, useNavTabs } from '../../hooks/useNavTabs';
 import { usePlayerTab, type PlayerTab } from '../../hooks/usePlayerTab';
-import type { ShowMessage } from '../../hooks/useToasts';
 import { useStableCallback } from '../../hooks/useStableCallback';
 import { useWindowActivitySync } from '../../hooks/useWindowActivitySync';
-import type { Translations } from '../../i18n';
 import { setFreezesInBackground } from '../../state/windowActivity';
 import { isSettingsRedirectTab, type AppTab } from '../../types/navigation';
 
-export interface UseShellDomainOptions {
+export interface UseShellDomainOptions extends Messenger {
   modals: ReturnType<typeof useModalManager>;
-  showMessage: ShowMessage;
-  loc: Translations;
 }
 
 export function useShellDomain({ modals, showMessage, loc }: UseShellDomainOptions) {
@@ -45,7 +42,7 @@ export function useShellDomain({ modals, showMessage, loc }: UseShellDomainOptio
     }
   }, [activeTab, hiddenTabs]);
 
-  const { isMiniPlayer, toggleMiniPlayer } = useMiniPlayer({ showMessage, errorPrefix: loc.common.errorPrefix });
+  const { isMiniPlayer, toggleMiniPlayer } = useMiniPlayer({ showMessage, loc });
   const [isBigScreen, setIsBigScreen] = useState(false);
   // The mini player replaces the whole window, so Big Screen would still be open behind it.
   useEffect(() => {
@@ -58,8 +55,8 @@ export function useShellDomain({ modals, showMessage, loc }: UseShellDomainOptio
   // The big screen is watched from a distance, so it keeps its full speed without the focus.
   const keepsFullSpeed = isBigScreen || backgroundVisuals === 'full';
   useEffect(() => {
-    invoke('set_full_speed_in_background', { enabled: keepsFullSpeed }).catch((e: unknown) =>
-      console.warn('Failed to set the background speed:', errorMessage(e)),
+    void invoke('set_full_speed_in_background', { enabled: keepsFullSpeed }).catch(
+      logFailure('Failed to set the background speed'),
     );
   }, [keepsFullSpeed]);
 
@@ -75,7 +72,7 @@ export function useShellDomain({ modals, showMessage, loc }: UseShellDomainOptio
   const onPlayerPanelRevealed = useCallback(() => setRevealPlayerPanel(false), []);
   const openPlayer = useCallback(() => {
     setActiveTab('player');
-    mainContentRef.current?.scrollTo?.({ top: 0 });
+    mainContentRef.current?.scrollTo({ top: 0 });
   }, []);
 
   /** T: queue and lyrics swap on Now Playing; from any other view the lyrics open there. */

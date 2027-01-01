@@ -2,9 +2,7 @@ import React from 'react';
 import { useNavTabs } from '../../hooks/useNavTabs';
 import { cn } from '../../utils/cn';
 import { navTabs, type NavTab } from './navTabs';
-import { type Language, type Translations } from '../../i18n';
-
-export type { MainTabType } from '../../types/navigation';
+import type { Translations } from '../../i18n';
 import type { MainTabType } from '../../types/navigation';
 
 export interface AppNavbarProps {
@@ -12,7 +10,6 @@ export interface AppNavbarProps {
   onSelectTab: (tab: MainTabType) => void;
   trackCount: number;
   playlistCount: number;
-  language: Language;
   loc: Translations;
   /** The pill that holds the tabs, measured by the header to decide how much detail fits. */
   tabsRef?: React.Ref<HTMLDivElement>;
@@ -26,7 +23,6 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   onSelectTab,
   trackCount,
   playlistCount,
-  language: _language,
   loc,
   tabsRef,
 }) => {

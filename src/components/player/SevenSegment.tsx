@@ -13,7 +13,7 @@ const SEGMENTS = [
   ['g', 'M5 15l2-1.6h4l2 1.6-2 1.6H7z'],
 ] as const;
 
-export interface SevenSegmentProps {
+interface SevenSegmentProps {
   /** Digits and colons, e.g. `03:27`. */
   text: string;
 }

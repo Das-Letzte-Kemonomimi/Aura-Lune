@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Activity, AlertTriangle, Check, CheckCircle2, ChevronRight, Copy, RefreshCw, XCircle } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import { type Language, getTranslations } from '../../i18n';
@@ -23,7 +23,6 @@ import { healthReport } from './health-check/healthReport';
 const COPIED_MS = 2500;
 
 interface AudioHealthCheckModalProps {
-  isOpen: boolean;
   onClose: () => void;
   currentLang?: Language;
 }
@@ -40,7 +39,6 @@ const Row: React.FC<{ row: HealthRow; icon?: React.ReactNode; mono?: boolean }> 
 );
 
 export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
-  isOpen,
   onClose,
   currentLang = 'en',
 }) => {
@@ -51,14 +49,12 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
   const [health, setHealth] = useState<AudioSystemHealth | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(
-    () => () => {
-      if (copiedTimerRef.current !== null) clearTimeout(copiedTimerRef.current);
-    },
-    [],
-  );
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   // The last results stay on screen while a new run is under way.
   const runChecks = useCallback(async () => {
@@ -75,20 +71,16 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (isOpen) void runChecks();
-  }, [isOpen, runChecks]);
+    void runChecks();
+  }, [runChecks]);
 
   const result = useMemo(() => health && healthResult(health, loc), [health, loc]);
-
-  if (!isOpen) return null;
 
   const copyReport = async () => {
     if (!health) return;
     try {
       await navigator.clipboard.writeText(healthReport(health, new Date()));
       setCopied(true);
-      if (copiedTimerRef.current !== null) clearTimeout(copiedTimerRef.current);
-      copiedTimerRef.current = setTimeout(() => setCopied(false), COPIED_MS);
     } catch (e: unknown) {
       setError(errorMessage(e));
     }

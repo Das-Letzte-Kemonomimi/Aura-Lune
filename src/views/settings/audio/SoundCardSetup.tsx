@@ -2,13 +2,17 @@ import React, { useId, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, X } from '../../../components/ui/icons';
 import { Button, Chip, Select, SettingRow, SettingsGroup } from '../../../components/ui';
 import type { AudioCard } from '../../../types/audioDevices';
-import type { AudioSettingsProps } from './audioSettingsProps';
+import type { Translations } from '../../../i18n';
 import { codecChoices } from './outputModel';
 
-export type SoundCardSetupProps = Pick<
-  AudioSettingsProps,
-  'cards' | 'loc' | 'onDisableProAudio' | 'onEnableProAudio' | 'onSetCardProfile' | 'onSetBluetoothCodec'
->;
+export interface SoundCardSetupProps {
+  loc: Translations;
+  cards: AudioCard[];
+  onDisableProAudio: (cardName: string) => void;
+  onEnableProAudio: (cardName: string) => void;
+  onSetCardProfile: (cardName: string, profileName: string) => void;
+  onSetBluetoothCodec: (cardName: string, profileName: string, codecLabel: string) => void;
+}
 
 type CardSectionProps = Omit<SoundCardSetupProps, 'cards'> & { card: AudioCard };
 
@@ -52,7 +56,7 @@ const CardSection: React.FC<CardSectionProps> = ({
             compact
             title={loc.settings.output.profile}
             control={
-              <Select<string>
+              <Select
                 aria-label={`${loc.settings.output.profile}: ${card.description}`}
                 value={card.active_profile ?? ''}
                 options={profiles.map((p) => ({ value: p.name, label: p.description || p.name }))}

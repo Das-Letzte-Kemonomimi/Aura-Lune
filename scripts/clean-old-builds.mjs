@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { ROOT, isMain } from './lib/cli.mjs';
 
 /**
  * Same crate, features and profile. The whole workspace, each `-p <crate>` and `tauri dev` can all
@@ -95,8 +95,7 @@ function isCargoRunning() {
 function main() {
   const dryRun = process.argv.includes('--dry-run');
   if (process.env.CI) return;
-  const root = path.resolve(import.meta.dirname, '..');
-  const targetDir = path.resolve(root, process.env.CARGO_TARGET_DIR ?? 'target');
+  const targetDir = path.resolve(ROOT, process.env.CARGO_TARGET_DIR ?? 'target');
   if (!dryRun && isCargoRunning()) {
     console.log('Old builds: skipped, Cargo is running.');
     return;
@@ -113,7 +112,7 @@ function main() {
   console.log(`Old builds: ${(bytes / 1e9).toFixed(1)} GB ${dryRun ? 'can be freed' : 'freed'}.`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta)) {
   try {
     main();
   } catch (e) {

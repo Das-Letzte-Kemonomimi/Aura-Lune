@@ -14,9 +14,8 @@ const STYLE_ICONS: Record<WaveformStyle, React.ReactNode> = {
   scrolling: <Activity />,
 };
 
-export interface WaveformStyleSwitchProps {
+interface WaveformStyleSwitchProps {
   loc: Translations;
-  initialStyle?: WaveformStyle;
   /** Classes for the names of the styles that are not selected (hidden by default). */
   unselectedNameClassName?: string;
   className?: string;
@@ -49,8 +48,8 @@ function WaveformZoomPicker({ loc }: Pick<WaveformStyleSwitchProps, 'loc'>) {
 }
 
 /** The four waveform styles. The selected one shows its name; the others at least their icon and tooltip. The DJ wave adds its zoom. */
-export function WaveformStyleSwitch({ loc, initialStyle, unselectedNameClassName = 'hidden', className }: WaveformStyleSwitchProps) {
-  const [style, setStyle] = useWaveformStyle(initialStyle);
+export function WaveformStyleSwitch({ loc, unselectedNameClassName = 'hidden', className }: WaveformStyleSwitchProps) {
+  const [style, setStyle] = useWaveformStyle();
   return (
     <div className={cn('flex shrink-0 items-center gap-1.5', className)}>
       {style === 'scrolling' && <WaveformZoomPicker loc={loc} />}

@@ -9,7 +9,7 @@ export interface ActiveFilter {
   clear: () => void;
 }
 
-export interface LibraryActiveFiltersProps {
+interface LibraryActiveFiltersProps {
   loc: Translations;
   filters: readonly ActiveFilter[];
   onClearAll: () => void;

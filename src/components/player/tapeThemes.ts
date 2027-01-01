@@ -1,13 +1,4 @@
-export type TapeType =
-  | 'TYPE_I'
-  | 'TYPE_II'
-  | 'METAL'
-  | 'NOIR_GOLD'
-  | 'SAKURA_PINK'
-  | 'SKY_C90'
-  | 'MINT_90';
-
-export const TAPE_TYPES: readonly TapeType[] = [
+export const TAPE_TYPES = [
   'TYPE_I',
   'TYPE_II',
   'METAL',
@@ -16,6 +7,10 @@ export const TAPE_TYPES: readonly TapeType[] = [
   'SKY_C90',
   'MINT_90',
 ] as const;
+export type TapeType = (typeof TAPE_TYPES)[number];
+
+/** In inches per second. */
+export type TapeSpeed = '7.5' | '3.75';
 
 export const TAPE_TYPE_LABELS: Record<TapeType, string> = {
   TYPE_I: 'FE-I',
@@ -27,7 +22,7 @@ export const TAPE_TYPE_LABELS: Record<TapeType, string> = {
   MINT_90: 'MINT 90',
 };
 
-export interface TapeThemeClasses {
+interface TapeThemeClasses {
   border: string;
   glow: string;
   text: string;
@@ -86,39 +81,46 @@ export interface CassettePalette {
   windowFill: string;
   /** Colour of the centre tape-meter ticks; must contrast with windowFill. */
   meterTick: string;
-  labelFill?: string;
-  labelStripe?: string;
+  labelFill: string;
   cogRing: string;
   cogHub: string;
   cogAccent: string;
   sideText: string;
   sideLabel: string;
   capacityLabel: string;
-  eqBars?: readonly string[];
+  /** A large label with equalizer bars and a stripe; without it there is a strip to write the song on. */
+  eq?: { bars: readonly string[]; stripe: string };
   translucent?: boolean;
 }
 
-export interface TapeVisualTheme {
-  kind: 'reel' | 'cassette';
-  name: string;
+interface TapeTheme {
   biasShort: string;
   tapePackStart: string;
   tapePackMid: string;
   tapePackEnd: string;
   tapePath: string;
+  accentColor: string;
+}
+
+export interface ReelTheme extends TapeTheme {
+  kind: 'reel';
   spoolStart: string;
   spoolMid: string;
   spoolEnd: string;
   spoolHub: string;
   badgeBorder: string;
-  accentColor: string;
-  cassette?: CassettePalette;
 }
+
+export interface CassetteTheme extends TapeTheme {
+  kind: 'cassette';
+  cassette: CassettePalette;
+}
+
+export type TapeVisualTheme = ReelTheme | CassetteTheme;
 
 export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
   TYPE_I: {
     kind: 'reel',
-    name: 'FE-I',
     biasShort: '120µs',
     tapePackStart: '#200e07',
     tapePackMid: '#38190c',
@@ -133,7 +135,6 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
   },
   TYPE_II: {
     kind: 'reel',
-    name: 'CR-II',
     biasShort: '70µs',
     tapePackStart: '#050912',
     tapePackMid: '#0e1726',
@@ -148,7 +149,6 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
   },
   METAL: {
     kind: 'reel',
-    name: 'METAL',
     biasShort: 'IV 70µs',
     tapePackStart: '#14121a',
     tapePackMid: '#24202e',
@@ -163,17 +163,11 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
   },
   NOIR_GOLD: {
     kind: 'cassette',
-    name: 'GOLD A',
     biasShort: 'A • 90',
     tapePackStart: '#261409',
     tapePackMid: '#3f2210',
     tapePackEnd: '#593118',
     tapePath: '#593118',
-    spoolStart: '#eab308',
-    spoolMid: '#fde047',
-    spoolEnd: '#a16207',
-    spoolHub: '#18181b',
-    badgeBorder: '#eab308',
     accentColor: '#facc15',
     cassette: {
       shellTop: '#26272e',
@@ -182,7 +176,6 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
       windowFill: '#e4e4e7',
       meterTick: '#52525b',
       labelFill: '#facc15',
-      labelStripe: '#fde047',
       cogRing: '#facc15',
       cogHub: '#ffffff',
       cogAccent: '#eab308',
@@ -193,17 +186,11 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
   },
   SAKURA_PINK: {
     kind: 'cassette',
-    name: 'PINK 1',
     biasShort: 'SIDE 1',
     tapePackStart: '#2b131e',
     tapePackMid: '#461e31',
     tapePackEnd: '#5f2943',
     tapePath: '#5f2943',
-    spoolStart: '#f472b6',
-    spoolMid: '#ffffff',
-    spoolEnd: '#db2777',
-    spoolHub: '#9d174d',
-    badgeBorder: '#ec4899',
     accentColor: '#f472b6',
     cassette: {
       shellTop: '#db2777',
@@ -212,7 +199,6 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
       windowFill: '#3b0724',
       meterTick: 'rgba(255,255,255,0.6)',
       labelFill: '#ffffff',
-      labelStripe: '#fbcfe8',
       cogRing: '#ffffff',
       cogHub: '#ffffff',
       cogAccent: '#ef4444',
@@ -224,17 +210,11 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
   },
   SKY_C90: {
     kind: 'cassette',
-    name: 'SKY C90',
     biasShort: 'C90 • B',
     tapePackStart: '#23162b',
     tapePackMid: '#3a2448',
     tapePackEnd: '#523466',
     tapePath: '#523466',
-    spoolStart: '#c084fc',
-    spoolMid: '#f3e8ff',
-    spoolEnd: '#9333ea',
-    spoolHub: '#581c87',
-    badgeBorder: '#38bdf8',
     accentColor: '#38bdf8',
     cassette: {
       shellTop: '#d8b4fe',
@@ -243,30 +223,26 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
       windowFill: '#f8fafc',
       meterTick: '#0284c7',
       labelFill: '#38bdf8',
-      labelStripe: '#e0f2fe',
       cogRing: '#ffffff',
       cogHub: '#ffffff',
       cogAccent: '#9333ea',
       sideText: '#ffffff',
       sideLabel: 'C90',
       capacityLabel: 'B',
-      eqBars: ['#ffffff', '#e0f2fe', '#bae6fd', '#ffffff', '#e0f2fe', '#bae6fd', '#ffffff', '#e0f2fe', '#bae6fd'],
+      eq: {
+        bars: ['#ffffff', '#e0f2fe', '#bae6fd', '#ffffff', '#e0f2fe', '#bae6fd', '#ffffff', '#e0f2fe', '#bae6fd'],
+        stripe: '#e0f2fe',
+      },
       translucent: true,
     },
   },
   MINT_90: {
     kind: 'cassette',
-    name: 'MINT 90',
     biasShort: 'B • 90',
     tapePackStart: '#27170e',
     tapePackMid: '#402617',
     tapePackEnd: '#5a3621',
     tapePath: '#5a3621',
-    spoolStart: '#4ade80',
-    spoolMid: '#ffffff',
-    spoolEnd: '#16a34a',
-    spoolHub: '#14532d',
-    badgeBorder: '#22c55e',
     accentColor: '#4ade80',
     cassette: {
       shellTop: '#22c55e',
@@ -275,51 +251,66 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
       windowFill: '#14532d',
       meterTick: 'rgba(255,255,255,0.6)',
       labelFill: '#f8fafc',
-      labelStripe: '#f59e0b',
       cogRing: '#ffffff',
       cogHub: '#ffffff',
       cogAccent: '#ef4444',
       sideText: '#ef4444',
       sideLabel: 'B',
       capacityLabel: '90',
-      eqBars: ['#f43f5e', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e'],
+      eq: {
+        bars: ['#f43f5e', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e'],
+        stripe: '#f59e0b',
+      },
     },
   },
 };
 
-export interface CassetteSwatchMeta {
-  type: 'NOIR_GOLD' | 'SAKURA_PINK' | 'SKY_C90' | 'MINT_90';
-  label: string;
-  swatchClass: string;
-}
+/** The open-reel tapes, as buttons. `title` is a key of the player translations. */
+export const STUDIO_TAPES = [
+  { type: 'TYPE_I', tone: 'amber', title: 'tapeTypeFerric' },
+  { type: 'TYPE_II', tone: 'cyan', title: 'tapeTypeChrome' },
+  { type: 'METAL', tone: 'pink', title: 'tapeTypeMetal' },
+] as const;
 
-export const CASSETTE_SWATCHES: readonly CassetteSwatchMeta[] = [
+export const CASSETTE_SWATCHES = [
   { type: 'NOIR_GOLD', label: 'Noir Gold (A)', swatchClass: 'bg-linear-to-br from-zinc-800 via-zinc-900 to-amber-400' },
   { type: 'SAKURA_PINK', label: 'Sakura Pink (1)', swatchClass: 'bg-linear-to-br from-pink-400 to-rose-600' },
   { type: 'SKY_C90', label: 'Sky Lavender (C90)', swatchClass: 'bg-linear-to-br from-purple-300 to-sky-400' },
   { type: 'MINT_90', label: 'Mint Retro (90)', swatchClass: 'bg-linear-to-br from-emerald-400 to-amber-300' },
 ] as const;
 
-function reelTangent(cx: number, cy: number, r: number, px: number, py: number, side: 'left' | 'right'): [number, number] {
-  const dx = px - cx;
-  const dy = py - cy;
-  const dist = Math.hypot(dx, dy);
-  if (dist <= r) return [cx, cy + r];
-  const alpha = Math.atan2(dy, dx);
-  const beta = Math.acos(r / dist);
-  const theta = side === 'left' ? alpha + beta : alpha - beta;
-  return [cx + r * Math.cos(theta), cy + r * Math.sin(theta)];
+interface Point {
+  x: number;
+  y: number;
 }
 
-/** SVG path for the magnetic tape running from the left reel tangent, over the rollers/head, to the right reel tangent. */
-export function tapePathD(leftRadius: number, rightRadius: number, reelInset = 0): string {
-  const [tlx, tly] = reelTangent(65, 60, leftRadius, 84, 117, 'left');
-  const [trx, tryy] = reelTangent(175, 60, rightRadius, 156, 117, 'right');
-  // Optionally start each end `reelInset` (fraction of the radius) inside the pack, toward the hub.
-  const keep = 1 - reelInset;
-  const lx = 65 + (tlx - 65) * keep;
-  const ly = 60 + (tly - 60) * keep;
-  const rx = 175 + (trx - 175) * keep;
-  const ry = 60 + (tryy - 60) * keep;
-  return `M ${lx.toFixed(1)} ${ly.toFixed(1)} L 84 117 L 120 115 L 156 117 L ${rx.toFixed(1)} ${ry.toFixed(1)}`;
+/** Centres of the two reels and the rollers below them, in the deck's viewBox. */
+const LEFT_REEL: Point = { x: 65, y: 60 };
+const RIGHT_REEL: Point = { x: 175, y: 60 };
+const LEFT_ROLLER: Point = { x: 84, y: 117 };
+const RIGHT_ROLLER: Point = { x: 156, y: 117 };
+
+/** Where the tape leaves a pack of radius `r`: `side` 1 on the left reel, -1 on the right one. */
+function reelTangent(reel: Point, r: number, roller: Point, side: 1 | -1): Point {
+  const dx = roller.x - reel.x;
+  const dy = roller.y - reel.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= r) return { x: reel.x, y: reel.y + r };
+  const angle = Math.atan2(dy, dx) + side * Math.acos(r / dist);
+  return { x: reel.x + r * Math.cos(angle), y: reel.y + r * Math.sin(angle) };
+}
+
+/**
+ * SVG path for the magnetic tape running from the left reel tangent, over the rollers/head, to the right reel
+ * tangent. Each end starts `inset` (fraction of the radius) inside the pack, toward the hub.
+ */
+export function tapePathD(radii: { left: number; right: number }, inset = 0): string {
+  const end = (reel: Point, tangent: Point) => {
+    const x = reel.x + (tangent.x - reel.x) * (1 - inset);
+    const y = reel.y + (tangent.y - reel.y) * (1 - inset);
+    return `${x.toFixed(1)} ${y.toFixed(1)}`;
+  };
+  const left = end(LEFT_REEL, reelTangent(LEFT_REEL, radii.left, LEFT_ROLLER, 1));
+  const right = end(RIGHT_REEL, reelTangent(RIGHT_REEL, radii.right, RIGHT_ROLLER, -1));
+  return `M ${left} L 84 117 L 120 115 L 156 117 L ${right}`;
 }

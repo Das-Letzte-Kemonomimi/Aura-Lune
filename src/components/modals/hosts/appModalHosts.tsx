@@ -10,31 +10,15 @@ import {
   usePreferencesState,
   useShellActions,
 } from '../../../contexts/appContexts';
-import { DescribePlaylistHost } from '../DescribePlaylistHost';
-import { SongActionsHost } from '../SongActionsHost';
 
 const KeyboardShortcutsModal = React.lazy(() => import('../KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal })));
 const CommandPaletteModal = React.lazy(() => import('../CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })));
-
-/** What track menus open through `state/songActions` and `state/describePlaylist`: always listening. */
-export function MenuActionHosts() {
-  const { loc } = usePreferencesState();
-  const { showMessage } = usePreferencesActions();
-  const { handlePlayLibraryTrack } = useLibraryActions();
-
-  return (
-    <>
-      <SongActionsHost loc={loc} onPlay={handlePlayLibraryTrack} showMessage={showMessage} />
-      <DescribePlaylistHost loc={loc} showMessage={showMessage} />
-    </>
-  );
-}
 
 /** The list of keyboard shortcuts. */
 export function KeyboardShortcutsModalHost() {
   const { loc } = usePreferencesState();
   const { setIsShortcutsModalOpen } = useModalActions();
-  return <KeyboardShortcutsModal isOpen onClose={() => setIsShortcutsModalOpen(false)} loc={loc} />;
+  return <KeyboardShortcutsModal onClose={() => setIsShortcutsModalOpen(false)} loc={loc} />;
 }
 
 /** The command palette (Ctrl+K). */

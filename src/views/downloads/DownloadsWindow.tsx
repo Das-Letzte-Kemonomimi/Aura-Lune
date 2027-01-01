@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { getTranslations, loadLocale } from '../../i18n';
+import { getTranslations } from '../../i18n';
 import { DOWNLOADS_WINDOW_ACTIONS } from '../../hooks/downloadsWindowActions';
 import { useDownloadsManager } from '../../hooks/useDownloadsManager';
 import { useLanguage } from '../../hooks/useLanguage';
@@ -16,12 +16,12 @@ const ignoreMessage = () => {};
  * automatically synchronized with the main Downloads tab.
  */
 export const DownloadsWindow: React.FC = () => {
-  const { language } = useLanguage();
+  const { language, restoreLanguage } = useLanguage();
   const loc = getTranslations(language);
 
   useEffect(() => {
-    void loadLocale(language);
-  }, [language]);
+    void restoreLanguage();
+  }, [restoreLanguage]);
 
   const { loadThemes } = useThemeManager({
     showMessage: ignoreMessage,

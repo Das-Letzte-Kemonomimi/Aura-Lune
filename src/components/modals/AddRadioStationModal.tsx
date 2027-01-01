@@ -1,40 +1,36 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Radio, Check, Link, Tag, Upload, Trash2 } from '../ui/icons';
 import { invoke, errorMessage } from '../../api/ipc';
-import type { Language } from '../../i18n';
-import { getTranslations } from '../../i18n';
+import { type Language, getTranslations } from '../../i18n';
 import { Button, FieldLabel, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
 
 interface AddRadioStationModalProps {
-  isOpen: boolean;
   currentLang?: Language;
   onClose: () => void;
   onSave: (station: { name: string; url: string; genre: string; coverUrl?: string }) => void;
 }
 
 export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
-  isOpen,
   currentLang = 'pl',
   onClose,
   onSave,
 }) => {
-  const [name, setName] = useState<string>('');
-  const [url, setUrl] = useState<string>('');
-  const [genre, setGenre] = useState<string>('Anime / J-Pop');
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const [genre, setGenre] = useState('Anime / J-Pop');
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
-  const [isUploadingCover, setIsUploadingCover] = useState<boolean>(false);
+  const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
-  const isActiveRef = useRef(isOpen);
+  const closedRef = useRef(false);
+  const isClosed = () => closedRef.current;
   const id = useId();
 
   useEffect(() => {
-    isActiveRef.current = isOpen;
+    closedRef.current = false;
     return () => {
-      isActiveRef.current = false;
+      closedRef.current = true;
     };
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+  }, []);
 
   const loc = getTranslations(currentLang);
 
@@ -47,8 +43,6 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
 
   const handleClose = () => {
     cleanupStagedCover(coverUrl);
-    setCoverUrl(null);
-    setCoverError(null);
     onClose();
   };
 
@@ -56,25 +50,19 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
     setCoverError(null);
     try {
       const selectedPath = await invoke<string | null>('pick_image_file');
-      if (!selectedPath || !isActiveRef.current) return;
+      if (!selectedPath || isClosed()) return;
       setIsUploadingCover(true);
       const storedUrl = await invoke<string>('upload_radio_cover', { filePath: selectedPath });
-      if (!isActiveRef.current) {
+      if (isClosed()) {
         cleanupStagedCover(storedUrl);
         return;
       }
-      if (coverUrl && coverUrl !== storedUrl) {
-        cleanupStagedCover(coverUrl);
-      }
+      if (coverUrl !== storedUrl) cleanupStagedCover(coverUrl);
       setCoverUrl(storedUrl);
     } catch (err: unknown) {
-      if (isActiveRef.current) {
-        setCoverError(errorMessage(err));
-      }
+      setCoverError(errorMessage(err));
     } finally {
-      if (isActiveRef.current) {
-        setIsUploadingCover(false);
-      }
+      setIsUploadingCover(false);
     }
   };
 
@@ -96,15 +84,10 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
       genre: genre.trim() || 'Internet Radio',
       ...(coverUrl ? { coverUrl } : {}),
     });
-    setName('');
-    setUrl('');
-    setGenre('Anime / J-Pop');
-    setCoverUrl(null);
-    setCoverError(null);
     onClose();
   };
 
-  const isValidUrl = url.trim().startsWith('http://') || url.trim().startsWith('https://');
+  const isValidUrl = /^https?:\/\//.test(url.trim());
 
   return (
     <ModalShell onClose={handleClose} layer="nested" size="sm" labelledBy={`${id}-title`}>

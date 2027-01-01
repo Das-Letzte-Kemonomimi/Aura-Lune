@@ -1,4 +1,7 @@
-import React, { useCallback } from 'react';
+import { useCallback } from 'react';
+import { downloadYouTubeTrack } from '../../../../api/downloads';
+import { MenuDivider, MenuItem, Popover } from '../../../../components/ui';
+import type { PopoverAnchor } from '../../../../components/ui/Popover';
 import {
   ArrowDown,
   ArrowUp,
@@ -12,17 +15,16 @@ import {
   Image as ImageIcon,
   ListPlus,
   Play,
+  Radio,
   Trash2,
-  Users, Radio,
+  Users,
 } from '../../../../components/ui/icons';
 import type { Translations } from '../../../../i18n';
-import type { QueueItem } from '../../../../types/queue';
-import type { QueueTrackMeta } from '../../queueTrackMeta';
-import { isProviderUri, parseProviderUri } from '../../../../utils/providerUri';
-import { downloadYouTubeTrack } from '../../../../api/downloads';
-import { isStreamUri } from '../../../../utils/radioStation';
-import { MenuDivider, MenuItem, Popover } from '../../../../components/ui';
 import { requestSongCredits, requestSongRadio } from '../../../../state/songActions';
+import type { AlbumRecord, TrackRecord } from '../../../../types/library';
+import type { QueueItem } from '../../../../types/queue';
+import { isRemoteUri, parseProviderUri } from '../../../../utils/providerUri';
+import type { QueueTrackMeta } from '../../queueTrackMeta';
 
 /** Width of the menu (`w-56`) plus a margin. */
 const MENU_WIDTH_PX = 240;
@@ -31,68 +33,50 @@ export interface QueueRowMenuTarget {
   item: QueueItem;
   originalIdx: number;
   meta: QueueTrackMeta;
-  anchorRect: { top: number; bottom: number; left: number; right: number };
+  anchorRect: PopoverAnchor;
 }
 
-export interface QueueRowContextMenuProps {
+interface QueueRowContextMenuProps {
   loc: Translations;
-  target: QueueRowMenuTarget | null;
+  target: QueueRowMenuTarget;
   totalCount: number;
   /** Place of the row in the play order: the shuffled one while shuffle is on. */
   position: number;
-  isCurrent: boolean;
-  isAlreadyNext: boolean;
+  /** The row plays now or comes next already. */
+  isNextOrCurrent: boolean;
   onClose: () => void;
-  onPlayIndex: (idx: number, item: QueueItem) => void;
-  onPlayNext: (idx: number) => void;
-  /** Moves the row between two places of the play order. */
-  onMoveItem: (fromPos: number, toPos: number) => void;
-  onOpenAlbum: (meta: QueueTrackMeta) => void;
-  onOpenStats: (meta: QueueTrackMeta) => void;
-  onAddToPlaylist: (meta: QueueTrackMeta) => void;
-  onMatchCover: (meta: QueueTrackMeta) => void;
-  onOpenFolder: (uri: string) => void;
-  onRemove: (id: string) => void;
+  onPlay: () => void;
+  onPlayNext: () => void;
+  /** Moves the row to this place of the play order. */
+  onMoveTo: (position: number) => void;
+  onOpenAlbum: (album: AlbumRecord) => void;
+  onOpenStats: (track: TrackRecord) => void;
+  onAddToPlaylist: (track: TrackRecord) => void;
+  onMatchCover: (album: AlbumRecord | null | undefined) => void;
+  onOpenFolder: () => void;
+  onRemove: () => void;
 }
 
-export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
-  loc,
-  target,
-  totalCount,
-  position,
-  isCurrent,
-  isAlreadyNext,
-  onClose,
-  onPlayIndex,
-  onPlayNext,
-  onMoveItem,
-  onOpenAlbum,
-  onOpenStats,
-  onAddToPlaylist,
-  onMatchCover,
-  onOpenFolder,
-  onRemove,
-}) => {
-  const targetId = target?.item.id;
+export function QueueRowContextMenu({ loc, target, totalCount, position, isNextOrCurrent, onClose, ...on }: QueueRowContextMenuProps) {
+  const { item, anchorRect } = target;
+  const { track, album } = target.meta;
   // The open row's own ⋮ button toggles on click; closing on its press would let that click reopen it.
   const isRowTrigger = useCallback(
-    (el: Element) => el.closest('[data-queue-menu-trigger]')?.getAttribute('data-queue-menu-trigger') === targetId,
-    [targetId],
+    (el: Element) => el.closest('[data-queue-menu-trigger]')?.getAttribute('data-queue-menu-trigger') === item.id,
+    [item.id],
   );
-
-  if (!target) return null;
-
-  const { item, originalIdx, meta, anchorRect } = target;
-  const isRemoteItem = isProviderUri(item.uri) || isStreamUri(item.uri);
-  const parsedProvider = parseProviderUri(item.uri);
-  const isYouTubeTrack = parsedProvider?.providerId === 'youtube';
-  const hasDetailActions = Boolean(meta.album || meta.track || !isRemoteItem || isYouTubeTrack);
+  const provider = parseProviderUri(item.uri);
+  const isLocalFile = !isRemoteUri(item.uri);
+  const youTubeId = provider?.providerId === 'youtube' ? provider.externalId : null;
+  const isFirst = position <= 0;
+  const isLast = position >= totalCount - 1;
 
   return (
     <Popover
       key={item.id}
       open
       onClose={onClose}
+      closeOnSelect
       trigger={null}
       fixed
       anchor={anchorRect}
@@ -103,170 +87,68 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
       rootClassName="absolute"
       className="w-56"
     >
-      <MenuItem
-        icon={<Play size={14} />}
-        onClick={() => {
-          onClose();
-          onPlayIndex(originalIdx, item);
-        }}
-      >
+      <MenuItem icon={<Play size={14} />} onClick={on.onPlay}>
         {loc.queue.playThis}
       </MenuItem>
-      <MenuItem
-        icon={<ListPlus size={14} />}
-        disabled={isCurrent || isAlreadyNext}
-        onClick={() => {
-          onClose();
-          onPlayNext(originalIdx);
-        }}
-      >
+      <MenuItem icon={<ListPlus size={14} />} disabled={isNextOrCurrent} onClick={on.onPlayNext}>
         {loc.queue.playNext}
       </MenuItem>
-
       <MenuDivider />
-
-      <MenuItem
-        icon={<ChevronUp size={14} />}
-        disabled={position <= 0}
-        onClick={() => {
-          onClose();
-          onMoveItem(position, position - 1);
-        }}
-      >
+      <MenuItem icon={<ChevronUp size={14} />} disabled={isFirst} onClick={() => on.onMoveTo(position - 1)}>
         {loc.queue.moveUp}
       </MenuItem>
-      <MenuItem
-        icon={<ChevronDown size={14} />}
-        disabled={position >= totalCount - 1}
-        onClick={() => {
-          onClose();
-          onMoveItem(position, position + 1);
-        }}
-      >
+      <MenuItem icon={<ChevronDown size={14} />} disabled={isLast} onClick={() => on.onMoveTo(position + 1)}>
         {loc.queue.moveDown}
       </MenuItem>
-      <MenuItem
-        icon={<ArrowUp size={14} />}
-        disabled={position <= 0}
-        onClick={() => {
-          onClose();
-          onMoveItem(position, 0);
-        }}
-      >
+      <MenuItem icon={<ArrowUp size={14} />} disabled={isFirst} onClick={() => on.onMoveTo(0)}>
         {loc.queue.moveToTop}
       </MenuItem>
-      <MenuItem
-        icon={<ArrowDown size={14} />}
-        disabled={position >= totalCount - 1}
-        onClick={() => {
-          onClose();
-          onMoveItem(position, totalCount - 1);
-        }}
-      >
+      <MenuItem icon={<ArrowDown size={14} />} disabled={isLast} onClick={() => on.onMoveTo(totalCount - 1)}>
         {loc.queue.moveToBottom}
       </MenuItem>
 
-      {hasDetailActions && <MenuDivider />}
-
-      {meta.album && (
-        <MenuItem
-          icon={<Disc size={14} />}
-          onClick={() => {
-            onClose();
-            onOpenAlbum(meta);
-          }}
-        >
+      {(album || track || isLocalFile || youTubeId !== null) && <MenuDivider />}
+      {album && (
+        <MenuItem icon={<Disc size={14} />} onClick={() => on.onOpenAlbum(album)}>
           {loc.queue.goToAlbum}
         </MenuItem>
       )}
-      {meta.track && (
+      {track && (
         <>
-          <MenuItem
-            icon={<FolderPlus size={14} />}
-            onClick={() => {
-              onClose();
-              onAddToPlaylist(meta);
-            }}
-          >
+          <MenuItem icon={<FolderPlus size={14} />} onClick={() => on.onAddToPlaylist(track)}>
             {loc.library.addToPlaylist}
           </MenuItem>
-          <MenuItem
-            icon={<BarChart3 size={14} />}
-            onClick={() => {
-              onClose();
-              onOpenStats(meta);
-            }}
-          >
+          <MenuItem icon={<BarChart3 size={14} />} onClick={() => on.onOpenStats(track)}>
             {loc.player.trackStats}
           </MenuItem>
-          <MenuItem
-            icon={<Radio size={14} />}
-            onClick={() => {
-              onClose();
-              if (meta.track) requestSongRadio(meta.track.id);
-            }}
-          >
+          <MenuItem icon={<Radio size={14} />} onClick={() => requestSongRadio(track.id)}>
             {loc.discovery.startRadio}
           </MenuItem>
-          <MenuItem
-            icon={<Users size={14} />}
-            onClick={() => {
-              onClose();
-              if (meta.track) requestSongCredits(meta.track.id);
-            }}
-          >
+          <MenuItem icon={<Users size={14} />} onClick={() => requestSongCredits(track.id)}>
             {loc.credits.menuItem}
           </MenuItem>
         </>
       )}
-      {isYouTubeTrack && parsedProvider && (
-        <MenuItem
-          icon={<Download size={14} />}
-          onClick={() => {
-            onClose();
-            downloadYouTubeTrack(parsedProvider.externalId, item.title);
-          }}
-        >
+      {youTubeId !== null && (
+        <MenuItem icon={<Download size={14} />} onClick={() => downloadYouTubeTrack(youTubeId, item.title)}>
           {loc.downloads.downloadCurrentTrack}
         </MenuItem>
       )}
-      {!isRemoteItem && (
-        <>
-          {!meta.album?.is_placeholder && (
-            <MenuItem
-              icon={<ImageIcon size={14} />}
-              onClick={() => {
-                onClose();
-                onMatchCover(meta);
-              }}
-            >
-              {loc.covers.matchCoverTitle}
-            </MenuItem>
-          )}
-          <MenuItem
-            icon={<FolderOpen size={14} />}
-            onClick={() => {
-              onClose();
-              onOpenFolder(item.uri);
-            }}
-          >
-            {loc.queue.openContainingFolder}
-          </MenuItem>
-        </>
+      {isLocalFile && !album?.is_placeholder && (
+        <MenuItem icon={<ImageIcon size={14} />} onClick={() => on.onMatchCover(album)}>
+          {loc.covers.matchCoverTitle}
+        </MenuItem>
+      )}
+      {isLocalFile && (
+        <MenuItem icon={<FolderOpen size={14} />} onClick={on.onOpenFolder}>
+          {loc.queue.openContainingFolder}
+        </MenuItem>
       )}
 
       <MenuDivider />
-
-      <MenuItem
-        icon={<Trash2 size={14} className="text-accent-red" />}
-        onClick={() => {
-          onClose();
-          onRemove(item.id);
-        }}
-        danger
-      >
+      <MenuItem danger icon={<Trash2 size={14} className="text-accent-red" />} onClick={on.onRemove}>
         {loc.queue.remove}
       </MenuItem>
     </Popover>
   );
-};
+}

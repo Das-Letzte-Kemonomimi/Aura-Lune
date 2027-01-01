@@ -1,22 +1,20 @@
-import React from 'react';
-import { errorMessage, invoke } from '../api/ipc';
-import type { Translations } from '../i18n';
+import type React from 'react';
+import { invoke } from '../api/ipc';
 import type { DynamicsState } from '../types/dynamics';
 import type { PlaybackStatus, ProcessingStage } from '../types/playback';
 import type { ParametricEqStateDto } from '../utils/parametricEqMath';
 import { applyDynamicsState, flushDynamicsSave } from '../utils/dynamicsPersistence';
 import { savePeqState } from '../utils/peqPersistence';
 import { isOutputConversion } from '../utils/bitPerfect';
+import { useAttempt, type Messenger } from './useAttempt';
 import { useStableCallback } from './useStableCallback';
 import type { useAudioMasteringEffects } from './useAudioMasteringEffects';
 import type { useAudioSettings } from './useAudioSettings';
 import type { useDspManager } from './useDspManager';
 
-export interface UseBitPerfectResetOptions {
+export interface UseBitPerfectResetOptions extends Messenger {
   status: PlaybackStatus;
   setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
-  showMessage: (msg: string, isError?: boolean) => void;
-  loc: Translations;
   dsp: Pick<
     ReturnType<typeof useDspManager>,
     | 'handleResetDsp'
@@ -58,6 +56,8 @@ export function useBitPerfectReset({
   effects,
   audio,
 }: UseBitPerfectResetOptions) {
+  const attempt = useAttempt({ showMessage, loc });
+
   /** Answers whether every stage could be switched off. Handlers report their own errors and answer `false`. */
   const switchOff = async (active: ReadonlySet<ProcessingStage>): Promise<boolean> => {
     const results: boolean[] = [];
@@ -98,33 +98,21 @@ export function useBitPerfectReset({
   };
 
   const handleTurnOffStage = useStableCallback(async (stage: ProcessingStage) => {
-    try {
-      if (!(await switchOff(new Set([stage])))) {
-        showMessage(`${loc.common.errorPrefix} ${loc.notifications.resetBitPerfectIncomplete}`, true);
-      }
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
+    await attempt(async () => {
+      if (!(await switchOff(new Set([stage])))) throw new Error(loc.notifications.resetBitPerfectIncomplete);
+    });
   });
 
   const handleResetBitPerfect = useStableCallback(async () => {
     const active = new Set<ProcessingStage>(status.processing_stages);
     // The engine only lists crossfade while two tracks overlap, so the setting decides.
     if (effects.crossfadeDuration > 0) active.add('crossfade');
-    try {
-      if (!(await switchOff(active))) {
-        showMessage(`${loc.common.errorPrefix} ${loc.notifications.resetBitPerfectIncomplete}`, true);
-        return;
-      }
+    await attempt(async () => {
+      if (!(await switchOff(active))) throw new Error(loc.notifications.resetBitPerfectIncomplete);
       // Not a failure, but the output keeps converting, so the path is still not bit-perfect.
-      if ([...active].some(isOutputConversion)) {
-        showMessage(loc.notifications.resetBitPerfectIncomplete);
-        return;
-      }
-      showMessage(loc.notifications.resetBitPerfect);
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
+      const isConverted = [...active].some(isOutputConversion);
+      showMessage(isConverted ? loc.notifications.resetBitPerfectIncomplete : loc.notifications.resetBitPerfect);
+    });
   });
 
   return { handleResetBitPerfect, handleTurnOffStage };

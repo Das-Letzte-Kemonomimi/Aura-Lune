@@ -4,7 +4,7 @@ import { useLiveSelector } from '../../../state/livePlayback';
 import type { ChordSegment, TrackChordsData } from '../../../types/analysis';
 import { findActiveChord } from './bigScreenModel';
 
-export interface BigScreenChordProps {
+interface BigScreenChordProps {
   /** Library id of the playing track; `null` for a stream. */
   trackId: number | null;
   title: string;
@@ -15,17 +15,16 @@ export const BigScreenChord: React.FC<BigScreenChordProps> = React.memo(({ track
   const [chords, setChords] = useState<readonly ChordSegment[]>([]);
 
   useEffect(() => {
-    let active = true;
     setChords([]);
     if (!trackId) return;
-    void (async () => {
-      try {
-        const cached = await invoke<TrackChordsData | null>('get_cached_chords', { trackId });
-        if (active && cached?.chords?.length) setChords(cached.chords);
-      } catch {
-        // No cached chords: the readout stays away.
-      }
-    })();
+    let active = true;
+    invoke<TrackChordsData | null>('get_cached_chords', { trackId }).then(
+      (cached) => {
+        if (active) setChords(cached?.chords ?? []);
+      },
+      // No cached chords: the readout stays away.
+      () => {},
+    );
     return () => {
       active = false;
     };
@@ -40,5 +39,3 @@ export const BigScreenChord: React.FC<BigScreenChordProps> = React.memo(({ track
     </span>
   );
 });
-
-BigScreenChord.displayName = 'BigScreenChord';

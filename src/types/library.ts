@@ -343,3 +343,93 @@ export interface MixCandidate {
   bpm: number | null;
   initial_key: string | null;
 }
+
+/** The tags of one file (`get_track_metadata`, `update_track_metadata`). */
+export interface TrackMetadata {
+  title: string;
+  artist: string;
+  album: string | null;
+  album_artist: string | null;
+  year: number | null;
+  genre: string | null;
+  composer: string | null;
+  track_no: number | null;
+  track_total: number | null;
+  disc_no: number | null;
+  disc_total: number | null;
+  comment: string | null;
+}
+
+/** What AcoustID knows about a file; `score` is in percent. */
+export interface TrackFingerprintMatch {
+  release_mbid: string | null;
+  title: string;
+  artist: string;
+  album: string | null;
+  album_artist: string | null;
+  year: number | null;
+  track_no: number | null;
+  track_total: number | null;
+  disc_no: number | null;
+  score: number;
+}
+
+/** What the play statistics dialog shows of a track. */
+export type TrackStatsData = Pick<
+  TrackRecord,
+  | 'id'
+  | 'title'
+  | 'artist'
+  | 'path'
+  | 'duration_ms'
+  | 'format'
+  | 'sample_rate'
+  | 'channels'
+  | 'bit_depth'
+  | 'play_count'
+  | 'last_played_at'
+  | 'source'
+  | 'source_url'
+> & { album?: string | null };
+
+/** One file in the preview of a batch rename; `error` says why an invalid one cannot be renamed. */
+export interface RenamePreviewItem {
+  track_id: number;
+  old_path: string;
+  new_path: string;
+  will_overwrite: boolean;
+  is_valid: boolean;
+  error: string | null;
+}
+
+export type DuplicateTrack = Pick<
+  TrackRecord,
+  'id' | 'path' | 'title' | 'format' | 'sample_rate' | 'bit_depth' | 'file_size' | 'duration_ms' | 'play_count'
+>;
+
+/** The files of one song (`find_duplicate_tracks`). */
+export interface DuplicateGroup {
+  key: string;
+  count: number;
+  tracks: DuplicateTrack[];
+}
+
+export interface CueTrack {
+  number: number;
+  title: string;
+  performer: string | null;
+  /** The file this track plays from, as the sheet names it. */
+  audio_file: string;
+  start_offset_ms: number;
+  end_offset_ms: number | null;
+  duration_ms: number | null;
+}
+
+export interface CueSheet {
+  file_path: string;
+  album_title: string | null;
+  album_artist: string | null;
+  genre: string | null;
+  date: string | null;
+  tracks: CueTrack[];
+}

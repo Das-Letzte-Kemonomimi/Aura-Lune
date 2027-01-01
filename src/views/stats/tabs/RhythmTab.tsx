@@ -6,7 +6,7 @@ import { Calendar, Clock, Flame } from '../../../components/ui/icons';
 import { fmt } from '../../../utils/fmt';
 import { Figure, SectionFrame } from '../sections/SectionFrame';
 import type { SectionProps } from '../sections/sectionProps';
-import { calendarSpan } from '../statsFormat';
+import { calendarSpan, localDateString } from '../statsFormat';
 
 export interface RhythmTabProps extends SectionProps {
   /** The WebView's UTC offset, to place calendar days like the backend did. */
@@ -38,6 +38,12 @@ export const RhythmTab = React.memo(function RhythmTab({ recap, loc, format, utc
     (best, day) => (best === null || day.ms > best.ms ? day : best),
     null,
   );
+  const shares = [
+    [loc.stats.completionRate, habits.completion_rate],
+    [loc.stats.skipRate, habits.skip_rate],
+    [loc.stats.shuffleShare, habits.shuffle_share],
+    [loc.stats.albumShare, habits.album_share],
+  ] as const;
   const legend = { less: loc.stats.legendLess, more: loc.stats.legendMore };
 
   return (
@@ -91,10 +97,9 @@ export const RhythmTab = React.memo(function RhythmTab({ recap, loc, format, utc
       <SectionFrame icon={<Flame size={16} />} title={loc.stats.habitsTitle}>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(80),1fr))] gap-x-10 gap-y-6">
           <div className="flex flex-col gap-4">
-            <ShareBar label={loc.stats.completionRate} share={habits.completion_rate} text={format.percent(habits.completion_rate)} />
-            <ShareBar label={loc.stats.skipRate} share={habits.skip_rate} text={format.percent(habits.skip_rate)} />
-            <ShareBar label={loc.stats.shuffleShare} share={habits.shuffle_share} text={format.percent(habits.shuffle_share)} />
-            <ShareBar label={loc.stats.albumShare} share={habits.album_share} text={format.percent(habits.album_share)} />
+            {shares.map(([label, share]) => (
+              <ShareBar key={label} label={label} share={share} text={format.percent(share)} />
+            ))}
           </div>
           <div className={`content-start ${FIGURES}`}>
             <Figure label={loc.stats.sessions} value={format.number(habits.sessions)} />
@@ -103,7 +108,7 @@ export const RhythmTab = React.memo(function RhythmTab({ recap, loc, format, utc
               <Figure
                 label={loc.stats.longestSession}
                 value={format.time(habits.longest_session.ms)}
-                hint={format.dateLabel(new Date((habits.longest_session.started_at + utcOffsetMin * 60) * 1000).toISOString().slice(0, 10))}
+                hint={format.dateLabel(localDateString(habits.longest_session.started_at, utcOffsetMin))}
               />
             )}
             {habits.most_skipped_track && (

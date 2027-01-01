@@ -40,7 +40,21 @@ function useAllContexts() {
 
 type Contexts = ReturnType<typeof useAllContexts>;
 
+const IDLE_JOB = { running: false, phase: '', processed: 0, total: 0 };
+/** What the backend answers while nothing is stored. */
+const ANSWERS = new Map<string, unknown>([
+  ['get_equalizer_presets', []],
+  ['list_playlists', []],
+  ['list_smart_playlists', []],
+  ['list_library_folders', []],
+  ['get_library_summary', { total_tracks: 0, total_albums: 0, total_duration_ms: 0 }],
+  ['get_library_albums_with_stats', []],
+  ['get_library_refresh_progress', IDLE_JOB],
+  ['get_cover_sync_progress', IDLE_JOB],
+]);
+
 async function renderProviders() {
+  invokeMock.mockImplementation(async (command) => ANSWERS.get(command));
   const seen: { current: Contexts | null } = { current: null };
   function Probe() {
     seen.current = useAllContexts();

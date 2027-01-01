@@ -132,7 +132,7 @@ function TopArtist({ artist, loc, format, onOpen }: { artist: TopItem; onOpen: (
 export const OverviewTab = React.memo(function OverviewTab({ utcOffsetMin, personas, ...charts }: OverviewTabProps) {
   const { recap, loc, format } = charts;
   const { habits, tops } = recap;
-  const topArtist = tops.artists[0];
+  const topArtist = tops.artists.at(0);
   const peak = format.peakSentence(recap.rhythm);
 
   return (

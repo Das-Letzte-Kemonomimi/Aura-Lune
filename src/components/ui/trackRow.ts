@@ -3,7 +3,7 @@ import { cn } from '../../utils/cn';
 /** The one pink wash of the track that is playing or paused. */
 const CURRENT = 'bg-linear-to-r from-accent-pink/20 to-transparent';
 
-export const trackRowHeight = { normal: 'h-14', compact: 'h-11' } as const;
+const trackRowHeight = { normal: 'h-14', compact: 'h-11' } as const;
 
 /** Surface of a `<tr>` in a track table (album, artist, playlist). */
 export function trackTableRow(current: boolean) {

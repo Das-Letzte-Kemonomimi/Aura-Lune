@@ -1,28 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Minus, Plus, RotateCcw, Sparkles } from '../../../components/ui/icons';
-import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { IconButton, MenuItem, Popover } from '../../../components/ui';
 import { useTrimToFit } from '../../../hooks/useTrimToFit';
 import { cn } from '../../../utils/cn';
 import { KitButton, KitGroup } from './kit';
+import { vibeItems } from './playerDisplayModel';
 import { PlayerEqMenu, type PlayerEqMenuProps } from './PlayerEqMenu';
 
 export type PlayerSoundRowProps = PlayerEqMenuProps &
-  Pick<PlayerViewProps, 'activeDspVibe' | 'handleApplyDspVibe' | 'handlePitchChange' | 'handleTempoChange'> & {
-    status: PlaybackStatus;
-  };
-
-type Loc = PlayerViewProps['loc'];
-type Vibe = Parameters<PlayerViewProps['handleApplyDspVibe']>[0];
-
-const VIBES: readonly { id: Vibe; label: (t: Loc) => string; desc: (t: Loc) => string }[] = [
-  { id: 'nightcore', label: (t) => t.quickVibes.nightcore, desc: (t) => t.quickVibes.nightcoreDesc },
-  { id: 'slowed', label: (t) => t.quickVibes.slowed, desc: (t) => t.quickVibes.slowedDesc },
-  { id: 'vocal', label: (t) => t.quickVibes.vocal, desc: (t) => t.quickVibes.vocalDesc },
-  { id: 'bass', label: (t) => t.quickVibes.bass, desc: (t) => t.quickVibes.bassDesc },
-  { id: 'flat', label: (t) => t.quickVibes.flat, desc: (t) => t.quickVibes.flatDesc },
-];
+  Pick<PlayerViewProps, 'activeDspVibe' | 'handleApplyDspVibe' | 'handlePitchChange' | 'handleTempoChange'>;
 
 const PITCH_STEP = 0.5;
 const TEMPO_STEP = 0.05;
@@ -95,7 +82,7 @@ export const PlayerSoundRow: React.FC<PlayerSoundRowProps> = React.memo(({
   // Close the folded Vibes popover if the row widens and hides its trigger via `data-trim`.
   useEffect(() => {
     const el = rowRef.current;
-    if (!vibesOpen || !el || typeof MutationObserver === 'undefined') return;
+    if (!vibesOpen || !el) return;
     const observer = new MutationObserver(() => {
       const trim = el.dataset.trim ?? '';
       if (!trim.split(' ').includes('vibes')) setVibesOpen(false);
@@ -109,18 +96,19 @@ export const PlayerSoundRow: React.FC<PlayerSoundRowProps> = React.memo(({
   const maxPitch = highPitch > 0 ? highPitch : 12;
   const minTempo = lowTempo > 0 && lowTempo < 1 ? lowTempo : 0.25;
   const maxTempo = highTempo > 1 ? highTempo : 3;
-  const pitch = status.pitch_semitones ?? 0;
-  const tempo = status.tempo_ratio ?? 1;
+  const pitch = status.pitch_semitones;
+  const tempo = status.tempo_ratio;
   const stepPitch = (delta: number) => handlePitchChange(clamp(Math.round((pitch + delta) * 10) / 10, minPitch, maxPitch));
   const stepTempo = (delta: number) => handleTempoChange(clamp(Math.round((tempo + delta) * 100) / 100, minTempo, maxTempo));
-  const activeVibe = VIBES.find((v) => v.id === activeDspVibe);
+  const vibes = vibeItems(loc);
+  const activeVibe = vibes.find((v) => v.id === activeDspVibe);
 
   return (
     <div ref={rowRef} className="group/sound flex min-w-0 items-center gap-2 px-3 py-1 data-[trim~=wrap]:flex-wrap">
       <KitGroup label={loc.player.vibes} className="group-data-[trim~=vibes]/sound:hidden">
-        {VIBES.map((v) => (
-          <KitButton key={v.id} pressed={activeDspVibe === v.id} title={v.desc(loc)} onClick={() => void handleApplyDspVibe(v.id)}>
-            {v.label(loc)}
+        {vibes.map((v) => (
+          <KitButton key={v.id} pressed={activeDspVibe === v.id} title={v.desc} onClick={() => void handleApplyDspVibe(v.id)}>
+            {v.label}
           </KitButton>
         ))}
       </KitGroup>
@@ -128,6 +116,7 @@ export const PlayerSoundRow: React.FC<PlayerSoundRowProps> = React.memo(({
         <Popover
           open={vibesOpen}
           onClose={closeVibes}
+          closeOnSelect
           fixed
           role="listbox"
           label={loc.player.vibes}
@@ -139,23 +128,20 @@ export const PlayerSoundRow: React.FC<PlayerSoundRowProps> = React.memo(({
               aria-expanded={vibesOpen}
               onClick={() => setVibesOpen((v) => !v)}
             >
-              {activeVibe ? activeVibe.label(loc) : loc.player.vibes}
+              {activeVibe ? activeVibe.label : loc.player.vibes}
               <ChevronDown className="size-3" />
             </KitButton>
           }
         >
-          {VIBES.map((v) => (
+          {vibes.map((v) => (
             <MenuItem
               key={v.id}
               option
               selected={activeDspVibe === v.id}
-              title={v.desc(loc)}
-              onClick={() => {
-                closeVibes();
-                void handleApplyDspVibe(v.id);
-              }}
+              title={v.desc}
+              onClick={() => void handleApplyDspVibe(v.id)}
             >
-              {v.label(loc)}
+              {v.label}
             </MenuItem>
           ))}
         </Popover>
@@ -192,5 +178,3 @@ export const PlayerSoundRow: React.FC<PlayerSoundRowProps> = React.memo(({
     </div>
   );
 });
-
-PlayerSoundRow.displayName = 'PlayerSoundRow';

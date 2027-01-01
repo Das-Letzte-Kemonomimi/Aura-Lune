@@ -1,10 +1,7 @@
 import React from 'react';
 import { useModalState } from '../../contexts/appContexts';
-import {
-  CommandPaletteModalHost,
-  KeyboardShortcutsModalHost,
-  MenuActionHosts,
-} from './hosts/appModalHosts';
+import { DescribePlaylistHost } from './DescribePlaylistHost';
+import { CommandPaletteModalHost, KeyboardShortcutsModalHost } from './hosts/appModalHosts';
 import {
   CoverArtPickerModalHost,
   CueSheetModalHost,
@@ -36,61 +33,63 @@ import {
   SoundscapeModalHost,
 } from './hosts/soundModalHosts';
 import { CreateStemProjectModalHost, MusicAnalysisModalHost, StemStudioModalHost } from './hosts/stemModalHosts';
+import { SongActionsHost } from './SongActionsHost';
 
-/**
- * An open dialog with its own loading boundary: while the code of one dialog loads, React hides
- * everything else inside the same boundary.
- */
-function Dialog({ host: Host }: { host: React.ComponentType }) {
-  return (
-    <React.Suspense fallback={null}>
-      <Host />
-    </React.Suspense>
-  );
-}
+/** Every dialog by the modal state that opens it. A later one opens above an earlier one of the same layer. */
+const DIALOGS = [
+  ['showPlaylistModal', PlaylistSelectModalHost],
+  ['isShortcutsModalOpen', KeyboardShortcutsModalHost],
+  ['coverPickerState', CoverArtPickerModalHost],
+  ['showDesktopLyrics', DesktopLyricsHost],
+  ['isSleepTimerOpen', SleepTimerModalHost],
+  ['isAudioPathModalOpen', AudioPathModalHost],
+  ['isExportOpen', ExportModalHost],
+  ['isLoFiModalOpen', LoFiModalHost],
+  ['isHealthCheckModalOpen', HealthCheckModalHost],
+  ['isSoundscapeOpen', SoundscapeModalHost],
+  ['isHarmonicSuggesterOpen', HarmonicSuggesterModalHost],
+  ['isAutoEqOpen', AutoEqModalHost],
+  ['isParametricEqOpen', ParametricEqModalHost],
+  ['isDynamicsStudioOpen', DynamicsStudioModalHost],
+  ['statsModalTrack', TrackStatsModalHost],
+  ['isLoopEditorOpen', LoopEditorModalHost],
+  ['isPracticeModeOpen', PracticeModeModalHost],
+  ['isKeyBpmModalOpen', KeyBpmModalHost],
+  ['isAnalysisModalOpen', MusicAnalysisModalHost],
+  ['isStemStudioOpen', StemStudioModalHost],
+  ['isCreateStemProjectOpen', CreateStemProjectModalHost],
+  ['isRecapModalOpen', RecapModalHost],
+  ['tagEditorTrack', TagEditorModalHost],
+  ['isCommandPaletteOpen', CommandPaletteModalHost],
+  ['isCueModalOpen', CueSheetModalHost],
+  ['showDownloadHub', DownloadHubModalHost],
+  ['isBookmarksModalOpen', TrackBookmarksModalHost],
+  ['isDuplicateFinderOpen', DuplicateFinderModalHost],
+  ['isFileRenamerOpen', FileRenamerModalHost],
+  ['isSaveQueueModalOpen', SaveQueueModalHost],
+  ['isAddStationModalOpen', AddRadioStationModalHost],
+] as const satisfies [keyof ReturnType<typeof useModalState>, React.ElementType][];
 
 /**
  * Every dialog of the app. It reads only which ones are open; an open dialog's host reads the rest,
- * so closed dialogs cost nothing while music plays. Later dialogs in the list open above earlier ones
- * of the same layer.
+ * so closed dialogs cost nothing while music plays.
  */
 export const AppModalsContainer = React.memo(function AppModalsContainer() {
   const modals = useModalState();
 
   return (
     <>
-      {modals.showPlaylistModal && <Dialog host={PlaylistSelectModalHost} />}
-      {modals.isShortcutsModalOpen && <Dialog host={KeyboardShortcutsModalHost} />}
-      {modals.coverPickerState && <Dialog host={CoverArtPickerModalHost} />}
-      {modals.showDesktopLyrics && <Dialog host={DesktopLyricsHost} />}
-      {modals.isSleepTimerOpen && <Dialog host={SleepTimerModalHost} />}
-      {modals.isAudioPathModalOpen && <Dialog host={AudioPathModalHost} />}
-      {modals.isExportOpen && <Dialog host={ExportModalHost} />}
-      {modals.isLoFiModalOpen && <Dialog host={LoFiModalHost} />}
-      {modals.isHealthCheckModalOpen && <Dialog host={HealthCheckModalHost} />}
-      {modals.isSoundscapeOpen && <Dialog host={SoundscapeModalHost} />}
-      {modals.isHarmonicSuggesterOpen && <Dialog host={HarmonicSuggesterModalHost} />}
-      {modals.isAutoEqOpen && <Dialog host={AutoEqModalHost} />}
-      {modals.isParametricEqOpen && <Dialog host={ParametricEqModalHost} />}
-      {modals.isDynamicsStudioOpen && <Dialog host={DynamicsStudioModalHost} />}
-      <MenuActionHosts />
-      {modals.statsModalTrack && <Dialog host={TrackStatsModalHost} />}
-      {modals.isLoopEditorOpen && <Dialog host={LoopEditorModalHost} />}
-      {modals.isPracticeModeOpen && <Dialog host={PracticeModeModalHost} />}
-      {modals.isKeyBpmModalOpen && <Dialog host={KeyBpmModalHost} />}
-      {modals.isAnalysisModalOpen && <Dialog host={MusicAnalysisModalHost} />}
-      {modals.isStemStudioOpen && <Dialog host={StemStudioModalHost} />}
-      {modals.isCreateStemProjectOpen && <Dialog host={CreateStemProjectModalHost} />}
-      {modals.isRecapModalOpen && <Dialog host={RecapModalHost} />}
-      {modals.tagEditorTrack && <Dialog host={TagEditorModalHost} />}
-      {modals.isCommandPaletteOpen && <Dialog host={CommandPaletteModalHost} />}
-      {modals.isCueModalOpen && <Dialog host={CueSheetModalHost} />}
-      {modals.showDownloadHub && <Dialog host={DownloadHubModalHost} />}
-      {modals.isBookmarksModalOpen && <Dialog host={TrackBookmarksModalHost} />}
-      {modals.isDuplicateFinderOpen && <Dialog host={DuplicateFinderModalHost} />}
-      {modals.isFileRenamerOpen && <Dialog host={FileRenamerModalHost} />}
-      {modals.isSaveQueueModalOpen && <Dialog host={SaveQueueModalHost} />}
-      {modals.isAddStationModalOpen && <Dialog host={AddRadioStationModalHost} />}
+      {/* Each dialog has its own loading boundary, because React hides everything else inside one that waits for code. */}
+      {DIALOGS.map(
+        ([openState, Host]) =>
+          modals[openState] && (
+            <React.Suspense key={openState} fallback={null}>
+              <Host />
+            </React.Suspense>
+          ),
+      )}
+      <SongActionsHost />
+      <DescribePlaylistHost />
     </>
   );
 });

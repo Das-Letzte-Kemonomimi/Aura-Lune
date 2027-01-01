@@ -14,7 +14,7 @@ import {
   wheelVolumeStep,
 } from '../../utils/volumeCurve';
 
-export interface VolumeSliderProps {
+interface VolumeSliderProps {
   /** Fallback linear gain (0..1); live drag/animation updates come from `livePlayback`. */
   gain: number;
   /** Receives the new linear gain; `immediate = true` commits to `App` state (pointer release / preset). */
@@ -78,7 +78,7 @@ export function VolumeSlider({ gain: gainProp, onGainChange, ariaLabel, title, c
   );
 }
 
-export interface VolumeIconProps {
+interface VolumeIconProps {
   /** Fallback linear gain (0..1); the icon follows live `livePlayback` volume updates. */
   gain: number;
   size?: number;

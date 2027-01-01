@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import { useId } from 'react';
 import { AlertTriangle } from '../../ui/icons';
 import { Button, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../../ui';
 import type { Translations } from '../../../i18n';
@@ -6,7 +6,7 @@ import { basenameOf } from '../../../utils/exportPaths';
 import { fmt } from '../../../utils/fmt';
 import type { ExportConflict } from '../../../utils/transcodeRequest';
 
-export interface ExportConflictDialogProps {
+interface ExportConflictDialogProps {
   loc: Translations;
   conflict: ExportConflict;
   onClose: () => void;
@@ -23,13 +23,7 @@ function conflictMessage({ settings }: Translations, { path, freePath, replaceab
 }
 
 /** Asks what to do about a file at the output path. One that must be kept can only be kept. */
-export const ExportConflictDialog: React.FC<ExportConflictDialogProps> = ({
-  loc,
-  conflict,
-  onClose,
-  onReplace,
-  onKeepBoth,
-}) => {
+export function ExportConflictDialog({ loc, conflict, onClose, onReplace, onKeepBoth }: ExportConflictDialogProps) {
   const titleId = useId();
   return (
     <ModalShell onClose={onClose} layer="tool" size="sm" labelledBy={titleId}>
@@ -59,4 +53,4 @@ export const ExportConflictDialog: React.FC<ExportConflictDialogProps> = ({
       </ModalFooter>
     </ModalShell>
   );
-};
+}

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { PlayerVisualizer } from './PlayerVisualizer';
-import { VISUALIZER_MODES } from '../../../components/player/spectrum';
+import { VISUALIZER_MODES } from '../../../components/player/spectrum/modeRegistry';
 import { getTranslations } from '../../../i18n';
 import { installCanvasMock, type CanvasMock } from '../../../test/canvasMock';
 

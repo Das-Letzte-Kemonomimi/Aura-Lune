@@ -9,11 +9,13 @@ export interface SoundscapeVolumes {
   cafe_brown: number;   // 0.0 - 1.0
 }
 
+export type SoundscapeChannel = Exclude<keyof SoundscapeVolumes, 'master'>;
+
 export interface SoundscapePreset {
   id: string;
   name: Record<Language, string>;
   icon: string;
-  volumes: Partial<SoundscapeVolumes>;
+  volumes: SoundscapeVolumes;
 }
 
 export const SOUNDSCAPE_PRESETS: SoundscapePreset[] = [

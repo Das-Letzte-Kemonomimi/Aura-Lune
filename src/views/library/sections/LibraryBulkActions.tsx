@@ -8,7 +8,7 @@ import { fmt } from '../../../utils/fmt';
 
 const STARS = [5, 4, 3, 2, 1] as const;
 
-export interface LibraryBulkActionsProps {
+interface LibraryBulkActionsProps {
   loc: Translations;
   tracks: readonly TrackRecord[];
   onPlay: (tracks: TrackRecord[]) => void;
@@ -37,6 +37,7 @@ export function LibraryBulkActions({ loc, tracks, onPlay, onAddToQueue, onAddToP
       <Popover
         open={rating}
         onClose={() => setRating(false)}
+        closeOnSelect
         fixed
         label={loc.library.rating}
         trigger={
@@ -49,10 +50,7 @@ export function LibraryBulkActions({ loc, tracks, onPlay, onAddToQueue, onAddToP
           <MenuItem
             key={stars}
             icon={<Star size={15} className={stars > 0 ? 'text-accent-amber' : undefined} fill={stars > 0 ? 'currentColor' : 'none'} />}
-            onClick={() => {
-              setRating(false);
-              onRate([...tracks], stars);
-            }}
+            onClick={() => onRate([...tracks], stars)}
           >
             {fmt(loc.library.ratingTooltip, String(stars))}
           </MenuItem>

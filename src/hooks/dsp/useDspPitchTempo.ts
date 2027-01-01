@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
+import { useEffect, useRef } from 'react';
+import { errorMessage, invoke, type CommandName } from '../../api/ipc';
 import type { DspEngineType, PlaybackStatus } from '../../types/playback';
 import { fmt } from '../../utils/fmt';
+import { useAttempt } from '../useAttempt';
 import { useStableCallback } from '../useStableCallback';
 import type { useDspPresets } from './useDspPresets';
 import type { PersistDspSettings } from './useDspStartup';
@@ -10,6 +11,30 @@ import type { UseDspManagerOptions } from '../useDspManager';
 interface DspPitchTempoOptions extends UseDspManagerOptions {
   persistDspSettings: PersistDspSettings;
   setActiveDspVibe: ReturnType<typeof useDspPresets>['setActiveDspVibe'];
+}
+
+const SLIDER_INTERVAL_MS = 35;
+
+/** Sends the first value of a slider drag at once, and the newest one after a short pause. */
+function useThrottledSend(send: (value: number) => void) {
+  const timerRef = useRef<number | null>(null);
+  const latestRef = useRef(0);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  return (value: number) => {
+    latestRef.current = value;
+    if (timerRef.current !== null) return;
+    send(value);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      if (latestRef.current !== value) send(latestRef.current);
+    }, SLIDER_INTERVAL_MS);
+  };
 }
 
 /** The time-stretching engine with its pitch, tempo and rate. */
@@ -21,134 +46,53 @@ export function useDspPitchTempo({
   persistDspSettings,
   setActiveDspVibe,
 }: DspPitchTempoOptions) {
-  const lastActiveDspEngineRef = useRef<Exclude<DspEngineType, 'Bypass'>>('RubberBand');
+  const attempt = useAttempt({ showMessage, loc });
+  const send = (command: CommandName, args: Record<string, number>) => void attempt(() => invoke(command, args));
+  const sendPitch = useThrottledSend((semitones) => send('set_pitch', { semitones }));
+  const sendTempo = useThrottledSend((tempoRatio) => send('set_tempo', { tempoRatio }));
+  const sendRate = useThrottledSend((rateRatio) => send('set_rate', { rateRatio }));
 
-  // Throttling refs for real-time slider drag
-  const pitchThrottleRef = useRef<{ timer: number | null; lastVal: number | null }>({ timer: null, lastVal: null });
-  const tempoThrottleRef = useRef<{ timer: number | null; lastVal: number | null }>({ timer: null, lastVal: null });
-  const rateThrottleRef = useRef<{ timer: number | null; lastVal: number | null }>({ timer: null, lastVal: null });
+  const showChange = (change: Partial<Pick<PlaybackStatus, 'pitch_semitones' | 'tempo_ratio' | 'rate_ratio'>>) => {
+    setActiveDspVibe(null);
+    setStatus((prev) => ({ ...prev, ...change }));
+    persistDspSettings({ ...status, ...change });
+  };
 
-  useEffect(() => {
-    const pitchRef = pitchThrottleRef;
-    const tempoRef = tempoThrottleRef;
-    const rateRef = rateThrottleRef;
-    return () => {
-      if (pitchRef.current.timer !== null) clearTimeout(pitchRef.current.timer);
-      if (tempoRef.current.timer !== null) clearTimeout(tempoRef.current.timer);
-      if (rateRef.current.timer !== null) clearTimeout(rateRef.current.timer);
-    };
-  }, []);
+  const handlePitchChange = useStableCallback((semitones: number) => {
+    showChange({ pitch_semitones: semitones });
+    sendPitch(semitones);
+  });
 
-  // Handlers for real-time DSP pitch, tempo, and rate
-  const handlePitchChange = useStableCallback(
-    (semitones: number) => {
-      setActiveDspVibe(null);
-      setStatus((prev) => ({ ...prev, pitch_semitones: semitones }));
-      persistDspSettings(status.engine, semitones, status.tempo_ratio ?? 1.0, status.rate_ratio ?? 1.0);
+  const handleTempoChange = useStableCallback((tempoRatio: number) => {
+    showChange({ tempo_ratio: tempoRatio });
+    sendTempo(tempoRatio);
+  });
 
-      pitchThrottleRef.current.lastVal = semitones;
-      if (pitchThrottleRef.current.timer === null) {
-        invoke('set_pitch', { semitones }).catch((e: unknown) => {
-          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-        });
+  const handleRateChange = useStableCallback((rateRatio: number) => {
+    showChange({ rate_ratio: rateRatio });
+    sendRate(rateRatio);
+  });
 
-        pitchThrottleRef.current.timer = window.setTimeout(() => {
-          pitchThrottleRef.current.timer = null;
-          const finalVal = pitchThrottleRef.current.lastVal;
-          if (finalVal !== null && finalVal !== semitones) {
-            invoke('set_pitch', { semitones: finalVal }).catch((e: unknown) => {
-              showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-            });
-          }
-        }, 35);
-      }
-    },
-  );
-
-  const handleTempoChange = useStableCallback(
-    (tempoRatio: number) => {
-      setActiveDspVibe(null);
-      setStatus((prev) => ({ ...prev, tempo_ratio: tempoRatio }));
-      persistDspSettings(status.engine, status.pitch_semitones ?? 0.0, tempoRatio, status.rate_ratio ?? 1.0);
-
-      tempoThrottleRef.current.lastVal = tempoRatio;
-      if (tempoThrottleRef.current.timer === null) {
-        invoke('set_tempo', { tempoRatio }).catch((e: unknown) => {
-          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-        });
-
-        tempoThrottleRef.current.timer = window.setTimeout(() => {
-          tempoThrottleRef.current.timer = null;
-          const finalVal = tempoThrottleRef.current.lastVal;
-          if (finalVal !== null && finalVal !== tempoRatio) {
-            invoke('set_tempo', { tempoRatio: finalVal }).catch((e: unknown) => {
-              showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-            });
-          }
-        }, 35);
-      }
-    },
-  );
-
-  const handleRateChange = useStableCallback(
-    (rateRatio: number) => {
-      setActiveDspVibe(null);
-      setStatus((prev) => ({ ...prev, rate_ratio: rateRatio }));
-      persistDspSettings(status.engine, status.pitch_semitones ?? 0.0, status.tempo_ratio ?? 1.0, rateRatio);
-
-      rateThrottleRef.current.lastVal = rateRatio;
-      if (rateThrottleRef.current.timer === null) {
-        invoke('set_rate', { rateRatio }).catch((e: unknown) => {
-          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-        });
-
-        rateThrottleRef.current.timer = window.setTimeout(() => {
-          rateThrottleRef.current.timer = null;
-          const finalVal = rateThrottleRef.current.lastVal;
-          if (finalVal !== null && finalVal !== rateRatio) {
-            invoke('set_rate', { rateRatio: finalVal }).catch((e: unknown) => {
-              showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-            });
-          }
-        }, 35);
-      }
-    },
-  );
-
-  const handleResetDsp = useCallback(async () => {
-    try {
+  const handleResetDsp = useStableCallback(() =>
+    attempt(async () => {
       setActiveDspVibe('flat');
       const res = await invoke<PlaybackStatus>('reset_dsp');
       setStatus(res);
-      persistDspSettings(res.engine, res.pitch_semitones, res.tempo_ratio, res.rate_ratio);
+      persistDspSettings(res);
       showMessage(loc.notifications.dspResetDefaultsMsg);
-      return true;
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-      return false;
-    }
-  }, [persistDspSettings, setActiveDspVibe, setStatus, showMessage, loc]);
-
-  const handleEngineChange = useCallback(
-    async (engine: DspEngineType) => {
-      if (engine !== 'Bypass') {
-        lastActiveDspEngineRef.current = engine;
-      }
-      try {
-        const res = await invoke<PlaybackStatus>('set_dsp_engine', { engine });
-        setStatus(res);
-        persistDspSettings(engine, res.pitch_semitones, res.tempo_ratio, res.rate_ratio);
-        showMessage(fmt(loc.notifications.dspEngineSwitchedMsg, res.capabilities?.name ?? engine));
-        return true;
-      } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-        return false;
-      }
-    },
-    [persistDspSettings, setStatus, showMessage, loc]
+    }),
   );
 
-  const handleRestoreOriginalTrack = useCallback(async () => {
+  const handleEngineChange = useStableCallback((engine: DspEngineType) =>
+    attempt(async () => {
+      const res = await invoke<PlaybackStatus>('set_dsp_engine', { engine });
+      setStatus(res);
+      persistDspSettings({ ...res, engine });
+      showMessage(fmt(loc.notifications.dspEngineSwitchedMsg, res.capabilities.name));
+    }),
+  );
+
+  const handleRestoreOriginalTrack = useStableCallback(async () => {
     try {
       await invoke('restore_original_track');
       showMessage(loc.notifications.restoredOriginalTrack);
@@ -157,7 +101,7 @@ export function useDspPitchTempo({
       showMessage(fmt(loc.notifications.restoreOriginalTrackError, errorMessage(err)), true);
       return false;
     }
-  }, [showMessage, loc]);
+  });
 
   return {
     handlePitchChange,
@@ -166,6 +110,5 @@ export function useDspPitchTempo({
     handleResetDsp,
     handleEngineChange,
     handleRestoreOriginalTrack,
-    lastActiveDspEngineRef,
   };
 }

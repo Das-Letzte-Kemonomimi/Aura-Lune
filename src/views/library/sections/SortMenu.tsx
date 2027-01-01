@@ -1,25 +1,25 @@
 import React, { useState } from 'react';
 import { Button, MenuItem, Popover } from '../../../components/ui';
 import { SortAscending, SortDescending } from '../../../components/ui/icons';
+import type { Translations } from '../../../i18n';
 
-export interface SortMenuProps<F extends string> {
+interface SortMenuProps<F extends string> {
+  loc: Translations;
   /** Accessible name of the button and its panel. */
   label: string;
   field: F;
   options: readonly { value: F; label: string }[];
   order: 'asc' | 'desc';
   onSort: (field: F, order: 'asc' | 'desc') => void;
-  ascLabel: string;
-  descLabel: string;
   /** Extra choices above the fields, e.g. grouping. */
   children?: React.ReactNode;
 }
 
 /** Sort button that names the current field; choosing that field again turns the direction around. */
-export function SortMenu<F extends string>({ label, field, options, order, onSort, ascLabel, descLabel, children }: SortMenuProps<F>) {
+export function SortMenu<F extends string>({ loc, label, field, options, order, onSort, children }: SortMenuProps<F>) {
   const [open, setOpen] = useState(false);
   const current = options.find((option) => option.value === field)?.label ?? field;
-  const directionLabel = order === 'asc' ? ascLabel : descLabel;
+  const directionLabel = order === 'asc' ? loc.library.sortAscTooltip : loc.library.sortDescTooltip;
   return (
     <Popover
       open={open}

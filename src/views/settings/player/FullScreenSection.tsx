@@ -1,6 +1,6 @@
 import React from 'react';
 import type { AmbienceMode } from '../../../components/player/ambienceModes';
-import { SegmentedControl, SettingRow, SettingsGroup } from '../../../components/ui';
+import { SettingsGroup } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import {
   BIG_SCREEN_BACKDROPS,
@@ -9,6 +9,7 @@ import {
   type BigScreenSidePanel,
 } from '../../player/bigscreen/bigScreenModel';
 import { useBigScreenLook } from '../../player/bigscreen/useBigScreenLook';
+import { SegmentedRow } from '../ChoiceRow';
 import { ToggleRow } from '../ToggleRow';
 
 const backdropName = (loc: Translations, mode: BigScreenBackdropMode): string =>
@@ -38,26 +39,20 @@ export const FullScreenSection: React.FC<FullScreenSectionProps> = ({ loc, ambie
 
   return (
     <SettingsGroup label={loc.player.fullScreen}>
-      <SettingRow compact title={loc.bigScreen.backdrop}>
-        <SegmentedControl
-          size="sm"
-          label={loc.bigScreen.backdrop}
-          items={BIG_SCREEN_BACKDROPS.map((mode) => ({ value: mode, label: backdropName(loc, mode) }))}
-          value={look.backdropMode}
-          onChange={look.setBackdropMode}
-          className="flex-wrap"
-        />
-      </SettingRow>
-      <SettingRow compact title={text.sidePanel}>
-        <SegmentedControl
-          size="sm"
-          label={text.sidePanel}
-          items={BIG_SCREEN_SIDE_PANELS.map((panel) => ({ value: panel, label: panelName(loc, panel) }))}
-          value={look.sidePanel}
-          onChange={look.setSidePanel}
-          className="flex-wrap"
-        />
-      </SettingRow>
+      <SegmentedRow
+        stacked
+        title={loc.bigScreen.backdrop}
+        items={BIG_SCREEN_BACKDROPS.map((mode) => ({ value: mode, label: backdropName(loc, mode) }))}
+        value={look.backdropMode}
+        onChange={look.setBackdropMode}
+      />
+      <SegmentedRow
+        stacked
+        title={text.sidePanel}
+        items={BIG_SCREEN_SIDE_PANELS.map((panel) => ({ value: panel, label: panelName(loc, panel) }))}
+        value={look.sidePanel}
+        onChange={look.setSidePanel}
+      />
       <ToggleRow
         title={loc.bigScreen.ambienceFx}
         checked={look.ambienceEnabled && ambienceMode !== 'off'}

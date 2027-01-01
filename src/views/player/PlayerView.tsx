@@ -1,16 +1,15 @@
-import type { AppTab } from '../../types/navigation';
+import type { AppTab, NowPlayingVisualMode } from '../../types/navigation';
 import React from 'react';
 import type { TapeType } from '../../components/player/tapeThemes';
-import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
+import type { AlbumRecord, DspEngineType, PlaybackStatus, TrackBookmarkDto, TrackRecord } from '../../types/player';
 import type { TrackArtist } from '../../types/library';
 import type { SpectralBandTriple } from '../../types/analysis';
 import type { WaveformZoomData } from '../../components/player/waveformDetail';
-import { type QueueItem, type PlaybackQueue, type QueueCleanupAction } from '../../types/queue';
-import type { TrackBookmarkDto } from '../../types/player';
+import type { QueueItem, PlaybackQueue, QueueCleanupAction } from '../../types/queue';
 import type { PlaylistOrigin } from '../../utils/playlistOrigins';
 import type { PracticeSession } from '../../hooks/usePracticeMode';
 import type { DspCombinationInfo } from '../dsp/DspStudioView';
-import { type Language, getTranslations } from '../../i18n';
+import type { Language, Translations } from '../../i18n';
 import type { AmbienceMode } from '../../components/player/ambienceModes';
 import type { PlayerTab } from '../../hooks/usePlayerTab';
 import { useStageSize } from '../../hooks/useStageSize';
@@ -24,21 +23,23 @@ import { PlayerPanel } from './sections/PlayerPanel';
 import { PlayerSoundRow } from './sections/PlayerSoundRow';
 import { PlayerToolsRow } from './sections/PlayerToolsRow';
 
+type DspVibe = 'nightcore' | 'slowed' | 'vocal' | 'bass' | 'flat';
+
 export interface PlayerViewProps {
   /** Shown above the stage while there is no music yet. */
-  welcomePanel?: React.ReactNode;
+  welcomePanel: React.ReactNode;
   layoutMaxWidth: string;
   language: Language;
-  loc: ReturnType<typeof getTranslations>;
+  loc: Translations;
   status: PlaybackStatus;
-  activeTrackId?: number | null;
-  currentPlayingTrack?: TrackRecord | null;
+  activeTrackId: number | null;
+  currentPlayingTrack: TrackRecord | null;
   albums: AlbumRecord[];
-  currentAlbum?: AlbumRecord | null;
-  currentTrackArtists?: readonly TrackArtist[];
-  currentCover?: string | null;
-  isCoverLoading?: boolean;
-  cleanLiveTitle?: string | null;
+  currentAlbum: AlbumRecord | null;
+  currentTrackArtists: readonly TrackArtist[];
+  currentCover: string | null;
+  isCoverLoading: boolean;
+  cleanLiveTitle: string | null;
   /** The playlist the playing song was queued from, or null when it did not come from one. */
   nowPlayingPlaylist: PlaylistOrigin | null;
   /** Removes the playing song from that playlist; it keeps playing and stays in the queue. */
@@ -71,10 +72,10 @@ export interface PlayerViewProps {
   playerTab: PlayerTab;
   setPlayerTab: (tab: PlayerTab) => void;
   /** One-shot request to scroll that panel into view. */
-  revealPlayerPanel?: boolean;
-  onPlayerPanelRevealed?: () => void;
+  revealPlayerPanel: boolean;
+  onPlayerPanelRevealed: () => void;
   /** Tells the app when the stage's own transport leaves or enters the view. */
-  onTransportVisibilityChange?: (visible: boolean) => void;
+  onTransportVisibilityChange: (visible: boolean) => void;
   showDesktopLyrics: boolean;
   onToggleDesktopLyrics: () => void;
   setIsKeyBpmModalOpen: (v: boolean) => void;
@@ -101,20 +102,20 @@ export interface PlayerViewProps {
   sleepTimerFadeOut: boolean;
   handleSetSleepTimer: (minutes: number | 'end_of_track', fadeOut: boolean) => void;
   handleCancelSleepTimer: () => void;
-  nowPlayingVisualMode: "cover" | "turntable" | "tape" | "vumeter";
-  handleSelectNowPlayingVisualMode: (m: "cover" | "turntable" | "tape" | "vumeter") => void;
+  nowPlayingVisualMode: NowPlayingVisualMode;
+  handleSelectNowPlayingVisualMode: (m: NowPlayingVisualMode) => void;
   vinylRpm: 33 | 45;
   handleSelectVinylRpm: (rpm: 33 | 45) => void;
   tapeSpeed: "7.5" | "3.75";
   handleSelectTapeSpeed: (s: "7.5" | "3.75") => void;
   tapeType: TapeType;
   handleSelectTapeType: (t: TapeType) => void;
-  activeDspVibe: "nightcore" | "slowed" | "vocal" | "bass" | "flat" | null;
-  handleApplyDspVibe: (v: "nightcore" | "slowed" | "vocal" | "bass" | "flat") => void | Promise<void>;
+  activeDspVibe: DspVibe | null;
+  handleApplyDspVibe: (v: DspVibe) => void | Promise<void>;
   dspBadgeTitle: string;
   dspCombination: DspCombinationInfo;
   /** Key and tempo of the song itself, before pitch and speed changes. */
-  activeTrackKeyBpm?: { key?: string | null; bpm?: number | null } | null;
+  activeTrackKeyBpm: { key?: string | null; bpm?: number | null } | null;
   handleEqToggle: () => void | Promise<void>;
   handleEqBandChange: (bandIndex: number, gainDb: number) => void | Promise<void>;
   preampDb: number;
@@ -123,10 +124,10 @@ export interface PlayerViewProps {
   handlePreampChange: (db: number) => void | Promise<unknown>;
   handleTogglePreampAuto: () => void | Promise<void>;
   trackWaveformPeaks: number[] | null;
-  trackWaveformBands?: SpectralBandTriple[] | null;
+  trackWaveformBands: SpectralBandTriple[] | null;
   /** Full-resolution wave and beats for the DJ wave. */
-  trackWaveformZoom?: WaveformZoomData;
-  isWaveformLoading?: boolean;
+  trackWaveformZoom: WaveformZoomData;
+  isWaveformLoading: boolean;
   loopPointA: number | null;
   setLoopPointA: (v: number | null) => void;
   loopPointB: number | null;
@@ -140,7 +141,7 @@ export interface PlayerViewProps {
   setIsQuickLoadOpen: (v: boolean | ((p: boolean) => boolean)) => void;
   handleMoveQueueItem: (from: number, to: number, e?: React.MouseEvent) => void | Promise<void>;
   handleMoveQueueItems: (fromIndices: number[], insertSlot: number) => void | Promise<void>;
-  handleMoveShuffleItems?: (fromPositions: number[], insertSlot: number) => void | Promise<void>;
+  handleMoveShuffleItems: (fromPositions: number[], insertSlot: number) => void | Promise<void>;
   handleCleanupQueue: (action: QueueCleanupAction) => void | Promise<void>;
   handlePlayQueueIndex: (idx: number, item?: QueueItem) => void;
   handleRemoveFromQueue: (id: string, e?: React.MouseEvent) => void | Promise<void>;
@@ -149,9 +150,9 @@ export interface PlayerViewProps {
   setTrackToAddToPlaylist: (t: TrackRecord | null) => void;
   setShowPlaylistModal: (v: boolean) => void;
   handleSeek: (ms: number) => void;
-  handleSeekPreview?: (ms: number) => void;
-  handleSeekCommit?: (ms: number) => void;
-  handleSeekCancel?: () => void;
+  handleSeekPreview: (ms: number) => void;
+  handleSeekCommit: (ms: number) => void;
+  handleSeekCancel: () => void;
   handlePlayPause: () => void;
   handlePrevious: () => void;
   handleNext: () => void;
@@ -168,20 +169,19 @@ export interface PlayerViewProps {
   handleOpenCoverPicker: (album: AlbumRecord) => void;
   handleUploadCustomCoverDirect: (album?: AlbumRecord | null) => void;
   handleOpenAlbumInLibrary: (album: AlbumRecord) => void;
-  handleOpenArtistInLibrary?: (artistName: string) => void;
+  /** Undefined while the playing song is not in the library. */
+  handleOpenArtistInLibrary: ((artistName: string) => void) | undefined;
   handleRestoreOriginalTrack: () => void;
   handleOpenCreateStemProject: () => void;
   handleLoadFile: (path: string) => void | Promise<unknown>;
   handlePickFiles: () => void;
-  formatTime: (ms: number) => string;
-  formatTimeMs: (ms: number) => string;
   showMessage: (msg: string, isError?: boolean) => void;
 }
 
 /** Reports whether `node` is on screen; counts as visible where that cannot be observed. */
-function useVisibilityReport(node: HTMLElement | null, report?: (visible: boolean) => void) {
+function useVisibilityReport(node: HTMLElement | null, report: (visible: boolean) => void) {
   React.useEffect(() => {
-    if (!node || !report || typeof IntersectionObserver === 'undefined') return;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver((entries) => {
       const last = entries.at(-1);
       if (last) report(last.isIntersecting);
@@ -197,18 +197,17 @@ function useVisibilityReport(node: HTMLElement | null, report?: (visible: boolea
 export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
   // The countdown changes every second. The other sections get `props` without it, so
   // their memoization (and the heavy deck) is not defeated by the ticking value.
-  const { sleepTimerRemainingSec, sleepTimerTargetMode, ...props } = allProps;
   const {
+    sleepTimerRemainingSec,
+    sleepTimerTargetMode,
     layoutMaxWidth,
-    loc,
-    status,
-    albums,
-    currentCover,
+    welcomePanel,
     revealPlayerPanel,
     onPlayerPanelRevealed,
     onTransportVisibilityChange,
-    welcomePanel,
-  } = props;
+    ...props
+  } = allProps;
+  const { loc, status, currentCover } = props;
 
   const stageRef = React.useRef<HTMLElement>(null);
   const stageSize = useStageSize(stageRef);
@@ -221,11 +220,11 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
   const panelRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!revealPlayerPanel) return;
-    panelRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-    onPlayerPanelRevealed?.();
+    panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    onPlayerPanelRevealed();
   }, [revealPlayerPanel, onPlayerPanelRevealed]);
 
-  const queueLookup = useQueueTrackLookup(props.queue.items, albums);
+  const queueLookup = useQueueTrackLookup(props.queue.items, props.albums);
 
   return (
     <div className="mx-auto flex flex-col gap-4 pb-6" style={{ maxWidth: layoutMaxWidth }}>
@@ -245,212 +244,31 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
           </div>
         </div>
 
-        <PlayerDeck
-          nowPlayingVisualMode={props.nowPlayingVisualMode}
-          handleSelectNowPlayingVisualMode={props.handleSelectNowPlayingVisualMode}
-          loc={props.loc}
-          language={props.language}
-          currentCover={props.currentCover}
-          isCoverLoading={props.isCoverLoading}
-          currentPlayingTrack={props.currentPlayingTrack}
-          handlePlayPause={props.handlePlayPause}
-          vinylRpm={props.vinylRpm}
-          handleSelectVinylRpm={props.handleSelectVinylRpm}
-          setIsLoFiModalOpen={props.setIsLoFiModalOpen}
-          tapeType={props.tapeType}
-          handleSelectTapeType={props.handleSelectTapeType}
-          tapeSpeed={props.tapeSpeed}
-          handleSelectTapeSpeed={props.handleSelectTapeSpeed}
-          dspBadgeTitle={props.dspBadgeTitle}
-          status={props.status}
-        />
+        <PlayerDeck {...props} />
 
         <div className={cn('flex min-w-0 flex-col justify-center gap-2 py-3', stageSize === 'stack' && 'pt-0')}>
           <PlayerDisplay
-            loc={props.loc}
-            language={props.language}
-            status={props.status}
-            currentAlbum={props.currentAlbum}
-            currentTrackArtists={props.currentTrackArtists}
-            cleanLiveTitle={props.cleanLiveTitle}
-            nowPlayingPlaylist={props.nowPlayingPlaylist}
-            effectiveDisplayTitle={props.effectiveDisplayTitle}
-            effectiveDisplayArtist={props.effectiveDisplayArtist}
-            handleOpenAlbumInLibrary={props.handleOpenAlbumInLibrary}
-            handleOpenArtistInLibrary={props.handleOpenArtistInLibrary}
-            formatTime={props.formatTime}
-            formatTimeMs={props.formatTimeMs}
-            loopPointA={props.loopPointA}
-            loopPointB={props.loopPointB}
-            setIsLoopEditorOpen={props.setIsLoopEditorOpen}
-            showMessage={props.showMessage}
-            trackWaveformPeaks={props.trackWaveformPeaks}
-            trackWaveformBands={props.trackWaveformBands}
-            trackWaveformZoom={props.trackWaveformZoom}
-            isWaveformLoading={props.isWaveformLoading}
-            handleSeek={props.handleSeek}
-            handleSeekPreview={props.handleSeekPreview}
-            handleSeekCommit={props.handleSeekCommit}
-            handleSeekCancel={props.handleSeekCancel}
-            currentBookmark={props.currentBookmark}
-            currentTrackBookmarks={props.currentTrackBookmarks}
-            currentPlayingTrack={props.currentPlayingTrack}
-            activeTrackKeyBpm={props.activeTrackKeyBpm}
-            dspCombination={props.dspCombination}
-            setIsAudioPathModalOpen={props.setIsAudioPathModalOpen}
-            handleToggleStopAfterCurrent={props.handleToggleStopAfterCurrent}
-            handleCancelSleepTimer={props.handleCancelSleepTimer}
+            {...props}
             isLarge={isLargeVisualizer}
             onToggleLarge={toggleLargeVisualizer}
             sleepTimerRemainingSec={sleepTimerRemainingSec}
             sleepTimerTargetMode={sleepTimerTargetMode}
           />
           <PlayerFaceplate
-            loc={props.loc}
-            status={props.status}
-            queue={props.queue}
+            {...props}
             transportRef={setTransport}
-            currentPlayingTrack={props.currentPlayingTrack}
-            currentAlbum={props.currentAlbum}
-            albums={props.albums}
-            handleToggleFavorite={props.handleToggleFavorite}
-            canAddNowPlayingToPlaylist={props.canAddNowPlayingToPlaylist}
-            handleAddNowPlayingToPlaylist={props.handleAddNowPlayingToPlaylist}
-            themeBgImage={props.themeBgImage}
-            themeOverlay={props.themeOverlay}
-            themeBlur={props.themeBlur}
-            handleThemeOverlayChange={props.handleThemeOverlayChange}
-            handleThemeBlurChange={props.handleThemeBlurChange}
-            handlePickWallpaperFromDisk={props.handlePickWallpaperFromDisk}
-            handleRemoveBgImage={props.handleRemoveBgImage}
-            ambienceMode={props.ambienceMode}
-            onSelectAmbience={props.onSelectAmbience}
-            isSoundscapeOpen={props.isSoundscapeOpen}
-            setIsSoundscapeOpen={props.setIsSoundscapeOpen}
-            setIsSleepTimerOpen={props.setIsSleepTimerOpen}
-            handleSetSleepTimer={props.handleSetSleepTimer}
-            handleCancelSleepTimer={props.handleCancelSleepTimer}
-            sleepTimerFadeOut={props.sleepTimerFadeOut}
             sleepTimerRemainingSec={sleepTimerRemainingSec}
             sleepTimerTargetMode={sleepTimerTargetMode}
-            isQuickLoadOpen={props.isQuickLoadOpen}
-            setIsQuickLoadOpen={props.setIsQuickLoadOpen}
-            filePath={props.filePath}
-            setFilePath={props.setFilePath}
-            handleLoadFile={props.handleLoadFile}
-            setStatsModalTrack={props.setStatsModalTrack}
-            handleOpenContainingFolder={props.handleOpenContainingFolder}
-            handleOpenCoverPicker={props.handleOpenCoverPicker}
-            handleUploadCustomCoverDirect={props.handleUploadCustomCoverDirect}
-            nowPlayingPlaylist={props.nowPlayingPlaylist}
-            handleRemoveNowPlayingFromPlaylist={props.handleRemoveNowPlayingFromPlaylist}
-            setIsBigScreen={props.setIsBigScreen}
-            toggleMiniPlayer={props.toggleMiniPlayer}
-            handleToggleShuffle={props.handleToggleShuffle}
-            handlePrevious={props.handlePrevious}
-            handlePlayPause={props.handlePlayPause}
-            handleNext={props.handleNext}
-            handleCycleLoopMode={props.handleCycleLoopMode}
-            volumeUnit={props.volumeUnit}
-            handleToggleMute={props.handleToggleMute}
-            handleVolumeChange={props.handleVolumeChange}
-            handleToggleVolumeUnit={props.handleToggleVolumeUnit}
-            formatVolumeValue={props.formatVolumeValue}
           />
         </div>
 
         <div className="col-span-full min-w-0 rounded-xl border border-black/50 bg-ink/50">
-          <PlayerSoundRow
-            loc={props.loc}
-            status={props.status}
-            activeDspVibe={props.activeDspVibe}
-            handleApplyDspVibe={props.handleApplyDspVibe}
-            handlePitchChange={props.handlePitchChange}
-            handleTempoChange={props.handleTempoChange}
-            handleEqToggle={props.handleEqToggle}
-            handleEqBandChange={props.handleEqBandChange}
-            preampDb={props.preampDb}
-            preampAuto={props.preampAuto}
-            autoPreampValue={props.autoPreampValue}
-            handlePreampChange={props.handlePreampChange}
-            handleTogglePreampAuto={props.handleTogglePreampAuto}
-            seekFadeEnabled={props.seekFadeEnabled}
-            handleToggleSeekFade={props.handleToggleSeekFade}
-            setActiveTab={props.setActiveTab}
-          />
-          <PlayerToolsRow
-            loc={props.loc}
-            status={props.status}
-            activeTrackId={props.activeTrackId}
-            currentBookmark={props.currentBookmark}
-            currentTrackBookmarks={props.currentTrackBookmarks}
-            formatTime={props.formatTime}
-            formatTimeMs={props.formatTimeMs}
-            handleDeleteBookmark={props.handleDeleteBookmark}
-            handleEngineChange={props.handleEngineChange}
-            handleOpenCreateStemProject={props.handleOpenCreateStemProject}
-            handleRestoreOriginalTrack={props.handleRestoreOriginalTrack}
-            handleSaveBookmark={props.handleSaveBookmark}
-            loopPointA={props.loopPointA}
-            loopPointB={props.loopPointB}
-            practiceSession={props.practiceSession}
-            setIsAnalysisModalOpen={props.setIsAnalysisModalOpen}
-            setIsAudioPathModalOpen={props.setIsAudioPathModalOpen}
-            setIsBookmarksModalOpen={props.setIsBookmarksModalOpen}
-            setIsExportOpen={props.setIsExportOpen}
-            setIsHarmonicSuggesterOpen={props.setIsHarmonicSuggesterOpen}
-            setIsKeyBpmModalOpen={props.setIsKeyBpmModalOpen}
-            setIsLoopEditorOpen={props.setIsLoopEditorOpen}
-            setIsPracticeModeOpen={props.setIsPracticeModeOpen}
-            setLoopPointA={props.setLoopPointA}
-            setLoopPointB={props.setLoopPointB}
-            showMessage={props.showMessage}
-          />
+          <PlayerSoundRow {...props} />
+          <PlayerToolsRow {...props} />
         </div>
       </section>
 
-      <PlayerPanel
-        panelRef={panelRef}
-        queueLookup={queueLookup}
-        loc={props.loc}
-        language={props.language}
-        status={props.status}
-        playerTab={props.playerTab}
-        setPlayerTab={props.setPlayerTab}
-        currentAlbum={props.currentAlbum}
-        currentPlayingTrack={props.currentPlayingTrack}
-        effectiveDisplayTitle={props.effectiveDisplayTitle}
-        effectiveDisplayArtist={props.effectiveDisplayArtist}
-        filePath={props.filePath}
-        handleSeek={props.handleSeek}
-        handleToggleStopAfterCurrent={props.handleToggleStopAfterCurrent}
-        showDesktopLyrics={props.showDesktopLyrics}
-        onToggleDesktopLyrics={props.onToggleDesktopLyrics}
-        queue={props.queue}
-        handleCycleLoopMode={props.handleCycleLoopMode}
-        handleToggleShuffle={props.handleToggleShuffle}
-        handleToggleInfinityQueue={props.handleToggleInfinityQueue}
-        infinityQueue={props.infinityQueue}
-        handlePickFiles={props.handlePickFiles}
-        setIsSaveQueueModalOpen={props.setIsSaveQueueModalOpen}
-        handleClearQueue={props.handleClearQueue}
-        setActiveTab={props.setActiveTab}
-        handlePlayQueueIndex={props.handlePlayQueueIndex}
-        handleOpenCoverPicker={props.handleOpenCoverPicker}
-        handleUploadCustomCoverDirect={props.handleUploadCustomCoverDirect}
-        handleOpenContainingFolder={props.handleOpenContainingFolder}
-        handleOpenAlbumInLibrary={props.handleOpenAlbumInLibrary}
-        setStatsModalTrack={props.setStatsModalTrack}
-        setTrackToAddToPlaylist={props.setTrackToAddToPlaylist}
-        setShowPlaylistModal={props.setShowPlaylistModal}
-        formatTime={props.formatTime}
-        handleMoveQueueItem={props.handleMoveQueueItem}
-        handleMoveQueueItems={props.handleMoveQueueItems}
-        handleMoveShuffleItems={props.handleMoveShuffleItems}
-        handleCleanupQueue={props.handleCleanupQueue}
-        handleRemoveFromQueue={props.handleRemoveFromQueue}
-        handleRemoveQueueItems={props.handleRemoveQueueItems}
-      />
+      <PlayerPanel {...props} panelRef={panelRef} queueLookup={queueLookup} />
     </div>
   );
 });

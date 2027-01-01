@@ -37,7 +37,7 @@ export function groupByMajor(entries: readonly ReleaseEntry[]): MajorGroup[] {
   const groups: MajorGroup[] = [];
   for (const entry of entries) {
     const major = entry.version.split('.')[0];
-    const last = groups[groups.length - 1];
+    const last = groups.at(-1);
     if (last?.major === major) last.entries.push(entry);
     else groups.push({ major, entries: [entry] });
   }

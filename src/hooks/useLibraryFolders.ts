@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
-import { getSetting, setSetting } from '../api/settings';
+import { errorMessage, invoke, logFailure } from '../api/ipc';
+import { getSetting, setSetting, type SettingKey } from '../api/settings';
 import type { LibraryFolder } from '../types/library';
 import { isPathUnder } from '../utils/exportPaths';
+import { useStableCallback } from './useStableCallback';
 
 export interface UseLibraryFoldersOptions {
   startLibraryCheck: (options?: { onlyIfChanged?: boolean }) => Promise<void>;
@@ -26,7 +27,7 @@ export function useLibraryFolders({ startLibraryCheck, loadLibrary }: UseLibrary
   const startupRef = useRef(false);
 
   const fetchFolders = useCallback(async () => {
-    const folders = (await invoke<LibraryFolder[] | undefined>('list_library_folders')) ?? [];
+    const folders = await invoke<LibraryFolder[]>('list_library_folders');
     setLibraryFolders(folders);
     return folders;
   }, []);
@@ -53,45 +54,48 @@ export function useLibraryFolders({ startLibraryCheck, loadLibrary }: UseLibrary
     }
   }, [fetchFolders]);
 
-  const checkAndReload = useCallback(async () => {
+  const checkAndReload = async () => {
     await startLibraryCheck();
     await fetchFolders();
-  }, [fetchFolders, startLibraryCheck]);
+  };
 
-  const handleAddLibraryFolder = useCallback(
-    () =>
-      run(async () => {
-        const selected = await invoke<string | null>('pick_folder');
-        if (!selected) return;
-        const covering = libraryFolders.find((f) => isPathUnder(selected, f.path));
-        setLibraryFolders(await invoke<LibraryFolder[]>('add_library_folder', { path: selected }));
-        if (covering) setCoveredBy(covering.path);
-        await checkAndReload();
-      }),
-    [checkAndReload, libraryFolders, run],
+  const handleAddLibraryFolder = useStableCallback(() =>
+    run(async () => {
+      const selected = await invoke<string | null>('pick_folder');
+      if (!selected) return;
+      const covering = libraryFolders.find((f) => isPathUnder(selected, f.path));
+      setLibraryFolders(await invoke<LibraryFolder[]>('add_library_folder', { path: selected }));
+      if (covering) setCoveredBy(covering.path);
+      await checkAndReload();
+    }),
   );
 
-  const handleRemoveLibraryFolder = useCallback(
-    (path: string) =>
-      run(async () => {
-        await invoke('remove_library_folder', { path });
-        await loadLibrary();
-        await fetchFolders();
-      }),
-    [fetchFolders, loadLibrary, run],
+  const handleRemoveLibraryFolder = useStableCallback((path: string) =>
+    run(async () => {
+      await invoke('remove_library_folder', { path });
+      await loadLibrary();
+      await fetchFolders();
+    }),
   );
 
-  const handleCheckLibraryFolders = useCallback(() => run(checkAndReload), [checkAndReload, run]);
+  const handleCheckLibraryFolders = useStableCallback(() => run(checkAndReload));
 
-  const handleToggleCheckLibraryOnStartup = useCallback((enabled: boolean) => {
-    setCheckOnStartup(enabled);
-    setSetting('library_check_on_startup', String(enabled)).catch((e: unknown) => setError(errorMessage(e)));
+  /** Shows a switch as changed and saves it; takes it back when that fails. */
+  const saveSwitch = useCallback((key: SettingKey, show: (enabled: boolean) => void, enabled: boolean) => {
+    show(enabled);
+    setSetting(key, String(enabled)).catch((e: unknown) => {
+      show(!enabled);
+      setError(errorMessage(e));
+    });
   }, []);
-
-  const handleToggleWatchLibraryFolders = useCallback((enabled: boolean) => {
-    setWatchFolders(enabled);
-    setSetting('library_watch_folders', String(enabled)).catch((e: unknown) => setError(errorMessage(e)));
-  }, []);
+  const handleToggleCheckLibraryOnStartup = useCallback(
+    (enabled: boolean) => saveSwitch('library_check_on_startup', setCheckOnStartup, enabled),
+    [saveSwitch],
+  );
+  const handleToggleWatchLibraryFolders = useCallback(
+    (enabled: boolean) => saveSwitch('library_watch_folders', setWatchFolders, enabled),
+    [saveSwitch],
+  );
 
   useEffect(() => {
     if (startupRef.current) return;
@@ -109,7 +113,7 @@ export function useLibraryFolders({ startLibraryCheck, loadLibrary }: UseLibrary
       await startLibraryCheck({ onlyIfChanged: true });
       await fetchFolders();
     };
-    checkOnStartup().catch((e: unknown) => console.warn('Library startup check failed:', errorMessage(e)));
+    checkOnStartup().catch(logFailure('Library startup check failed'));
   }, [fetchFolders, startLibraryCheck]);
 
   return {

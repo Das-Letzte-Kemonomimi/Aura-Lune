@@ -2,9 +2,9 @@ import { parseBoolean, parseOneOf, usePersistedState } from '../../hooks/usePers
 import type { Translations } from '../../i18n';
 
 export const DESKTOP_LYRICS_FONT_SIZES = ['sm', 'md', 'lg'] as const;
-export type DesktopLyricsFontSize = (typeof DESKTOP_LYRICS_FONT_SIZES)[number];
+type DesktopLyricsFontSize = (typeof DESKTOP_LYRICS_FONT_SIZES)[number];
 export const DESKTOP_LYRICS_OPACITIES = ['low', 'med', 'high'] as const;
-export type DesktopLyricsOpacity = (typeof DESKTOP_LYRICS_OPACITIES)[number];
+type DesktopLyricsOpacity = (typeof DESKTOP_LYRICS_OPACITIES)[number];
 
 export const desktopLyricsFontSizeName = (loc: Translations, size: DesktopLyricsFontSize): string =>
   ({ sm: loc.desktopOverlay.sizeSmall, md: loc.desktopOverlay.sizeMedium, lg: loc.desktopOverlay.sizeLarge })[size];

@@ -2,44 +2,24 @@ import React from 'react';
 import { Play } from '../../components/ui/icons';
 import { Chip, SettingRow, SettingsGroup, SliderRow } from '../../components/ui';
 import { fmt } from '../../utils/fmt';
-import { ReplayGainOption } from './audio/ReplayGainOption';
-import { VolumeCard } from './audio/VolumeCard';
-import type { AudioSettingsProps } from './audio/audioSettingsProps';
+import { ReplayGainOption, type ReplayGainOptionProps } from './audio/ReplayGainOption';
+import { VolumeCard, type VolumeCardProps } from './audio/VolumeCard';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 
 const CROSSFADE_PRESETS_MS = [0, 1000, 1500, 3000, 5000] as const;
 
-export type PlaybackSettingsViewProps = Pick<
-  AudioSettingsProps,
-  | 'loc'
-  | 'autoplayEnabled'
-  | 'onToggleAutoplay'
-  | 'seekFadeEnabled'
-  | 'onToggleSeekFade'
-  | 'silenceTrimmingEnabled'
-  | 'silenceTrimmingThreshold'
-  | 'onSetSilenceTrimming'
-  | 'instantVolume'
-  | 'onToggleInstantVolume'
-  | 'volumeUnit'
-  | 'onSetVolumeUnit'
-  | 'volumeCurve'
-  | 'onSetVolumeCurve'
-  | 'replaygainMode'
-  | 'replaygainPreAmp'
-  | 'replaygainFallbackGain'
-  | 'replaygainPreventClipping'
-  | 'onSetReplayGain'
-  | 'replaygainStatus'
-  | 'replaygainScanWriteTags'
-  | 'onToggleReplaygainScanWriteTags'
-  | 'onScanLibraryReplayGain'
-  | 'isReplaygainScanning'
-> & {
+export interface PlaybackSettingsViewProps extends ReplayGainOptionProps, VolumeCardProps {
+  autoplayEnabled: boolean;
+  onToggleAutoplay: () => void;
+  seekFadeEnabled: boolean;
+  onToggleSeekFade: () => void;
+  silenceTrimmingEnabled: boolean;
+  silenceTrimmingThreshold: number;
+  onSetSilenceTrimming: (enabled: boolean, threshold: number) => void;
   crossfadeDuration: number;
   onCrossfadeDurationChange: (durationMs: number) => void;
-};
+}
 
 /** Playback: autoplay, crossfade, seek fade, silence trimming, loudness normalisation and volume behaviour. */
 export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props) => {
@@ -69,7 +49,6 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
       </SettingsGroup>
 
       <SettingsGroup label={loc.settings.group.transitions}>
-        {/* Smooth crossfade between tracks */}
         <SettingRow compact title={loc.settings.crossfadeTitle}>
           <div className="flex flex-col gap-3">
             <SliderRow
@@ -101,7 +80,6 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
           </div>
         </SettingRow>
 
-        {/* Smooth fade when seeking */}
         <ToggleRow
           title={loc.player.seekFadeTitle}
           description={loc.player.seekFadeDesc}
@@ -109,7 +87,6 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
           onChange={onToggleSeekFade}
         />
 
-        {/* Automatic silence skipping (silence trimming) */}
         <ToggleRow
           title={loc.settings.silenceTrimmingTitle}
           description={loc.settings.silenceTrimmingDesc}
@@ -137,10 +114,7 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
         </ToggleRow>
       </SettingsGroup>
 
-      {/* ReplayGain 2.0 / EBU R128 volume normalisation */}
       <ReplayGainOption {...props} />
-
-      {/* Volume response, unit, curve and OSD */}
       <VolumeCard {...props} />
     </SettingsPage>
   );

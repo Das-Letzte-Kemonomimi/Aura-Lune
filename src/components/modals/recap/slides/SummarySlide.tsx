@@ -1,20 +1,19 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Button, Spinner } from '../../../ui';
 import { Download } from '../../../ui/icons';
 import { fmt } from '../../../../utils/fmt';
-import { paintShareCard, shareCardText, SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, type ShareCard } from '../shareCard';
-import type { ShareCardSaveState } from '../useRecapShareCard';
+import {
+  SHARE_CARD_HEIGHT,
+  SHARE_CARD_WIDTH,
+  buildShareCard,
+  paintShareCard,
+  shareCardText,
+  summaryFacts,
+  type ShareCard,
+} from '../shareCard';
+import type { RecapShare } from '../useRecapShareCard';
 import { Poster } from './Poster';
-
-export interface SummarySlideProps {
-  card: ShareCard;
-  /** What the other slides left out: streak, longest session, discoveries, hi-res share. */
-  facts: readonly { label: string; value: string }[];
-  lead: string;
-  saveState: ShareCardSaveState;
-  onSave: () => void;
-  saveLabels: { save: string; saved: string; failed: string };
-}
+import type { SlideProps } from './slideProps';
 
 /** The card exactly as it is saved: the same drawing on a canvas of the size it has on screen. */
 function ShareCardPreview({ card }: { card: ShareCard }) {
@@ -41,11 +40,19 @@ function ShareCardPreview({ card }: { card: ShareCard }) {
 }
 
 /** Everything at a glance: the share card, the button that saves it, and a few facts more. */
-export const SummarySlide = React.memo(function SummarySlide({ card, facts, lead, saveState, onSave, saveLabels }: SummarySlideProps) {
+export const SummarySlide = React.memo(function SummarySlide({
+  recap,
+  loc,
+  format,
+  title,
+  share: { state, save },
+}: SlideProps & { title: string; share: RecapShare }) {
+  const card = useMemo(() => buildShareCard(recap, loc, format, title), [recap, loc, format, title]);
+  const isSaving = state.kind === 'saving';
   return (
-    <Poster lead={lead} art={<ShareCardPreview card={card} />}>
+    <Poster lead={title} art={<ShareCardPreview card={card} />}>
       <dl className="flex w-full max-w-xl flex-col">
-        {facts.map(({ label, value }) => (
+        {summaryFacts(recap, loc, format).map(({ label, value }) => (
           <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-6 border-t-2 border-current py-3.5">
             <dt className="text-lg font-medium">{label}</dt>
             <dd className="text-3xl font-black tabular-nums">{value}</dd>
@@ -56,14 +63,14 @@ export const SummarySlide = React.memo(function SummarySlide({ card, facts, lead
         variant="primary"
         size="lg"
         className="pointer-events-auto mt-2"
-        onClick={onSave}
-        disabled={saveState.kind === 'saving'}
+        onClick={() => void save(card)}
+        disabled={isSaving}
       >
-        {saveState.kind === 'saving' ? <Spinner size="sm" /> : <Download />} {saveLabels.save}
+        {isSaving ? <Spinner size="sm" /> : <Download />} {loc.recapModal.saveImage}
       </Button>
       <p role="status" aria-live="polite" className="pointer-events-auto max-w-md text-ui break-all select-text">
-        {saveState.kind === 'saved' && fmt(saveLabels.saved, saveState.path)}
-        {saveState.kind === 'error' && fmt(saveLabels.failed, saveState.message)}
+        {state.kind === 'saved' && fmt(loc.recapModal.savedImage, state.path)}
+        {state.kind === 'error' && fmt(loc.recapModal.saveImageFailed, state.message)}
       </p>
     </Poster>
   );

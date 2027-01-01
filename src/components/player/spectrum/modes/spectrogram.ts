@@ -5,73 +5,64 @@
  */
 import { BANDS_MAX_HZ, BANDS_MIN_HZ } from '../../../../utils/spectrumBands';
 import { resampleBands } from '../../../../utils/spectrumResample';
-import type { Drawer } from '../drawState';
+import { createLayer } from '../../canvasArt';
 import { HEAT_STOPS, buildColorLut } from '../palette';
+import type { CreateDrawer } from '../visualizer';
 
 /** Scroll speed in CSS px per second of playing time. */
-export const SPECTROGRAM_PX_PER_SEC = 48;
+const SCROLL_PX_PER_SEC = 48;
 /** Most frequency rows painted per column (device px rows are merged above this). */
 const MAX_ROWS = 96;
-const GUIDE_COLOR = 'rgba(255, 255, 255, 0.06)';
 const GUIDE_HZ = [100, 1_000, 10_000] as const;
 
-interface ScrollState {
-  /** Which buffer holds the current image (0 = a, 1 = b). */
-  front: number;
-  /** Fractional device pixels waiting to scroll. */
-  pending: number;
-}
-
 /** Height fraction (0 = bottom) of a frequency on the log axis. */
-export function spectrogramFraction(hz: number): number {
-  return Math.log(hz / BANDS_MIN_HZ) / Math.log(BANDS_MAX_HZ / BANDS_MIN_HZ);
-}
+const heightOfHz = (hz: number) => Math.log(hz / BANDS_MIN_HZ) / Math.log(BANDS_MAX_HZ / BANDS_MIN_HZ);
 
-export const drawSpectrogram: Drawer = ({ ctx, width, height, dpr, dt, bands, count, isPlaying, rt }) => {
+export const createSpectrogram: CreateDrawer = ({ ctx, width, height, dpr }) => {
   const w = Math.max(1, Math.round(width * dpr));
   const h = Math.max(1, Math.round(height * dpr));
-  const lut = rt.cached('heat', () => buildColorLut(HEAT_STOPS, 256));
-  const clearTo = (g: CanvasRenderingContext2D) => {
-    g.fillStyle = lut[0];
+  const heat = buildColorLut(HEAT_STOPS, 256);
+  const createBuffer = () => {
+    const g = createLayer(w, h);
+    g.fillStyle = heat[0];
     g.fillRect(0, 0, w, h);
+    return g;
   };
-  const a = rt.layer('spec:a', w, h, clearTo);
-  const b = rt.layer('spec:b', w, h, clearTo);
-  if (!a || !b) return;
-  const scroll = rt.cached<ScrollState>('spec:scroll', () => ({ front: 0, pending: 0 }));
+  let shown = createBuffer();
+  let spare = createBuffer();
+  const column = new Float32Array(Math.min(h, MAX_ROWS));
+  const rowH = h / column.length;
+  /** Fractional device pixels waiting to scroll. */
+  let pending = 0;
 
-  if (isPlaying) {
-    scroll.pending += SPECTROGRAM_PX_PER_SEC * dpr * dt;
-    const k = Math.min(w, Math.floor(scroll.pending));
-    if (k >= 1) {
-      scroll.pending -= k;
-      const src = scroll.front === 0 ? a : b;
-      const dst = scroll.front === 0 ? b : a;
-      const g = dst.getContext('2d');
-      if (g) {
-        g.drawImage(src, -k, 0);
-        const rows = Math.min(h, MAX_ROWS);
-        const col = rt.scratch('spec:col', rows);
-        resampleBands(bands, count, rows, col);
-        const rowH = h / rows;
-        for (let r = 0; r < rows; r++) {
-          g.fillStyle = lut[Math.round(col[r] * 255)];
-          g.fillRect(w - k, h - (r + 1) * rowH, k, rowH + 0.5);
-        }
-        scroll.front = 1 - scroll.front;
-      }
+  const scroll = (bands: readonly number[], shift: number) => {
+    spare.drawImage(shown.canvas, -shift, 0);
+    resampleBands(bands, bands.length, column.length, column);
+    for (let row = 0; row < column.length; row++) {
+      spare.fillStyle = heat[Math.round(column[row] * 255)];
+      spare.fillRect(w - shift, h - (row + 1) * rowH, shift, rowH + 0.5);
     }
-  }
+    [shown, spare] = [spare, shown];
+  };
 
-  ctx.drawImage(scroll.front === 0 ? a : b, 0, 0, width, height);
+  return ({ bands, isPlaying, dt }) => {
+    if (isPlaying) pending += SCROLL_PX_PER_SEC * dpr * dt;
+    const shift = Math.min(w, Math.floor(pending));
+    if (shift >= 1) {
+      pending -= shift;
+      scroll(bands, shift);
+    }
+    ctx.drawImage(shown.canvas, 0, 0, width, height);
 
-  ctx.strokeStyle = GUIDE_COLOR;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (const hz of GUIDE_HZ) {
-    const y = Math.round(height * (1 - spectrogramFraction(hz))) + 0.5;
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-  }
-  ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const hz of GUIDE_HZ) {
+      const y = Math.round(height * (1 - heightOfHz(hz))) + 0.5;
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+    return false;
+  };
 };

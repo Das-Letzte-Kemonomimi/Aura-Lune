@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { clearPreloadedCoverCache, isRemoteCoverUrl, usePreloadedCover } from './usePreloadedCover';
+import { clearPreloadedCoverCache, usePreloadedCover } from './usePreloadedCover';
 import { MEDIA_ORIGIN_UNIX, MEDIA_ORIGIN_WINDOWS } from '../utils/mediaUrl';
 
 interface FakeImageInstance {
@@ -32,15 +32,6 @@ describe('usePreloadedCover', () => {
   afterEach(() => {
     globalThis.Image = originalImage;
     clearPreloadedCoverCache();
-  });
-
-  it('identifies remote HTTP/HTTPS URLs vs local covers', () => {
-    expect(isRemoteCoverUrl('https://cdn.example.com/cover.jpg')).toBe(true);
-    expect(isRemoteCoverUrl('http://cdn.example.com/cover.jpg')).toBe(true);
-    expect(isRemoteCoverUrl('/radio-covers/nightwave-plaza.jpg')).toBe(false);
-    expect(isRemoteCoverUrl('auralune-media://localhost/radio-cover/abc.png')).toBe(false);
-    expect(isRemoteCoverUrl('data:image/png;base64,AAA')).toBe(false);
-    expect(isRemoteCoverUrl(null)).toBe(false);
   });
 
   it('switches immediately without loading indicator for local covers', () => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useDownloadsManager } from '../../hooks/useDownloadsManager';
+import { useFinishedDownloads } from '../../hooks/useFinishedDownloads';
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import { useLibraryPlaybackActions } from '../../hooks/useLibraryPlaybackActions';
 import type { useModalManager } from '../../hooks/useModalManager';
@@ -44,19 +45,12 @@ export function useLibraryDomain({ activeTab, preferences, modals, library, play
     setStatus: playback.setStatus,
     desktopNotificationsEnabled: preferences.desktopNotificationsEnabled,
     replaygainMode: dsp.replaygainMode,
-    listenbrainzEnabled: preferences.listenbrainzEnabled,
-    listenbrainzToken: preferences.listenbrainzToken,
-    setScrobbledTrackId: preferences.setScrobbledTrackId,
-    lastfmEnabled: preferences.lastfmEnabled,
-    lastfmSessionKey: preferences.lastfmSessionKey,
-    lastfmCustomKey: preferences.lastfmCustomKey,
-    lastfmCustomSecret: preferences.lastfmCustomSecret,
-    setLastfmScrobbledTrackId: preferences.setLastfmScrobbledTrackId,
+    scrobbleAccounts: preferences.scrobbleAccounts,
+    sentScrobblesRef: preferences.sentScrobblesRef,
     setCurrentBookmark: playback.setCurrentBookmark,
     handleSeek: playback.handleSeek,
     handleScanPaths: library.handleScanPaths,
     buildCurrentTrackQuery: library.buildCurrentTrackQuery,
-    statsModalTrack: modals.statsModalTrack,
     setStatsModalTrack: modals.setStatsModalTrack,
     showMessage,
     loc,
@@ -68,7 +62,6 @@ export function useLibraryDomain({ activeTab, preferences, modals, library, play
     showMessage,
     loc,
     status,
-    albums,
     currentAlbum: playback.currentAlbum,
     currentPlayingTrack: playback.currentPlayingTrack,
     setTrackDirectCover: playback.setTrackDirectCover,
@@ -99,13 +92,13 @@ export function useLibraryDomain({ activeTab, preferences, modals, library, play
   const { addUrisToQueue } = playback;
   const downloadsManager = useDownloadsManager({
     visible: activeTab === 'downloads',
-    onLibraryUpdated: loadLibrary,
-    onPlayTrack: libraryActions.handlePlayLibraryTrack,
-    onPlayPath: useCallback((path: string) => void handleLoadAndPlay(path), [handleLoadAndPlay]),
+    onPlayTrack: (track) => void libraryActions.handlePlayLibraryTrack(track),
+    onPlayPath: (path) => void handleLoadAndPlay(path),
     onAddToQueue: playback.addTrackToQueue,
     onAddTrackNext: playback.addTrackNextToQueue,
-    onAddUriToQueue: useCallback((path: string) => addUrisToQueue([path]), [addUrisToQueue]),
+    onAddUriToQueue: (path) => addUrisToQueue([path]),
   });
+  useFinishedDownloads(downloadsManager, loadLibrary);
 
   const handleTrackKeyBpmUpdated = useCallback((trackId: number, bpm: number, keyName: string) => {
     updateTracks((prev) => prev.map((t) => (t.id === trackId ? { ...t, bpm, initial_key: keyName } : t)));

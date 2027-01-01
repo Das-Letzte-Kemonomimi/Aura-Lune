@@ -61,7 +61,7 @@ describe('ToolsSettingsView', () => {
     act(() => listeners.get(TOOL_INSTALL_PROGRESS_EVENT)?.({ payload: { tool: 'yt_dlp', downloaded: 50, total: 200 } }));
     expect(card('yt_dlp').getByText('Downloading… 25%')).toBeTruthy();
     // The other tool waits for this install.
-    expect((card('deno').getByRole('button', { name: loc.tools.remove }) as HTMLButtonElement).disabled).toBe(true);
+    expect(card('deno').getByRole<HTMLButtonElement>('button', { name: loc.tools.remove }).disabled).toBe(true);
 
     await act(async () => backend.finishInstall());
     await waitFor(() => expect(card('yt_dlp').getByText(loc.tools.sourceManaged)).toBeTruthy());

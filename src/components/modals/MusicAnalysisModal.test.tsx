@@ -4,20 +4,34 @@ import { getTranslations } from '../../i18n';
 import { audioReport } from '../../test/audioReport';
 import { installCanvasMock, type CanvasMock } from '../../test/canvasMock';
 import { invokeMock } from '../../test/ipcMock';
+import { stemMixerState } from '../../test/stemMixer';
 import { MusicAnalysisModal, type MusicAnalysisModalProps } from './MusicAnalysisModal';
 
 const t = getTranslations('en').audioReport;
 
+const DEFAULTS = {
+  currentTimeMs: 0,
+  durationMs: 180_000,
+  isPlaying: false,
+  playbackSpeed: 1,
+  pitchSemitones: 0,
+  initialTab: 'audio',
+  onNotify: vi.fn(),
+  onSeek: vi.fn(),
+  onSetLoop: vi.fn(),
+  onOpenStemProject: vi.fn(),
+  onOpenCreateProject: vi.fn(),
+  currentLang: 'en',
+} as const satisfies Partial<MusicAnalysisModalProps>;
+
 function open(props: Partial<MusicAnalysisModalProps> = {}) {
   render(
     <MusicAnalysisModal
-      isOpen
       onClose={vi.fn()}
       trackPath={'C:\\Music\\Album\\02 - Song.flac'}
       trackTitle="Song"
       trackArtist="Artist"
-      currentTimeMs={0}
-      onSeek={vi.fn()}
+      {...DEFAULTS}
       {...props}
     />,
   );
@@ -97,32 +111,30 @@ describe('MusicAnalysisModal: the audio report', () => {
 describe('MusicAnalysisModal: a track change', () => {
   const modal = (trackId: number, initialTab: 'chords' | 'stems') => (
     <MusicAnalysisModal
-      isOpen
       onClose={vi.fn()}
       trackId={trackId}
       trackPath={`/music/${trackId}.flac`}
-      currentTimeMs={0}
-      onSeek={vi.fn()}
+      {...DEFAULTS}
       initialTab={initialTab}
     />
   );
   const chordsOf = (trackId: number, chord: string) => ({
     track_id: trackId, bpm: 120, key: 'C', camelot: '8B',
-    chords: [{ start_ms: 0, end_ms: 2000, chord, root: chord, quality: 'maj', confidence: 1 }],
+    chords: [{ start_ms: 0, end_ms: 2000, chord, root: chord, quality: 'maj', bar: 1, beat: 1, confidence: 1 }],
   });
   afterEach(cleanup);
 
   // jsdom has no scrollTo, which the chord chart calls.
   beforeEach(() => {
-    HTMLElement.prototype.scrollTo = vi.fn() as unknown as typeof HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = vi.fn();
   });
 
   it('ignores chords recalculated for the previous track', async () => {
     let finish: (value: unknown) => void = () => {};
-    invokeMock.mockImplementation(async (cmd: string, args?: { trackId: number }) => {
-      if (cmd === 'get_cached_chords') return chordsOf(args!.trackId, args!.trackId === 1 ? 'C' : 'G');
-      if (cmd === 'detect_track_chords') return new Promise((resolve) => { finish = resolve; });
-      return null;
+    invokeMock.mockImplementation(async (cmd: string, args?: { trackId: number; forceRecompute: boolean }) => {
+      if (cmd !== 'detect_track_chords') return null;
+      if (args!.forceRecompute) return new Promise((resolve) => { finish = resolve; });
+      return chordsOf(args!.trackId, args!.trackId === 1 ? 'C' : 'G');
     });
     const { rerender } = render(modal(1, 'chords'));
     await screen.findAllByText('C');
@@ -136,9 +148,29 @@ describe('MusicAnalysisModal: a track change', () => {
     expect(screen.queryAllByText('G').length).toBeGreaterThan(0);
   });
 
+  it('shows a renamed chord with the quality the backend gives it', async () => {
+    let chord = 'C';
+    invokeMock.mockImplementation(async (cmd: string, args?: { overridesJson: string }) => {
+      if (cmd === 'save_chord_overrides') chord = (JSON.parse(args!.overridesJson) as { chord: string }[])[0].chord;
+      if (cmd === 'detect_track_chords') return chordsOf(1, chord);
+      const stored = chordsOf(1, chord);
+      return cmd === 'get_cached_chords' ? { ...stored, chords: [{ ...stored.chords[0], quality: 'min', confidence: 0.4 }] } : null;
+    });
+    render(modal(1, 'chords'));
+    await screen.findAllByText('C');
+    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').common.edit }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Cm' } });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+
+    expect(await screen.findByText('40%')).toBeTruthy();
+    expect(screen.getAllByText('Cm').length).toBeGreaterThan(0);
+  });
+
   it('offers to separate a track without stems after one that has them', async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: { trackId: number }) =>
-      cmd === 'get_track_stems' && args!.trackId === 1 ? { track_id: 1, model_name: 'htdemucs' } : null);
+    invokeMock.mockImplementation(async (cmd: string, args?: { trackId: number }) => {
+      if (cmd === 'get_stem_mixer_state') return stemMixerState();
+      return cmd === 'get_track_stems' && args!.trackId === 1 ? { track_id: 1, model_name: 'htdemucs' } : null;
+    });
     const { rerender } = render(modal(1, 'stems'));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('get_stem_mixer_state'));
     expect(screen.queryByRole('button', { name: getTranslations('en').stems.startSeparation })).toBeNull();

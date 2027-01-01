@@ -18,7 +18,7 @@ describe('ToggleRow', () => {
         <span>advanced</span>
       </ToggleRow>,
     );
-    expect((screen.getByRole('switch', { name: 'Discord' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('switch', { name: 'Discord' }).checked).toBe(true);
     expect(screen.getByText('Connected')).toBeTruthy();
     expect(screen.getByText('advanced')).toBeTruthy();
   });

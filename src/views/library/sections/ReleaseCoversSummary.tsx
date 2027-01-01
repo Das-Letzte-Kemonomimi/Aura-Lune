@@ -4,7 +4,7 @@ import type { Translations } from '../../../i18n';
 import type { ReleaseCoverSummary } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
 
-export interface ReleaseCoversSummaryProps {
+interface ReleaseCoversSummaryProps {
   summary: ReleaseCoverSummary;
   onDismiss: () => void;
   loc: Translations;

@@ -1,14 +1,12 @@
-import React, { useState, useEffect, useCallback, useId } from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
+import React, { useState, useEffect, useCallback, useId, useRef } from 'react';
+import { type CommandName, errorMessage, invoke } from '../../api/ipc';
 import { Bookmark, Plus, Trash2, Edit2, Play, Check, X, Clock, Scissors } from '../ui/icons';
 import { formatTimeMs, parseTimeToMs } from '../../utils/timeFormat';
 import { type Language, getTranslations } from '../../i18n';
-import { type TrackBookmarkDto } from '../../types/player';
+import type { TrackBookmarkDto } from '../../types/player';
 import { currentPositionMs } from '../../state/livePlayback';
 import { fmt } from '../../utils/fmt';
 import { Button, Callout, Card, EmptyState, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner, TextField, ConfirmDialog } from '../ui';
-
-export type { TrackBookmarkDto };
 
 interface TrackBookmarksModalProps {
   trackId: number;
@@ -17,9 +15,9 @@ interface TrackBookmarksModalProps {
   durationMs: number | null;
   onSeek: (positionMs: number) => void;
   onClose: () => void;
-  onBookmarksUpdated?: () => void;
-  onExportRange?: (startMs: number, endMs: number | null) => void;
-  onSetAsLoop?: (startMs: number | null, endMs: number | null) => void;
+  onBookmarksUpdated: () => void;
+  onExportRange: (startMs: number, endMs: number) => void;
+  onSetAsLoop: (startMs: number | null, endMs: number | null) => void;
   currentLang?: Language;
 }
 
@@ -37,106 +35,87 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
 }) => {
   const playingMs = () => currentPositionMs(givenPositionMs);
   const loc = getTranslations(currentLang);
-  const [bookmarks, setBookmarks] = useState<TrackBookmarkDto[]>([]);
+  /** Null until they are loaded. */
+  const [loaded, setLoaded] = useState<TrackBookmarkDto[] | null>(null);
+  const bookmarks = loaded ?? [];
   const [newBookmarkName, setNewBookmarkName] = useState('');
   const [newBookmarkTime, setNewBookmarkTime] = useState(() => `${playingMs()}ms`);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDeleteAll, setConfirmingDeleteAll] = useState(false);
   const titleId = useId();
 
+  // The next track may start while the dialog is open. A `key` would open the dialog anew, on top
+  // of anything that was opened over it.
+  const [shownTrackId, setShownTrackId] = useState(trackId);
+  if (shownTrackId !== trackId) {
+    setShownTrackId(trackId);
+    setLoaded(null);
+    setNewBookmarkTime(`${playingMs()}ms`);
+    setEditingId(null);
+    setError(null);
+    setConfirmingDeleteAll(false);
+  }
+
+  const trackIdRef = useRef(trackId);
   const loadBookmarks = useCallback(async () => {
     try {
-      setIsLoading(true);
+      const found = await invoke<TrackBookmarkDto[]>('get_track_bookmarks', { trackId });
+      if (trackIdRef.current !== trackId) return;
+      setLoaded(found);
       setError(null);
-      const bms = await invoke<TrackBookmarkDto[]>('get_track_bookmarks', { trackId });
-      setBookmarks(bms);
     } catch (err: unknown) {
-      console.error('Failed to fetch the track bookmarks:', errorMessage(err));
-      setError(errorMessage(err));
-    } finally {
-      setIsLoading(false);
+      if (trackIdRef.current === trackId) setError(errorMessage(err));
     }
   }, [trackId]);
 
   useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (active) {
-        void loadBookmarks();
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [loadBookmarks]);
+    trackIdRef.current = trackId;
+    void loadBookmarks();
+  }, [trackId, loadBookmarks]);
+
+  /** Runs a command that changes the bookmarks and shows them anew. False when it failed. */
+  const change = async (command: CommandName, args: Record<string, unknown>): Promise<boolean> => {
+    try {
+      await invoke(command, args);
+    } catch (err: unknown) {
+      setError(errorMessage(err));
+      return false;
+    }
+    await loadBookmarks();
+    onBookmarksUpdated();
+    return true;
+  };
 
   const handleAddBookmark = async () => {
     const name =
       newBookmarkName.trim() || fmt(loc.trackBookmarks.defaultMarkerName, String(bookmarks.length + 1));
     const typedTime = newBookmarkTime.trim();
-    let posMs = typedTime ? parseTimeToMs(typedTime) : playingMs();
-    if (posMs === null) {
+    const positionMs = typedTime ? parseTimeToMs(typedTime) : playingMs();
+    if (positionMs === null) {
       setError(loc.player.invalidTimeFormat);
       return;
     }
 
-    if (durationMs && posMs > durationMs) {
-      posMs = durationMs;
-    }
-
-    try {
-      await invoke('add_track_bookmark', {
-        trackId,
-        name,
-        positionMs: posMs,
-      });
-      setNewBookmarkName('');
-      setNewBookmarkTime(`${playingMs()}ms`);
-      await loadBookmarks();
-      onBookmarksUpdated?.();
-    } catch (err: unknown) {
-      setError(errorMessage(err));
-    }
+    const saved = await change('add_track_bookmark', {
+      trackId,
+      name,
+      positionMs: Math.min(positionMs, durationMs || positionMs),
+    });
+    if (!saved) return;
+    setNewBookmarkName('');
+    setNewBookmarkTime(`${playingMs()}ms`);
   };
 
   const handleUpdateName = async (bookmarkId: number) => {
-    if (!editingName.trim()) return;
-    try {
-      await invoke('update_track_bookmark', {
-        bookmarkId,
-        name: editingName.trim(),
-      });
-      setEditingId(null);
-      await loadBookmarks();
-      onBookmarksUpdated?.();
-    } catch (err: unknown) {
-      setError(errorMessage(err));
-    }
-  };
-
-  const handleDeleteBookmark = async (bookmarkId: number) => {
-    try {
-      await invoke('delete_track_bookmark', { bookmarkId });
-      await loadBookmarks();
-      onBookmarksUpdated?.();
-    } catch (err: unknown) {
-      setError(errorMessage(err));
-    }
+    const name = editingName.trim();
+    if (name && (await change('update_track_bookmark', { bookmarkId, name }))) setEditingId(null);
   };
 
   const handleDeleteAll = async () => {
-    try {
-      await invoke('delete_all_track_bookmarks', { trackId });
-      setConfirmingDeleteAll(false);
-      await loadBookmarks();
-      onBookmarksUpdated?.();
-    } catch (err: unknown) {
-      setConfirmingDeleteAll(false);
-      setError(errorMessage(err));
-    }
+    await change('delete_all_track_bookmarks', { trackId });
+    setConfirmingDeleteAll(false);
   };
 
   return (
@@ -205,7 +184,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
             )}
           </div>
 
-          {bookmarks.length >= 2 && onExportRange && (
+          {bookmarks.length >= 2 && (
             <Callout tone="cyan" className="mb-1 flex items-center justify-between gap-3">
               <div className="flex flex-col">
                 <span className="text-ui font-bold text-fg">{loc.trackBookmarks.exportRangeWithBookmarks}</span>
@@ -214,17 +193,15 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                 </span>
               </div>
               <div className="flex gap-2">
-                {onSetAsLoop && (
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      onSetAsLoop(bookmarks[0].position_ms, bookmarks[bookmarks.length - 1].position_ms);
-                      onClose();
-                    }}
-                  >
-                    {loc.trackBookmarks.abLoop}
-                  </Button>
-                )}
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    onSetAsLoop(bookmarks[0].position_ms, bookmarks[bookmarks.length - 1].position_ms);
+                    onClose();
+                  }}
+                >
+                  {loc.trackBookmarks.abLoop}
+                </Button>
                 <Button
                   size="sm"
                   onClick={() => {
@@ -238,9 +215,9 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
             </Callout>
           )}
 
-          {isLoading && <Spinner label={loc.trackBookmarks.loading} className="mx-auto my-4" />}
+          {!loaded && !error && <Spinner label={loc.trackBookmarks.loading} className="mx-auto my-4" />}
 
-          {!isLoading && bookmarks.length === 0 && <EmptyState title={loc.trackBookmarks.noBookmarksFound} />}
+          {loaded?.length === 0 && <EmptyState title={loc.trackBookmarks.noBookmarksFound} />}
 
           {bookmarks.map((bm, idx) => (
             <Card key={bm.id} padding="xs" className="flex items-center justify-between gap-2">
@@ -283,25 +260,21 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
-                {onSetAsLoop && (
-                  <Button
-                    size="sm"
-                    onClick={() => onSetAsLoop(bm.position_ms, null)}
-                    title={loc.trackBookmarks.setLoopA}
-                  >
-                    A
-                  </Button>
-                )}
-                {onSetAsLoop && (
-                  <Button
-                    size="sm"
-                    onClick={() => onSetAsLoop(null, bm.position_ms)}
-                    title={loc.trackBookmarks.setLoopB}
-                  >
-                    B
-                  </Button>
-                )}
-                {onExportRange && idx < bookmarks.length - 1 && (
+                <Button
+                  size="sm"
+                  onClick={() => onSetAsLoop(bm.position_ms, null)}
+                  title={loc.trackBookmarks.setLoopA}
+                >
+                  A
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => onSetAsLoop(null, bm.position_ms)}
+                  title={loc.trackBookmarks.setLoopB}
+                >
+                  B
+                </Button>
+                {idx < bookmarks.length - 1 && (
                   <IconButton
                     size="sm"
                     label={fmt(loc.trackBookmarks.exportSection, bm.name, bookmarks[idx + 1].name)}
@@ -328,7 +301,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                 <IconButton
                   size="sm"
                   label={loc.trackBookmarks.deleteBookmark}
-                  onClick={() => handleDeleteBookmark(bm.id)}
+                  onClick={() => void change('delete_track_bookmark', { bookmarkId: bm.id })}
                   className="hover:text-accent-red"
                 >
                   <Trash2 />

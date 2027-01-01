@@ -91,5 +91,3 @@ export const PlayerVisualizer: React.FC<PlayerVisualizerProps> = React.memo(({ l
     </div>
   );
 });
-
-PlayerVisualizer.displayName = 'PlayerVisualizer';

@@ -23,6 +23,8 @@ interface CatalogCarouselProps {
 
 const DRAG_THRESHOLD_PX = 6;
 const SCROLL_EDGE_EPSILON_PX = 2;
+const ARROW_BUTTON =
+  'absolute top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-accent bg-deep/90 text-fg shadow-panel motion-safe:transition-transform motion-safe:hover:scale-105 hover:border-accent-pink hover:bg-accent-pink hover:text-on-accent';
 
 export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
   loc,
@@ -33,175 +35,84 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
   actions,
   framed = true,
 }) => {
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const dragStateRef = useRef<{
-    active: boolean;
-    startX: number;
-    startScrollLeft: number;
-    targetScrollLeft: number;
-    didDrag: boolean;
-  }>({ active: false, startX: 0, startScrollLeft: 0, targetScrollLeft: 0, didDrag: false });
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const suppressClickRef = useRef(false);
-  const dragRafRef = useRef<number | null>(null);
-  const scrollRafRef = useRef<number | null>(null);
-  const cleanupDragListenersRef = useRef<(() => void) | null>(null);
-
+  const stopDragRef = useRef<(() => void) | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [scrollBounds, setScrollBounds] = useState<{ left: boolean; right: boolean }>({
-    left: false,
-    right: false,
-  });
-
+  const [canScroll, setCanScroll] = useState({ left: false, right: false });
   const copy = resolveSearchCopy(loc);
 
-  const updateScrollBounds = useCallback(() => {
+  const updateCanScroll = useCallback(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    const maxScrollLeft = Math.max(0, el.scrollWidth - el.clientWidth);
-    const nextLeft = el.scrollLeft > SCROLL_EDGE_EPSILON_PX;
-    const nextRight = maxScrollLeft > SCROLL_EDGE_EPSILON_PX && el.scrollLeft < maxScrollLeft - SCROLL_EDGE_EPSILON_PX;
-    setScrollBounds((prev) =>
-      prev.left === nextLeft && prev.right === nextRight
-        ? prev
-        : { left: nextLeft, right: nextRight },
-    );
+    const left = el.scrollLeft > SCROLL_EDGE_EPSILON_PX;
+    const right = el.scrollWidth - el.clientWidth - el.scrollLeft > SCROLL_EDGE_EPSILON_PX;
+    setCanScroll((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
   }, []);
 
-  const scheduleScrollBoundsUpdate = useCallback(() => {
-    if (scrollRafRef.current !== null) return;
-    scrollRafRef.current = requestAnimationFrame(() => {
-      scrollRafRef.current = null;
-      updateScrollBounds();
-    });
-  }, [updateScrollBounds]);
-
   useEffect(() => {
-    updateScrollBounds();
-    const el = scrollerRef.current;
-    if (!el) return;
-
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => {
-        updateScrollBounds();
-      });
-      ro.observe(el);
-    }
-    const onResize = () => updateScrollBounds();
-    window.addEventListener('resize', onResize);
-
+    updateCanScroll();
+    window.addEventListener('resize', updateCanScroll);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateCanScroll);
+    if (scrollerRef.current) observer?.observe(scrollerRef.current);
     return () => {
-      ro?.disconnect();
-      window.removeEventListener('resize', onResize);
+      observer?.disconnect();
+      window.removeEventListener('resize', updateCanScroll);
     };
-  }, [items, updateScrollBounds]);
+  }, [items, updateCanScroll]);
 
-  useEffect(() => {
-    return () => {
-      cleanupDragListenersRef.current?.();
-      cleanupDragListenersRef.current = null;
-      if (dragRafRef.current !== null) {
-        cancelAnimationFrame(dragRafRef.current);
-        dragRafRef.current = null;
-      }
-      if (scrollRafRef.current !== null) {
-        cancelAnimationFrame(scrollRafRef.current);
-        scrollRafRef.current = null;
-      }
-    };
-  }, []);
+  useEffect(() => () => stopDragRef.current?.(), []);
 
   const scrollByStep = (dir: -1 | 1) => {
     const el = scrollerRef.current;
-    if (!el) return;
-    const step = Math.max(260, el.clientWidth * 0.75);
-    if (typeof el.scrollBy === 'function') {
-      el.scrollBy({ left: dir * step, behavior: 'smooth' });
-    } else {
-      el.scrollLeft += dir * step;
-      updateScrollBounds();
-    }
+    el?.scrollBy({ left: dir * Math.max(260, el.clientWidth * 0.75), behavior: 'smooth' });
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    const el = scrollerRef.current;
-    if (!el) return;
-
-    cleanupDragListenersRef.current?.();
+    const el = e.currentTarget;
+    const startX = e.clientX;
+    const startScrollLeft = el.scrollLeft;
+    let didDrag = false;
+    stopDragRef.current?.();
     suppressClickRef.current = false;
-    dragStateRef.current = {
-      active: true,
-      startX: e.clientX,
-      startScrollLeft: el.scrollLeft,
-      targetScrollLeft: el.scrollLeft,
-      didDrag: false,
-    };
 
-    const flushDragScroll = () => {
-      dragRafRef.current = null;
-      const scroller = scrollerRef.current;
-      if (!scroller) return;
-      scroller.scrollLeft = dragStateRef.current.targetScrollLeft;
-      scheduleScrollBoundsUpdate();
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      if (!didDrag && Math.abs(dx) < DRAG_THRESHOLD_PX) return;
+      didDrag = true;
+      setIsDragging(true);
+      el.scrollLeft = startScrollLeft - dx;
     };
-
-    const onWindowMove = (ev: PointerEvent) => {
-      const state = dragStateRef.current;
-      if (!state.active) return;
-      const dx = ev.clientX - state.startX;
-      if (!state.didDrag && Math.abs(dx) >= DRAG_THRESHOLD_PX) {
-        state.didDrag = true;
-        setIsDragging(true);
-      }
-      if (!state.didDrag) return;
-      state.targetScrollLeft = state.startScrollLeft - dx;
-      if (dragRafRef.current === null) {
-        dragRafRef.current = requestAnimationFrame(flushDragScroll);
-      }
+    const stop = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+      stopDragRef.current = null;
     };
-
-    const endDrag = () => {
-      cleanupDragListenersRef.current?.();
-      cleanupDragListenersRef.current = null;
-      const wasDragged = dragStateRef.current.didDrag;
-      dragStateRef.current.active = false;
-      dragStateRef.current.didDrag = false;
-      if (wasDragged) {
-        suppressClickRef.current = true;
-        window.setTimeout(() => {
-          suppressClickRef.current = false;
-        }, 0);
-        if (dragRafRef.current !== null) {
-          cancelAnimationFrame(dragRafRef.current);
-          dragRafRef.current = null;
-        }
-        const scroller = scrollerRef.current;
-        if (scroller) {
-          scroller.scrollLeft = dragStateRef.current.targetScrollLeft;
-        }
-        updateScrollBounds();
-      }
+    const onEnd = () => {
+      stop();
+      if (!didDrag) return;
+      // The browser sends the click of this release before the timer runs.
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+      updateCanScroll();
       setIsDragging(false);
     };
 
-    window.addEventListener('pointermove', onWindowMove);
-    window.addEventListener('pointerup', endDrag);
-    window.addEventListener('pointercancel', endDrag);
-    cleanupDragListenersRef.current = () => {
-      window.removeEventListener('pointermove', onWindowMove);
-      window.removeEventListener('pointerup', endDrag);
-      window.removeEventListener('pointercancel', endDrag);
-    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+    stopDragRef.current = stop;
   };
 
   const handleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (suppressClickRef.current || dragStateRef.current.didDrag) {
-      suppressClickRef.current = false;
-      dragStateRef.current.didDrag = false;
-      e.preventDefault();
-      e.stopPropagation();
-    }
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    e.preventDefault();
+    e.stopPropagation();
   };
 
   if (items.length === 0) return null;
@@ -212,31 +123,20 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
       <CatalogSectionHeader {...CATALOG_KIND_STYLE[items[0].kind]} title={title} actions={actions} />
 
       <div className="group/slider relative">
-        {scrollBounds.left && (
-          <button
-            type="button"
-            aria-label={copy.scrollLeft}
-            onClick={() => scrollByStep(-1)}
-            className="absolute top-1/2 left-2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-accent bg-deep/90 text-fg shadow-panel motion-safe:transition-transform motion-safe:hover:scale-105 hover:border-accent-pink hover:bg-accent-pink hover:text-on-accent"
-          >
+        {canScroll.left && (
+          <button type="button" aria-label={copy.scrollLeft} onClick={() => scrollByStep(-1)} className={cn(ARROW_BUTTON, 'left-2')}>
             <ChevronLeft size={20} />
           </button>
         )}
-
-        {scrollBounds.right && (
-          <button
-            type="button"
-            aria-label={copy.scrollRight}
-            onClick={() => scrollByStep(1)}
-            className="absolute top-1/2 right-2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-accent bg-deep/90 text-fg shadow-panel motion-safe:transition-transform motion-safe:hover:scale-105 hover:border-accent-pink hover:bg-accent-pink hover:text-on-accent"
-          >
+        {canScroll.right && (
+          <button type="button" aria-label={copy.scrollRight} onClick={() => scrollByStep(1)} className={cn(ARROW_BUTTON, 'right-2')}>
             <ChevronRight size={20} />
           </button>
         )}
 
         <div
           ref={scrollerRef}
-          onScroll={scheduleScrollBoundsUpdate}
+          onScroll={updateCanScroll}
           onPointerDown={handlePointerDown}
           onClickCapture={handleClickCapture}
           className={cn(

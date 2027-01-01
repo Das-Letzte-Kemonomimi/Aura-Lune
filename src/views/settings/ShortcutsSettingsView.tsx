@@ -8,7 +8,7 @@ import {
   SHORTCUT_ACTIONS,
   SHORTCUT_CATEGORIES,
   bindingFromEvent,
-  findConflictDetail,
+  findConflict,
   getShortcutAction,
   isBrowserReserved,
   shortcutCategoryLabel,
@@ -55,19 +55,19 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
       if (!binding) return;
 
       // Copy, paste, reload and DevTools belong to the WebView: refuse them like a fixed key.
-      if (isBrowserReserved(binding)) {
-        setNotice({ kind: 'reserved', id: capturing, text: fmt(loc.shortcuts.reservedMsg, formatBinding(binding, layout, keyNames)) });
+      const conflict = findConflict(bindings, capturing, binding, e.key);
+      if (isBrowserReserved(binding) || (conflict && getShortcutAction(conflict.id).fixed)) {
+        setNotice({
+          kind: 'reserved',
+          id: capturing,
+          text: fmt(loc.shortcuts.reservedMsg, formatBinding(binding, layout, keyNames)),
+        });
         return;
       }
-      const conflict = findConflictDetail(bindings, capturing, binding, e.key);
-      if (conflict === null) {
+      if (!conflict) {
         setBinding(capturing, binding);
         setCapturing(null);
         setNotice(null);
-        return;
-      }
-      if (getShortcutAction(conflict.id).fixed) {
-        setNotice({ kind: 'reserved', id: capturing, text: fmt(loc.shortcuts.reservedMsg, formatBinding(binding, layout, keyNames)) });
         return;
       }
       setNotice({ kind: 'conflict', id: capturing, binding, other: conflict.id, collided: conflict.binding });

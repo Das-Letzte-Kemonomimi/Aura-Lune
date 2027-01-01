@@ -13,7 +13,8 @@ const showMessage = vi.fn();
 const onDataChanged = vi.fn(() => Promise.resolve());
 const preferences = { settings: { auralune_ui_scale: '1.2' }, sound: {} };
 
-function answer(commands: Record<string, unknown>) {
+function answer(answers: Record<string, unknown>) {
+  const commands: Record<string, unknown> = { search_get_cache_stats: { used_bytes: 0 }, ...answers };
   invokeMock.mockImplementation((cmd: string, args?: unknown) => {
     const value = commands[cmd];
     return Promise.resolve(typeof value === 'function' ? value(args) : value);

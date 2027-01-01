@@ -69,7 +69,7 @@ const panelVariants = cva(
   },
 );
 
-export interface ModalShellProps extends VariantProps<typeof backdropVariants>, VariantProps<typeof panelVariants> {
+interface ModalShellProps extends VariantProps<typeof backdropVariants>, VariantProps<typeof panelVariants> {
   onClose: () => void;
   /** Id of the element that names the dialog (usually its title heading). */
   labelledBy?: string;
@@ -77,8 +77,6 @@ export interface ModalShellProps extends VariantProps<typeof backdropVariants>, 
   label?: string;
   /** Extra classes for the panel, e.g. a different surface or padding. */
   className?: string;
-  /** Runtime-only panel styles (computed sizes, per-item colours). */
-  style?: React.CSSProperties;
   /** Close when the backdrop itself is clicked. */
   closeOnBackdrop?: boolean;
   children: React.ReactNode;
@@ -142,7 +140,6 @@ export function ModalShell({
   labelledBy,
   label,
   className,
-  style,
   layer,
   placement,
   size,
@@ -176,7 +173,6 @@ export function ModalShell({
         aria-labelledby={labelledBy}
         aria-label={label}
         className={cn(panelVariants({ size }), className)}
-        style={style}
       >
         {children}
       </div>
@@ -184,7 +180,7 @@ export function ModalShell({
   );
 }
 
-export interface DrawerProps extends Omit<React.ComponentProps<'div'>, 'role'> {
+interface DrawerProps extends Omit<React.ComponentProps<'div'>, 'role'> {
   onClose: () => void;
   /** Id of the element that names the drawer. */
   labelledBy?: string;
@@ -209,7 +205,7 @@ export function Drawer({ onClose, labelledBy, className, ...props }: DrawerProps
   );
 }
 
-export interface ModalHeaderProps {
+interface ModalHeaderProps {
   title: React.ReactNode;
   /** Id of the title heading; pass the same value to `ModalShell`'s `labelledBy`. */
   titleId?: string;
@@ -223,7 +219,6 @@ export interface ModalHeaderProps {
   closeLabel?: string;
   /** Extra controls placed before the close button. */
   actions?: React.ReactNode;
-  className?: string;
 }
 
 /** Title bar of a dialog: icon tile, title, subtitle, actions and the close button. */
@@ -236,10 +231,9 @@ export function ModalHeader({
   onClose,
   closeLabel = 'Close',
   actions,
-  className,
 }: ModalHeaderProps) {
   return (
-    <div className={cn('flex shrink-0 items-center gap-3 border-b border-line px-6 py-4', className)}>
+    <div className="flex shrink-0 items-center gap-3 border-b border-line px-6 py-4">
       {icon && <IconTile tone={tone}>{icon}</IconTile>}
       {/* The title keeps a readable width; wide actions (tab bars) wrap instead of squeezing it out. */}
       <div className="min-w-40 flex-1">
@@ -273,7 +267,7 @@ export function ModalFooter({ className, ...props }: React.ComponentProps<'div'>
   );
 }
 
-export interface ConfirmDialogProps {
+interface ConfirmDialogProps {
   open: boolean;
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
@@ -281,7 +275,7 @@ export interface ConfirmDialogProps {
   message: React.ReactNode;
   confirmLabel: string;
   cancelLabel: string;
-  icon?: React.ReactNode;
+  icon: React.ReactNode;
   tone?: Tone;
   confirmVariant?: 'primary' | 'danger';
   layer?: ModalShellProps['layer'];

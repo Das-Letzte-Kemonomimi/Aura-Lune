@@ -1,7 +1,7 @@
 import { AddMusicState, type AddMusicStateProps } from '../../../components/library/AddMusicState';
 import { Button, Card } from '../../../components/ui';
 
-export type PlayerWelcomePanelProps = Pick<AddMusicStateProps, 'loc' | 'scan' | 'onAddFolder' | 'onAddFiles'> & {
+type PlayerWelcomePanelProps = Pick<AddMusicStateProps, 'loc' | 'scan' | 'onAddFolder' | 'onAddFiles'> & {
   onRunSetup: () => void;
 };
 

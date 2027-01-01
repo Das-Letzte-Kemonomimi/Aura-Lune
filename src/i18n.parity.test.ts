@@ -24,7 +24,7 @@ function leaves(obj: Dict, prefix = ''): Map<string, string> {
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\d+)\}/g)].map((m) => m[1]).sort().join(',');
 
-const en = leaves(translations.en as unknown as Dict);
+const en = leaves(translations.en);
 
 describe('i18n dictionaries', () => {
   it('no language has keys that English lacks (stale entries)', () => {
@@ -36,7 +36,7 @@ describe('i18n dictionaries', () => {
 
   it('every language uses the same {n} placeholders as English for every message', () => {
     const mismatched = others.flatMap((lang) => {
-      const dict = leaves(translations[lang] as unknown as Dict);
+      const dict = leaves(translations[lang]);
       return [...en]
         .filter(([k, v]) => dict.has(k) && placeholders(v) !== placeholders(dict.get(k) ?? ''))
         .map(([k, v]) => `${k}: en {${placeholders(v)}} vs ${lang} {${placeholders(dict.get(k) ?? '')}}`);

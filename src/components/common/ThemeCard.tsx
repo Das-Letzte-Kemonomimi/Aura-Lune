@@ -3,7 +3,7 @@ import type { Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
 import { Badge, OptionCard } from '../ui';
 
-export interface ThemeCardProps {
+interface ThemeCardProps {
   theme: Theme;
   active: boolean;
   onSelect: (id: string) => void;

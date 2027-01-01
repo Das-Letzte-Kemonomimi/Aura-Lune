@@ -16,8 +16,6 @@ function makeProps(overrides: Partial<PlayerToolsRowProps> = {}): PlayerToolsRow
     activeTrackId: 1,
     currentBookmark: null,
     currentTrackBookmarks: [],
-    formatTime: (ms) => `${Math.floor(ms / 1000)}s`,
-    formatTimeMs: (ms) => `${ms}ms`,
     handleDeleteBookmark: vi.fn(),
     handleEngineChange: vi.fn(),
     handleOpenCreateStemProject: vi.fn(),
@@ -49,7 +47,7 @@ describe('PlayerToolsRow loop', () => {
     render(<PlayerToolsRow {...props} />);
     fireEvent.click(button('A'));
     expect(props.setLoopPointA).toHaveBeenCalledWith(5000);
-    expect(props.showMessage).toHaveBeenCalledWith(loc.player.pointAUpdatedMsg.replace('{0}', '5000ms'));
+    expect(props.showMessage).toHaveBeenCalledWith(loc.player.pointAUpdatedMsg.replace('{0}', '0:05.000'));
   });
 
   it('marks the points that are set and clears both', () => {

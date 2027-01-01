@@ -2,11 +2,8 @@
 
 /** Returns the active CSS `zoom` factor on `<html>` (1 when unset or invalid). */
 export function getDocumentZoom(): number {
-  if (typeof document === 'undefined') return 1;
-  const raw = document.documentElement?.style?.zoom;
-  if (!raw) return 1;
-  const parsed = Number.parseFloat(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  const zoom = Number.parseFloat(document.documentElement.style.zoom);
+  return zoom > 0 ? zoom : 1;
 }
 
 /**
@@ -20,40 +17,16 @@ export function clientPointToLocal(
   clientY: number,
 ): { x: number; y: number; width: number; height: number } {
   const rect = el.getBoundingClientRect();
-  const clientW = el.clientWidth;
-  const clientH = el.clientHeight;
-  const width = clientW > 0 ? clientW : rect.width;
-  const height = clientH > 0 ? clientH : rect.height;
+  const { clientWidth, clientHeight } = el;
+  const size = { width: clientWidth || rect.width, height: clientHeight || rect.height };
   const zoom = getDocumentZoom();
+  if (zoom === 1 || clientWidth === 0) return { x: clientX - rect.left, y: clientY - rect.top, ...size };
 
-  if (zoom === 1 || clientW <= 0) {
-    return {
-      x: clientX - rect.left,
-      y: clientY - rect.top,
-      width,
-      height,
-    };
-  }
-
-  const scaleX = rect.width / clientW;
-  const scaleY = clientH > 0 ? rect.height / clientH : scaleX;
-  const rectIsZoomed = Math.abs(scaleX - zoom) < Math.abs(scaleX - 1);
-
-  if (rectIsZoomed) {
-    return {
-      x: scaleX > 0 ? (clientX - rect.left) / scaleX : clientX - rect.left,
-      y: scaleY > 0 ? (clientY - rect.top) / scaleY : clientY - rect.top,
-      width,
-      height,
-    };
-  }
-
-  return {
-    x: clientX / zoom - rect.left,
-    y: clientY / zoom - rect.top,
-    width,
-    height,
-  };
+  const scaleX = rect.width / clientWidth;
+  const scaleY = clientHeight > 0 ? rect.height / clientHeight : scaleX;
+  const isRectZoomed = Math.abs(scaleX - zoom) < Math.abs(scaleX - 1);
+  if (!isRectZoomed) return { x: clientX / zoom - rect.left, y: clientY / zoom - rect.top, ...size };
+  return { x: (clientX - rect.left) / (scaleX || 1), y: (clientY - rect.top) / (scaleY || 1), ...size };
 }
 
 /** Clamps devicePixelRatio to a sensible range (memory and fill cost grow with its square). */
@@ -102,17 +75,6 @@ export class GradientCache {
   }
 }
 
-export type RoundRectRadii = number | readonly number[];
-
-function expandRadii(radii: RoundRectRadii): [number, number, number, number] {
-  if (typeof radii === 'number') return [radii, radii, radii, radii];
-  const r = radii;
-  if (r.length === 1) return [r[0], r[0], r[0], r[0]];
-  if (r.length === 2) return [r[0], r[1], r[0], r[1]];
-  if (r.length === 3) return [r[0], r[1], r[2], r[1]];
-  return [r[0] ?? 0, r[1] ?? 0, r[2] ?? 0, r[3] ?? 0];
-}
-
 /**
  * Adds a rounded rectangle to the current path. Uses `ctx.roundRect`, and when it is missing
  * (older WebKitGTK) a manual path made of arcs, instead of throwing in the drawing loop.
@@ -123,18 +85,16 @@ export function roundRectPath(
   y: number,
   w: number,
   h: number,
-  radii: RoundRectRadii = 0,
+  radii: number | number[] = 0,
 ): void {
   if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, w, h, radii as number | number[]);
+    ctx.roundRect(x, y, w, h, radii);
     return;
   }
-  const [tl0, tr0, br0, bl0] = expandRadii(radii);
+  // Missing radii repeat as in CSS: top right, bottom right and bottom left fall back to their opposites.
   const limit = Math.max(0, Math.min(Math.abs(w), Math.abs(h)) / 2);
-  const tl = Math.min(Math.max(0, tl0), limit);
-  const tr = Math.min(Math.max(0, tr0), limit);
-  const br = Math.min(Math.max(0, br0), limit);
-  const bl = Math.min(Math.max(0, bl0), limit);
+  const [r0 = 0, r1 = r0, r2 = r0, r3 = r1] = typeof radii === 'number' ? [radii] : radii;
+  const [tl, tr, br, bl] = [r0, r1, r2, r3].map((radius) => Math.min(Math.max(0, radius), limit));
   ctx.moveTo(x + tl, y);
   ctx.lineTo(x + w - tr, y);
   ctx.arcTo(x + w, y, x + w, y + tr, tr);

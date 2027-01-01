@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { applyUpdate, type Update } from '../utils/applyUpdate';
 
 /**
  * A value that outlives the components showing it. A view that unmounts (every Settings tab) can
@@ -6,7 +7,7 @@ import { useSyncExternalStore } from 'react';
  */
 export interface SnapshotStore<T> {
   get: () => T;
-  set: (next: T | ((previous: T) => T)) => void;
+  set: (next: Update<T>) => void;
   subscribe: (listener: () => void) => () => void;
   reset: () => void;
 }
@@ -21,7 +22,7 @@ export function createSnapshotStore<T>(initial: T): SnapshotStore<T> {
   };
   return {
     get: () => value,
-    set: (next) => publish(typeof next === 'function' ? (next as (previous: T) => T)(value) : next),
+    set: (next) => publish(applyUpdate(next, value)),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

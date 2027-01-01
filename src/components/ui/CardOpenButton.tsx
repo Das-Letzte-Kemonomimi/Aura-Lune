@@ -1,7 +1,7 @@
 import type React from 'react';
 import { cn } from '../../utils/cn';
 
-export interface CardOpenButtonProps extends Omit<React.ComponentProps<'button'>, 'children' | 'type' | 'aria-label'> {
+interface CardOpenButtonProps extends Omit<React.ComponentProps<'button'>, 'children' | 'type' | 'aria-label'> {
   /** Accessible name of the action, also the tooltip unless `title` is given. */
   label: string;
 }

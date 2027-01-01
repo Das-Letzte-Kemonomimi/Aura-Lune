@@ -1,79 +1,50 @@
-import React, { useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Flame, Clock, BarChart3, Calendar, CheckCircle2, RefreshCw, RotateCcw, SkipForward } from '../ui/icons';
-import type { Language } from '../../i18n';
-import { getTranslations } from '../../i18n';
-import { formatListenTime, formatTime, formatRelativeTime as formatRelativeTimeBase } from '../../utils/timeFormat';
+import { type Language, getTranslations } from '../../i18n';
+import type { TrackStatsData } from '../../types/library';
+import { formatListenTime, formatTime, formatRelativeTime } from '../../utils/timeFormat';
 import { fmt } from '../../utils/fmt';
 import { Sparkline } from '../charts/Sparkline';
 import { useTrackListeningStats } from '../../hooks/useRecap';
 import { intlLocale } from '../../views/stats/statsFormat';
 import { Badge, Button, Card, ModalBody, ModalFooter, ModalHeader, ModalShell, StatTile } from '../ui';
 
-export interface TrackStatsData {
-  id: number;
-  title: string;
-  artist: string;
-  album?: string | null;
-  path: string;
-  duration_ms: number;
-  format: string;
-  sample_rate: number;
-  channels: number;
-  bit_depth?: number | null;
-  play_count?: number | null;
-  last_played_at?: number | null;
-  source?: string | null;
-  source_url?: string | null;
-}
-
 interface TrackStatsModalProps {
-  track: TrackStatsData | null;
+  track: TrackStatsData;
   currentLang: Language;
   onClose: () => void;
-  onResetPlays?: (trackId: number) => void;
+  onResetPlays: (trackId: number) => void;
 }
 
-export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
-  track,
-  currentLang,
-  onClose,
-  onResetPlays,
-}) => {
-  const [currentTimestamp] = useState(() => Math.floor(Date.now() / 1000));
+export function TrackStatsModal({ track, currentLang, onClose, onResetPlays }: TrackStatsModalProps) {
+  const [openedAt] = useState(() => Math.floor(Date.now() / 1000));
   const titleId = useId();
-  const stats = useTrackListeningStats(track?.id ?? null);
-
-  if (!track) return null;
-
+  const { data, error } = useTrackListeningStats(track.id);
   const loc = getTranslations(currentLang);
+  const playCount = track.play_count ?? 0;
 
-  const units = { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit };
-  const formatTotalTime = (totalMs: number) => formatListenTime(totalMs, units);
-
-  const formatDate = (timestamp?: number | null) => {
-    if (!timestamp) return loc.player.neverPlayed;
-    const date = new Date(timestamp * 1000);
-    return date.toLocaleString(intlLocale(currentLang));
-  };
-
-  const formatRelativeTime = (timestamp?: number | null) =>
-    formatRelativeTimeBase(
-      timestamp,
-      {
-        never: loc.player.neverPlayed,
-        justNow: loc.stats.relativeJustNow,
-        minutesAgo: loc.stats.relativeMinutesAgo,
-        hoursAgo: loc.stats.relativeHoursAgo,
-        daysAgo: loc.stats.relativeDaysAgo,
-        oneDayAgo: loc.stats.relativeOneDayAgo,
-      },
-      currentTimestamp,
-    );
+  const formatDate = (timestamp?: number | null) =>
+    timestamp ? new Date(timestamp * 1000).toLocaleString(intlLocale(currentLang)) : loc.player.neverPlayed;
+  const sinceLastPlay = formatRelativeTime(
+    track.last_played_at,
+    {
+      never: loc.player.neverPlayed,
+      justNow: loc.stats.relativeJustNow,
+      minutesAgo: loc.stats.relativeMinutesAgo,
+      hoursAgo: loc.stats.relativeHoursAgo,
+      daysAgo: loc.stats.relativeDaysAgo,
+      oneDayAgo: loc.stats.relativeOneDayAgo,
+    },
+    openedAt,
+  );
 
   // The recorded listening time is exact; until it loads (or if it fails) estimate from the play count.
-  const totalListenedMs = stats.data?.listened_ms ?? (track.play_count || 0) * track.duration_ms;
+  const totalTime = formatListenTime(data?.listened_ms ?? playCount * track.duration_ms, {
+    hours: loc.stats.hoursUnit,
+    mins: loc.stats.minsUnit,
+    secs: loc.stats.secsUnit,
+  });
   const percent = (share: number) => `${Math.round(share * 100)}%`;
-  const months = stats.data?.plays_per_month ?? [];
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="md" labelledBy={titleId}>
@@ -110,48 +81,42 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
         {/* Listening metric tiles */}
         <div className="grid grid-cols-3 gap-2.5">
           <StatTile
-            size="sm"
             icon={<Flame size={14} />}
             label={loc.player.playCount}
-            value={<span className="text-2xl">{track.play_count || 0}</span>}
-            hint={track.play_count === 1 ? loc.trackStatsModal.singlePlay : `${track.play_count || 0} ${loc.player.plays}`}
+            value={<span className="text-2xl">{playCount}</span>}
+            hint={playCount === 1 ? loc.trackStatsModal.singlePlay : `${playCount} ${loc.player.plays}`}
           />
           <StatTile
-            size="sm"
             icon={<Clock size={14} />}
             label={loc.trackStatsModal.totalTime}
-            value={formatTotalTime(totalListenedMs)}
+            value={totalTime}
             hint={loc.trackStatsModal.trackDuration.replace('{t}', formatTime(track.duration_ms))}
           />
           <StatTile
-            size="sm"
             icon={<RefreshCw size={14} />}
             label={loc.player.lastPlayed}
-            value={formatRelativeTime(track.last_played_at)}
+            value={sinceLastPlay}
             hint={formatDate(track.last_played_at)}
           />
         </div>
 
-        {stats.data && (
+        {data && (
           <>
             <div className="grid grid-cols-3 gap-2.5">
               <StatTile
-                size="sm"
                 icon={<Calendar size={14} />}
                 label={loc.trackStatsModal.firstPlayed}
-                value={formatDate(stats.data.first_played_at)}
+                value={formatDate(data.first_played_at)}
               />
               <StatTile
-                size="sm"
                 icon={<SkipForward size={14} />}
                 label={loc.trackStatsModal.skipRate}
-                value={percent(stats.data.skip_rate)}
+                value={percent(data.skip_rate)}
               />
               <StatTile
-                size="sm"
                 icon={<CheckCircle2 size={14} />}
                 label={loc.trackStatsModal.completion}
-                value={percent(stats.data.completion_rate)}
+                value={percent(data.completion_rate)}
               />
             </div>
             <Card padding="sm" className="flex flex-col gap-2">
@@ -160,18 +125,18 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
                 label={loc.trackStatsModal.last12Months}
                 tableHeaders={[loc.trackStatsModal.tableMonth, loc.stats.tablePlays]}
                 tone="pink"
-                values={months.map((m) => m.count)}
-                categories={months.map((m) => m.month)}
+                values={data.plays_per_month.map((m) => m.count)}
+                categories={data.plays_per_month.map((m) => m.month)}
               />
-              {stats.data.best_day && (
+              {data.best_day && (
                 <span className="text-xs text-fg-secondary">
-                  {loc.trackStatsModal.bestDay}: {stats.data.best_day.date}
+                  {loc.trackStatsModal.bestDay}: {data.best_day.date}
                 </span>
               )}
             </Card>
           </>
         )}
-        {stats.error !== null && <p className="text-xs text-fg-muted">{loc.stats.loadError}</p>}
+        {error !== null && <p className="text-xs text-fg-muted">{loc.stats.loadError}</p>}
 
         {/* Technical details and file path */}
         <Card padding="sm" className="flex flex-col gap-2 text-ui">
@@ -195,7 +160,7 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
       </ModalBody>
 
       <ModalFooter className="justify-between">
-        {onResetPlays && (track.play_count || 0) > 0 ? (
+        {playCount > 0 ? (
           <Button
             variant="danger"
             size="sm"
@@ -208,10 +173,8 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
         ) : (
           <div />
         )}
-        <Button onClick={onClose}>
-          {loc.common.close}
-        </Button>
+        <Button onClick={onClose}>{loc.common.close}</Button>
       </ModalFooter>
     </ModalShell>
   );
-};
+}

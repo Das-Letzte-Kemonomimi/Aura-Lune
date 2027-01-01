@@ -31,11 +31,13 @@ function makeProps(overrides: Partial<PlayerTrackHeaderProps> = {}): PlayerTrack
       },
     },
     currentAlbum: sampleAlbum,
+    currentTrackArtists: [],
     cleanLiveTitle: null,
     nowPlayingPlaylist: null,
     effectiveDisplayTitle: 'Die Gier',
     effectiveDisplayArtist: 'In Extremo',
     handleOpenAlbumInLibrary: vi.fn(),
+    handleOpenArtistInLibrary: undefined,
     ...overrides,
   };
 }

@@ -5,33 +5,22 @@ import { type Language, type Translations, getTranslations } from '../../i18n';
 import { useProgressiveCount } from '../../hooks/useProgressiveCount';
 import { useStableCallback } from '../../hooks/useStableCallback';
 import { useTimedMessage } from '../../hooks/useTimedMessage';
-import type { TrackRecord } from '../../types/library';
+import type { DuplicateGroup, DuplicateTrack } from '../../types/library';
 import { fmt } from '../../utils/fmt';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
 import { Badge, Button, Callout, ConfirmDialog, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
 
-type DuplicateTrack = Pick<
-  TrackRecord,
-  'id' | 'path' | 'title' | 'format' | 'sample_rate' | 'bit_depth' | 'file_size' | 'duration_ms' | 'play_count'
->;
-
-export interface DuplicateGroupDto {
-  key: string;
-  count: number;
-  tracks: DuplicateTrack[];
-}
-
 interface DuplicateFinderModalProps {
   onClose: () => void;
   onPlayTrack: (path: string) => void;
-  onLibraryChanged?: () => void;
-  currentLang?: Language;
+  onLibraryChanged: () => void;
+  currentLang: Language;
 }
 
 interface DuplicateGroupCardProps {
-  group: DuplicateGroupDto;
+  group: DuplicateGroup;
   loc: Translations;
   onPlay: (path: string) => void;
   onOpenFolder: (path: string) => void;
@@ -118,22 +107,22 @@ export function DuplicateFinderModal({
   onClose,
   onPlayTrack,
   onLibraryChanged,
-  currentLang = 'pl',
+  currentLang,
 }: DuplicateFinderModalProps) {
   const loc = getTranslations(currentLang);
   const titleId = useId();
-  const [groups, setGroups] = useState<DuplicateGroupDto[]>([]);
+  const [groups, setGroups] = useState<DuplicateGroup[]>([]);
   const [searchCount, setSearchCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, showSuccessMsg] = useTimedMessage();
   const [pendingDeleteTrack, setPendingDeleteTrack] = useState<DuplicateTrack | null>(null);
 
   const loadDuplicates = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
     try {
-      setIsLoading(true);
-      setError(null);
-      const res = await invoke<DuplicateGroupDto[]>('find_duplicate_tracks');
+      const res = await invoke<DuplicateGroup[]>('find_duplicate_tracks');
       setSearchCount((count) => count + 1);
       setGroups(res);
     } catch (err: unknown) {
@@ -157,7 +146,7 @@ export function DuplicateFinderModal({
       await invoke('delete_track_record', { trackId });
       showSuccessMsg(fmt(loc.duplicateFinder.removeSuccess, title), 3000);
       await loadDuplicates();
-      onLibraryChanged?.();
+      onLibraryChanged();
     } catch (err: unknown) {
       setError(fmt(loc.duplicateFinder.removeError, errorMessage(err)));
     }
@@ -229,7 +218,11 @@ export function DuplicateFinderModal({
         {!isLoading && groups.length > 0 && (
           <div className="flex flex-col gap-3.5">
             <div className="text-ui text-fg-secondary">
-              {fmt(loc.duplicateFinder.detectedGroups, String(groups.length), String(groups.reduce((acc, g) => acc + g.tracks.length, 0)))}
+              {fmt(
+                loc.duplicateFinder.detectedGroups,
+                groups.length,
+                groups.reduce((total, group) => total + group.tracks.length, 0),
+              )}
             </div>
 
             {groups.slice(0, shownGroups).map((group) => (

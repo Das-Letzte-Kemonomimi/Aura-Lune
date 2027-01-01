@@ -13,6 +13,6 @@ export function findBookmarkRange<B extends Pick<TrackBookmarkDto, 'id' | 'name'
   const start = bookmarks.find((bookmark) => START_NAME.test(bookmark.name)) ?? bookmarks[0];
   const end =
     bookmarks.find((bookmark) => END_NAME.test(bookmark.name) && bookmark.id !== start.id) ??
-    bookmarks[bookmarks.indexOf(start) + 1];
+    bookmarks.at(bookmarks.indexOf(start) + 1);
   return end ? [start, end] : [bookmarks[0], bookmarks[1]];
 }

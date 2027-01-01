@@ -11,60 +11,36 @@ import { fmt } from '../../../utils/fmt';
 import type { LibraryViewProps } from '../LibraryView';
 import { ArtistMergeModal } from './ArtistMergeModal';
 import { ArtistTrackTable } from './ArtistTrackTable';
+import type { DetailTrackRowActions } from './DetailTrackTable';
+import { formatTime } from '../../../utils/timeFormat';
 
-export type LibraryArtistDetailProps = Pick<
-  LibraryViewProps,
-  | 'activeTrackId'
-  | 'albums'
-  | 'currentPlayingTrack'
-  | 'formatTime'
-  | 'handleAddTrackToQueue'
-  | 'handleOpenAlbumDetail'
-  | 'handlePlayLibraryTrack'
-  | 'handleShuffleAll'
-  | 'handleToggleFavorite'
-  | 'libraryArtists'
-  | 'libraryVersion'
-  | 'loadLibrary'
-  | 'loc'
-  | 'setLibrarySubView'
-  | 'setSelectedArtistName'
-  | 'showMessage'
-  | 'status'
-> & {
-  artist: ArtistLibraryItem;
-  onQueueTracks: (tracks: TrackRecord[]) => void;
-};
+export type LibraryArtistDetailProps = DetailTrackRowActions &
+  Pick<
+    LibraryViewProps,
+    | 'albumById'
+    | 'albums'
+    | 'handleOpenAlbumDetail'
+    | 'handleShuffleAll'
+    | 'libraryArtists'
+    | 'libraryVersion'
+    | 'loadLibrary'
+    | 'setLibrarySubView'
+    | 'setSelectedArtistName'
+    | 'showMessage'
+  > & {
+    artist: ArtistLibraryItem;
+    onQueueTracks: (tracks: TrackRecord[]) => void;
+  };
 
 const NO_TRACKS: TrackRecord[] = [];
 
 /** One artist: totals, albums, own tracks and guest tracks. The tracks are read when it opens. */
-export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = ({
-  activeTrackId,
-  albums,
-  artist,
-  currentPlayingTrack,
-  formatTime,
-  handleAddTrackToQueue,
-  handleOpenAlbumDetail,
-  handlePlayLibraryTrack,
-  handleShuffleAll,
-  handleToggleFavorite,
-  libraryArtists,
-  libraryVersion,
-  loadLibrary,
-  loc,
-  onQueueTracks,
-  setLibrarySubView,
-  setSelectedArtistName,
-  showMessage,
-  status,
-}) => {
+export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = (props) => {
+  const { albumById, albums, artist, handlePlayLibraryTrack, libraryArtists, libraryVersion, loadLibrary, loc, setSelectedArtistName, showMessage } = props;
   const tracks = useArtistTracks(artist.key, libraryVersion, (e) => showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true));
   const artistTracks = tracks?.own ?? NO_TRACKS;
   const otherTracks = tracks?.guest ?? NO_TRACKS;
   const playTracks = tracks ? playableTracks(tracks) : NO_TRACKS;
-  const albumById = useMemo(() => new Map(albums.map((album) => [album.id, album])), [albums]);
   const artistAlbums = useMemo(() => {
     const ids = new Set(artistTracks.map((track) => track.album_id));
     return albums.filter((album) => ids.has(album.id));
@@ -78,7 +54,15 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = ({
     setIsMergeOpen(false);
     setSelectedArtistName(into);
   };
-  const tableProps = { activeTrackId, albumById, currentPlayingTrack, formatTime, handleAddTrackToQueue, handlePlayLibraryTrack, handleToggleFavorite, loc, status };
+  const tableProps: DetailTrackRowActions & Pick<LibraryViewProps, 'albumById'> = {
+    activeTrackId: props.activeTrackId,
+    albumById,
+    currentPlayingTrack: props.currentPlayingTrack,
+    handleAddTrackToQueue: props.handleAddTrackToQueue,
+    handlePlayLibraryTrack,
+    handleToggleFavorite: props.handleToggleFavorite,
+    loc,
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -120,10 +104,10 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = ({
             <Button variant="primary" disabled={playTracks.length === 0} onClick={() => handlePlayLibraryTrack(playTracks[0], playTracks)}>
               <Play fill="currentColor" /> {loc.player.play}
             </Button>
-            <Button variant="secondary" disabled={playTracks.length === 0} onClick={() => handleShuffleAll(playTracks)}>
+            <Button variant="secondary" disabled={playTracks.length === 0} onClick={() => props.handleShuffleAll(playTracks)}>
               <Shuffle /> {loc.library.shuffleAll}
             </Button>
-            <Button variant="secondary" disabled={playTracks.length === 0} onClick={() => onQueueTracks(playTracks)}>
+            <Button variant="secondary" disabled={playTracks.length === 0} onClick={() => props.onQueueTracks(playTracks)}>
               <Plus /> {loc.library.addToQueue}
             </Button>
             {artist.key !== '' && isMergeableArtist(artist.name) && (
@@ -185,8 +169,8 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = ({
                 coverUrl={album.cover_path}
                 fallbackIcon={<Disc />}
                 onOpen={() => {
-                  setLibrarySubView('albums');
-                  handleOpenAlbumDetail(album);
+                  props.setLibrarySubView('albums');
+                  props.handleOpenAlbumDetail(album);
                 }}
               />
             ))}

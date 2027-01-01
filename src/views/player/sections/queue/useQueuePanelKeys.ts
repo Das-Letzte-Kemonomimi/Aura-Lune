@@ -1,29 +1,29 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { rowAfterKey } from '../../../../components/track-table/useRowKeyboard';
 import type { useQueueVirtualScroll } from '../../../../hooks/useQueueVirtualScroll';
-import type { PlayerQueuePanelProps } from '../PlayerQueuePanel';
-import type { QueueRowMenuTarget } from './QueueRowContextMenu';
+import type { QueueItem } from '../../../../types/queue';
 
 interface QueuePanelKeysOptions
-  extends Pick<PlayerQueuePanelProps, 'handlePlayQueueIndex' | 'handleRemoveFromQueue'>,
-    Pick<
-      ReturnType<typeof useQueueVirtualScroll>,
-      'currentDisplayIndex' | 'displayCount' | 'startIndex' | 'endIndex' | 'getItemAtDisplay' | 'scrollToDisplayIndex'
-    > {
+  extends Pick<
+    ReturnType<typeof useQueueVirtualScroll>,
+    'currentDisplayIndex' | 'displayCount' | 'startIndex' | 'endIndex' | 'getItemAtDisplay' | 'scrollToDisplayIndex'
+  > {
   searchQuery: string;
-  setSearchQuery: (query: string) => void;
+  onClearSearch: () => void;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   scrollViewportRef: React.RefObject<HTMLDivElement | null>;
-  menuTarget: QueueRowMenuTarget | null;
-  setMenuTarget: (target: QueueRowMenuTarget | null) => void;
-  canDragReorder: boolean;
   focusedDisplayIdx: number;
   setFocusedDisplayIdx: (index: number) => void;
-  selectedCount: number;
-  handleClearSelection: () => void;
-  handleDragMoveSingle: (fromDisplayIdx: number, toDisplayIdx: number) => void;
-  handleJumpToPlaying: () => void;
-  handleRemoveSelected: () => void;
-  handleToggleSelectAllDisplayed: () => void;
+  hasSelection: boolean;
+  onClearSelection: () => void;
+  onToggleSelectAll: () => void;
+  onRemoveSelected: () => void;
+  onRemove: (id: string) => void;
+  onPlay: (originalIdx: number, item: QueueItem) => void;
+  /** Moves a shown row by its place in the shown order; left out while the order cannot change. */
+  onMove?: (fromDisplayIdx: number, toDisplayIdx: number) => void;
+  onJumpToPlaying: () => void;
 }
 
 /** Whether the element is, or sits in, a control with its own keys. The row around such a control is not one. */
@@ -33,31 +33,9 @@ function isInsideControl(el: Element | null): boolean {
 }
 
 /** Keyboard use of the queue panel: search, selection, moving between rows, reordering and removal. */
-export function useQueuePanelKeys({
-  searchQuery,
-  setSearchQuery,
-  searchInputRef,
-  scrollViewportRef,
-  menuTarget,
-  setMenuTarget,
-  canDragReorder,
-  currentDisplayIndex,
-  displayCount,
-  focusedDisplayIdx,
-  setFocusedDisplayIdx,
-  startIndex,
-  endIndex,
-  selectedCount,
-  getItemAtDisplay,
-  scrollToDisplayIndex,
-  handleClearSelection,
-  handleDragMoveSingle,
-  handleJumpToPlaying,
-  handlePlayQueueIndex,
-  handleRemoveFromQueue,
-  handleRemoveSelected,
-  handleToggleSelectAllDisplayed,
-}: QueuePanelKeysOptions) {
+export function useQueuePanelKeys(options: QueuePanelKeysOptions) {
+  const { currentDisplayIndex, displayCount, focusedDisplayIdx, hasSelection, onMove, scrollToDisplayIndex } = options;
+  const { scrollViewportRef, searchInputRef, startIndex, endIndex } = options;
   // Set by a jump, which also takes the browser focus off a button in the list.
   const takesFocusRef = useRef(false);
 
@@ -71,128 +49,57 @@ export function useQueuePanelKeys({
     [scrollViewportRef],
   );
 
-  const handlePanelKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isInput = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
+  const jump = () => {
+    takesFocusRef.current = scrollViewportRef.current?.contains(document.activeElement) ?? false;
+    options.onJumpToPlaying();
+    // A row that is not drawn yet gets the focus once the list has scrolled there.
+    if (takesFocusRef.current) focusRow(currentDisplayIndex);
+  };
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
+  /** What the key does on the focused row, or `undefined` when it does nothing there. */
+  const rowActionFor = (e: React.KeyboardEvent): (() => void) | undefined => {
+    const focused = options.getItemAtDisplay(focusedDisplayIdx);
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      if (!onMove || !focused) return undefined;
+      return () => {
+        const to = focusedDisplayIdx + (e.key === 'ArrowUp' ? -1 : 1);
+        if (to < 0 || to >= displayCount) return;
+        // The focus follows the row to its new place by itself.
+        onMove(focusedDisplayIdx, to);
+        scrollToDisplayIndex(to, 'nearest');
+      };
+    }
+    if (e.key === 'Enter') return focused ? () => options.onPlay(focused.originalIdx, focused.item) : undefined;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (hasSelection) return options.onRemoveSelected;
+      return () => focused && options.onRemove(focused.item.id);
+    }
+    const next = rowAfterKey(e.key, focusedDisplayIdx < 0 ? Math.max(0, currentDisplayIndex) : focusedDisplayIdx, displayCount);
+    if (next === null) return undefined;
+    return () => {
+      options.setFocusedDisplayIdx(next);
+      scrollToDisplayIndex(next, 'nearest');
+    };
+  };
+
+  const actionFor = (e: React.KeyboardEvent): (() => void) | undefined => {
+    const key = e.key.toLowerCase();
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && key === 'f') {
+      return () => {
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
-        return;
-      }
-
-      if (isInput) {
-        if (e.key === 'Escape' && searchQuery) {
-          e.preventDefault();
-          setSearchQuery('');
-        }
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
-        if (displayCount > 0) {
-          e.preventDefault();
-          handleToggleSelectAllDisplayed();
-        }
-        return;
-      }
-
-      if (e.key === 'Escape') {
-        if (menuTarget) {
-          setMenuTarget(null);
-          return;
-        }
-        if (selectedCount > 0) {
-          e.preventDefault();
-          handleClearSelection();
-        }
-        return;
-      }
-
-      if (e.key.toLowerCase() === 'j' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (currentDisplayIndex >= 0) {
-          e.preventDefault();
-          takesFocusRef.current = scrollViewportRef.current?.contains(document.activeElement) ?? false;
-          handleJumpToPlaying();
-          // A row that is not drawn yet gets the focus once the list has scrolled there.
-          if (takesFocusRef.current) focusRow(currentDisplayIndex);
-        }
-        return;
-      }
-
-      if (displayCount === 0 || isInsideControl(target)) return;
-
-      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        if (!canDragReorder || focusedDisplayIdx < 0 || focusedDisplayIdx >= displayCount) return;
-        e.preventDefault();
-        const delta = e.key === 'ArrowUp' ? -1 : 1;
-        const targetIdx = focusedDisplayIdx + delta;
-        if (targetIdx >= 0 && targetIdx < displayCount) {
-          // The focus follows the row to its new place by itself.
-          handleDragMoveSingle(focusedDisplayIdx, targetIdx);
-          scrollToDisplayIndex(targetIdx, 'nearest');
-        }
-        return;
-      }
-
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End' || e.key === 'PageDown' || e.key === 'PageUp') {
-        e.preventDefault();
-        let next = focusedDisplayIdx < 0 ? Math.max(0, currentDisplayIndex) : focusedDisplayIdx;
-        if (e.key === 'ArrowDown') next = Math.min(displayCount - 1, next + 1);
-        else if (e.key === 'ArrowUp') next = Math.max(0, next - 1);
-        else if (e.key === 'Home') next = 0;
-        else if (e.key === 'End') next = displayCount - 1;
-        else if (e.key === 'PageDown') next = Math.min(displayCount - 1, next + 10);
-        else if (e.key === 'PageUp') next = Math.max(0, next - 10);
-        setFocusedDisplayIdx(next);
-        scrollToDisplayIndex(next, 'nearest');
-        return;
-      }
-
-      if (e.key === 'Enter' && focusedDisplayIdx >= 0 && focusedDisplayIdx < displayCount) {
-        e.preventDefault();
-        const resolved = getItemAtDisplay(focusedDisplayIdx);
-        if (resolved) handlePlayQueueIndex(resolved.originalIdx, resolved.item);
-        return;
-      }
-
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault();
-        if (selectedCount > 0) {
-          handleRemoveSelected();
-        } else if (focusedDisplayIdx >= 0 && focusedDisplayIdx < displayCount) {
-          const resolved = getItemAtDisplay(focusedDisplayIdx);
-          if (resolved) void handleRemoveFromQueue(resolved.item.id);
-        }
-      }
-    },
-    [
-      canDragReorder,
-      currentDisplayIndex,
-      displayCount,
-      focusRow,
-      focusedDisplayIdx,
-      getItemAtDisplay,
-      handleClearSelection,
-      handleDragMoveSingle,
-      handleJumpToPlaying,
-      handlePlayQueueIndex,
-      handleRemoveFromQueue,
-      handleRemoveSelected,
-      handleToggleSelectAllDisplayed,
-      menuTarget,
-      scrollToDisplayIndex,
-      scrollViewportRef,
-      searchQuery,
-      selectedCount,
-      setMenuTarget,
-      setSearchQuery,
-      searchInputRef,
-      setFocusedDisplayIdx,
-    ],
-  );
+      };
+    }
+    if (e.target instanceof HTMLInputElement) {
+      return e.key === 'Escape' && options.searchQuery ? options.onClearSearch : undefined;
+    }
+    if (ctrl && key === 'a') return displayCount > 0 ? options.onToggleSelectAll : undefined;
+    if (e.key === 'Escape') return hasSelection ? options.onClearSelection : undefined;
+    if (key === 'j' && !ctrl && !e.altKey) return currentDisplayIndex >= 0 ? jump : undefined;
+    if (displayCount === 0 || !(e.target instanceof Element) || isInsideControl(e.target)) return undefined;
+    return rowActionFor(e);
+  };
 
   // Sync browser focus to newly keyboard-navigated row only when list already holds focus.
   useEffect(() => {
@@ -205,5 +112,10 @@ export function useQueuePanelKeys({
     focusRow(focusedDisplayIdx);
   }, [focusRow, focusedDisplayIdx, startIndex, endIndex, scrollViewportRef]);
 
-  return handlePanelKeyDown;
+  return (e: React.KeyboardEvent) => {
+    const action = actionFor(e);
+    if (!action) return;
+    e.preventDefault();
+    action();
+  };
 }

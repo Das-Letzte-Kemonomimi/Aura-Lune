@@ -33,8 +33,8 @@ interface SearchHeaderProps {
   onSelectProvider: (providerId: string) => void;
   onOpenProviders: () => void;
   /** Downloads waiting or running, shown on the Downloads button. */
-  activeDownloads?: number;
-  onOpenDownloads?: () => void;
+  activeDownloads: number;
+  onOpenDownloads: () => void;
 }
 
 function providerIcon(providerId: string) {
@@ -49,7 +49,7 @@ function authState(provider: ProviderStatus, copy: SearchCopy): { text: string; 
 }
 
 /** Top of the Search tab: the search field, the sources to search in and the result filters. */
-export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
+export const SearchHeader: React.FC<SearchHeaderProps> = ({
   loc,
   enabledProviders,
   activeProvider,
@@ -64,7 +64,7 @@ export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
   onClearSearch,
   onSelectProvider,
   onOpenProviders,
-  activeDownloads = 0,
+  activeDownloads,
   onOpenDownloads,
 }) => {
   const copy = resolveSearchCopy(loc);
@@ -130,25 +130,23 @@ export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
           )
         )}
         <div className="ml-auto flex items-center gap-1.5">
-          {onOpenDownloads && (
-            <span className="relative flex">
-              <IconButton
-                size="toolbar"
-                label={activeDownloads > 0 ? fmt(loc.downloads.activeCount, activeDownloads) : loc.downloads.title}
-                onClick={onOpenDownloads}
+          <span className="relative flex">
+            <IconButton
+              size="toolbar"
+              label={activeDownloads > 0 ? fmt(loc.downloads.activeCount, activeDownloads) : loc.downloads.title}
+              onClick={onOpenDownloads}
+            >
+              <Download />
+            </IconButton>
+            {activeDownloads > 0 && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-2xs font-semibold text-on-accent"
               >
-                <Download />
-              </IconButton>
-              {activeDownloads > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-2xs font-semibold text-on-accent"
-                >
-                  {activeDownloads}
-                </span>
-              )}
-            </span>
-          )}
+                {activeDownloads}
+              </span>
+            )}
+          </span>
           <IconButton size="toolbar" label={copy.providersTitle} onClick={onOpenProviders}>
             <Settings />
           </IconButton>
@@ -166,4 +164,4 @@ export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
       )}
     </Card>
   );
-});
+};

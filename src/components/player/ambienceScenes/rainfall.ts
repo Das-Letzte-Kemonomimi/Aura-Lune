@@ -1,9 +1,10 @@
+import { stamp } from '../canvasArt';
 import { createField } from './field';
 import { lit } from './pulse';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 /** Rain of one kind: how it looks and how it falls. */
-export interface RainKind {
+interface RainKind {
   /** Drops at 1080p. */
   count: number;
   /** Slowest and fastest fall in units per frame. */
@@ -29,9 +30,9 @@ export interface RainKind {
 
 export interface RainSprites {
   /** Per depth layer, then per colour. */
-  streaks: ReadonlyArray<ReadonlyArray<HTMLCanvasElement | null>>;
+  streaks: ReadonlyArray<ReadonlyArray<HTMLCanvasElement>>;
   /** Per colour. */
-  splashes: ReadonlyArray<HTMLCanvasElement | null>;
+  splashes: readonly HTMLCanvasElement[];
 }
 
 interface Drop {
@@ -92,7 +93,6 @@ export function rainfallScene(stage: AmbienceStage, kind: RainKind, sprites: () 
         return;
       }
       const sprite = baked.streaks[depth][d.color];
-      if (!sprite) return;
       const length = d.speed * FRAMES_PER_PICTURE * kind.stretch;
       ctx.globalAlpha = lit(layer.alpha, stage.pulse, kind.beatGlow);
       // A sheared copy leans the streak without turning it; the head is at the drop.
@@ -105,13 +105,9 @@ export function rainfallScene(stage: AmbienceStage, kind: RainKind, sprites: () 
       if (splash.age >= splashFrames) continue;
       const part = splash.age / splashFrames;
       splash.age += k;
-      const sprite = baked.splashes[splash.color];
-      if (!sprite) continue;
       const grow = splash.size * (0.25 + 0.75 * Math.sqrt(part));
       ctx.globalAlpha = (1 - part) * kind.splashAlpha;
-      ctx.drawImage(sprite, splash.x - (splashWidth / 2) * grow, splash.y - (splashHeight / 2) * grow, splashWidth * grow, splashHeight * grow);
+      stamp(ctx, baked.splashes[splash.color], splash.x, splash.y, (splashWidth / 2) * grow, (splashHeight / 2) * grow);
     }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   };
 }

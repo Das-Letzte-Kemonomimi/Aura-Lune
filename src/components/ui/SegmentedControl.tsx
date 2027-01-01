@@ -2,6 +2,7 @@ import type React from 'react';
 import { useRef } from 'react';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
+import { tabAfterKey } from './tabKeys';
 import { selectedTones, type Tone } from './tones';
 
 const tabVariants = cva(
@@ -30,7 +31,7 @@ export interface SegmentedItem<T extends string> {
   tone?: Tone;
 }
 
-export interface SegmentedControlProps<T extends string> {
+interface SegmentedControlProps<T extends string> {
   items: readonly SegmentedItem<T>[];
   value: T;
   onChange: (value: T) => void;
@@ -59,25 +60,14 @@ export function SegmentedControl<T extends string>({
 }: SegmentedControlProps<T>) {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const select = (index: number) => {
-    const item = items[index];
-    if (!item) return;
-    onChange(item.value);
-    tabRefs.current[index]?.focus();
-  };
-
   const onKeyDown = (e: React.KeyboardEvent, index: number) => {
-    const enabled = items.map((item, i) => (item.disabled ? -1 : i)).filter((i) => i >= 0);
-    const pos = enabled.indexOf(index);
-    if (pos < 0) return;
-    let next: number | undefined;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = enabled[(pos + 1) % enabled.length];
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = enabled[(pos - 1 + enabled.length) % enabled.length];
-    else if (e.key === 'Home') next = enabled[0];
-    else if (e.key === 'End') next = enabled[enabled.length - 1];
-    if (next === undefined) return;
+    const enabled = items.flatMap((item, i) => (item.disabled ? [] : [i]));
+    const moved = tabAfterKey(e.key, enabled.indexOf(index), enabled.length);
+    if (moved === null) return;
     e.preventDefault();
-    select(next);
+    const next = enabled[moved];
+    onChange(items[next].value);
+    tabRefs.current[next]?.focus();
   };
 
   return (

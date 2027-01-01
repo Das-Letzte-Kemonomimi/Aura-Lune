@@ -25,7 +25,7 @@ export async function loadRecap(range: RecapRange): Promise<Recap> {
   if (known) return known;
   const asked = generation;
   const recap = await invoke<Recap>('get_recap', { range, utcOffsetMin: currentUtcOffsetMin() });
-  if (recap && asked === generation) recaps.set(key, recap);
+  if (asked === generation) recaps.set(key, recap);
   return recap;
 }
 

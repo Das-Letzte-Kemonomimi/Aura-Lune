@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useId } from 'react';
+import React, { useEffect, useEffectEvent, useId, useRef } from 'react';
 import {
   ListMusic,
   Infinity as InfinityIcon,
@@ -12,7 +12,7 @@ import {
 } from '../ui/icons';
 import { type Translations } from '../../i18n';
 import { type PlaybackQueue, type QueueItem } from '../../types/queue';
-import { type AlbumRecord, type PlaybackStatus } from '../../types/player';
+import type { AlbumRecord } from '../../types/library';
 import { resolveQueueTrackMetaFromLookup, type QueueTrackLookup } from '../../views/player/queueTrackMeta';
 import type { ProviderTrackMeta } from '../../types/integrations';
 import { useQueueProviderMeta } from '../../hooks/useQueueProviderMeta';
@@ -28,7 +28,6 @@ export interface QueueDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   queue: PlaybackQueue;
-  status: PlaybackStatus;
   albums: AlbumRecord[];
   infinityQueue: boolean;
   onToggleInfinityQueue: () => void;
@@ -36,7 +35,7 @@ export interface QueueDrawerProps {
   onPlayQueueIndex: (index: number, item: QueueItem) => void;
   onMoveQueueItem: (fromIndex: number, toIndex: number, e: React.MouseEvent) => void;
   onRemoveFromQueue: (itemId: string, e: React.MouseEvent) => void;
-  onSaveQueue?: () => void;
+  onSaveQueue: () => void;
   formatTime: (ms: number) => string;
   loc: Translations;
 }
@@ -45,14 +44,18 @@ export interface QueueDrawerProps {
 export const QUEUE_TOGGLE_ATTR = 'data-queue-toggle';
 
 /**
+ * Row box height (px, at the default font size) and the gap below it: a fixed stride keeps the
+ * virtual spacers exact.
+ */
+const QUEUE_ROW_HEIGHT_PX = 62;
+const QUEUE_ROW_GAP_PX = 6;
+
+/**
  * Closes the drawer when a press AND its release both land outside `panelRef`. Tracking the
  * pointerdown target means dragging a row inside the drawer and releasing outside does not close it.
  */
 function useOutsideClose(panelRef: React.RefObject<HTMLElement | null>, enabled: boolean, onClose: () => void) {
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
+  const close = useEffectEvent(onClose);
 
   useEffect(() => {
     if (!enabled) return;
@@ -68,7 +71,7 @@ function useOutsideClose(panelRef: React.RefObject<HTMLElement | null>, enabled:
     const onUp = (e: PointerEvent) => {
       const closes = pressedOutside && isOutside(e.target);
       pressedOutside = false;
-      if (closes) onCloseRef.current();
+      if (closes) close();
     };
     document.addEventListener('pointerdown', onDown, true);
     document.addEventListener('pointerup', onUp, true);
@@ -103,14 +106,11 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   useOutsideClose(panelRef, isOpen, onClose);
   if (!isOpen) return null;
 
-  const totalMs = queue.items.reduce((sum, item) => sum + (item.duration_ms || 0), 0);
-  const hasCurrentIndex =
-    queue.current_index !== null && queue.current_index >= 0 && queue.current_index < queue.items.length;
-  const handleJumpToPlaying = () => {
-    if (!hasCurrentIndex || queue.current_index === null) return;
-    const top = queue.current_index * (rowHeight + QUEUE_ROW_GAP_PX);
-    scrollRef.current?.scrollTo?.({ top, behavior: 'smooth' });
-  };
+  const isEmpty = queue.items.length === 0;
+  const totalMs = queue.items.reduce((sum, item) => sum + item.duration_ms, 0);
+  const { current_index: currentIndex } = queue;
+  const scrollToRow = (index: number) =>
+    scrollRef.current?.scrollTo({ top: index * (rowHeight + QUEUE_ROW_GAP_PX), behavior: 'smooth' });
 
   return (
     <Drawer ref={panelRef} onClose={onClose} labelledBy={titleId}>
@@ -125,7 +125,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
             <Badge tone="pink">
               {queue.items.length} {loc.library.tracks}
             </Badge>
-            {queue.items.length > 0 && <span className="font-mono">{formatTime(totalMs)}</span>}
+            {!isEmpty && <span className="font-mono">{formatTime(totalMs)}</span>}
             <span>• {queue.loop_mode !== 'None' ? `${loc.shortcuts.loop}: ${queue.loop_mode}` : loc.player.loopOff}</span>
           </span>
         }
@@ -136,34 +136,30 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
             <InfinityIcon />
             {loc.queue.autoDj}
           </Chip>
-          {hasCurrentIndex && queue.current_index !== null && (
+          {currentIndex !== null && currentIndex < queue.items.length && (
             <IconButton
               size="sm"
-              label={fmt(loc.queue.jumpToPlaying, String(queue.current_index + 1))}
-              onClick={handleJumpToPlaying}
+              label={fmt(loc.queue.jumpToPlaying, String(currentIndex + 1))}
+              onClick={() => scrollToRow(currentIndex)}
             >
               <Crosshair />
             </IconButton>
           )}
-          {onSaveQueue && queue.items.length > 0 && (
-            <IconButton
-              size="sm"
-              label={loc.queue.saveAsPlaylist}
-              onClick={onSaveQueue}
-            >
-              <Save />
-            </IconButton>
-          )}
-          {queue.items.length > 0 && (
-            <Button variant="danger" size="sm" onClick={onClearQueue} className="ml-auto">
-              <Trash2 /> {loc.queue.clear}
-            </Button>
+          {!isEmpty && (
+            <>
+              <IconButton size="sm" label={loc.queue.saveAsPlaylist} onClick={onSaveQueue}>
+                <Save />
+              </IconButton>
+              <Button variant="danger" size="sm" onClick={onClearQueue} className="ml-auto">
+                <Trash2 /> {loc.queue.clear}
+              </Button>
+            </>
           )}
         </ToolGroup>
       </div>
 
       {/* Queue item list (virtualised on its own scroller) */}
-      {queue.items.length === 0 ? (
+      {isEmpty ? (
         <div className="flex flex-1 flex-col overflow-y-auto p-3">
           <EmptyState icon={<Music size={24} />} title={loc.queue.empty} description={loc.queue.emptyHint} className="py-15" />
         </div>
@@ -184,13 +180,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
     </Drawer>
   );
 });
-
-/**
- * Row box height (px, at the default font size) and the gap below it: a fixed stride keeps the
- * virtual spacers exact.
- */
-const QUEUE_ROW_HEIGHT_PX = 62;
-const QUEUE_ROW_GAP_PX = 6;
 
 interface QueueDrawerListProps
   extends Pick<QueueDrawerProps, 'queue' | 'onPlayQueueIndex' | 'onMoveQueueItem' | 'onRemoveFromQueue' | 'formatTime' | 'loc'> {
@@ -278,7 +267,7 @@ function QueueDrawerList({
                   {meta.format}
                   {meta.bitDepth ? ` ${meta.bitDepth}b` : ''}
                 </Badge>
-                <span className="shrink-0 font-mono text-fg-muted group-aria-[current=true]:text-accent-pink">{formatTime(item.duration_ms || 0)}</span>
+                <span className="shrink-0 font-mono text-fg-muted group-aria-[current=true]:text-accent-pink">{formatTime(item.duration_ms)}</span>
               </div>
             </div>
 

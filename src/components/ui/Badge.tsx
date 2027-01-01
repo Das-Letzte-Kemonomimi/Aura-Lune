@@ -19,7 +19,7 @@ const badgeVariants = cva('inline-flex items-center gap-1 rounded-md font-semibo
   defaultVariants: { size: 'sm', mono: false, shape: 'rounded' },
 });
 
-export interface BadgeProps extends React.ComponentProps<'span'>, VariantProps<typeof badgeVariants> {
+interface BadgeProps extends React.ComponentProps<'span'>, VariantProps<typeof badgeVariants> {
   tone?: ToneOrNeutral;
 }
 
@@ -28,7 +28,7 @@ export function Badge({ tone = 'neutral', size, mono, shape, className, ...props
   return <span className={cn(badgeVariants({ size, mono, shape }), badgeTones[tone], className)} {...props} />;
 }
 
-export interface UpdateBadgeProps extends React.ComponentProps<'span'> {
+interface UpdateBadgeProps extends React.ComponentProps<'span'> {
   /** Short badge label (e.g. "Update"). */
   label: React.ReactNode;
 }
@@ -49,7 +49,7 @@ export function UpdateBadge({ label, className, ...props }: UpdateBadgeProps) {
   );
 }
 
-export interface KbdProps extends React.ComponentProps<'kbd'> {
+interface KbdProps extends React.ComponentProps<'kbd'> {
   /** `xs` for inline hints (palette footer), `sm` for shortcut lists. */
   size?: 'xs' | 'sm';
 }

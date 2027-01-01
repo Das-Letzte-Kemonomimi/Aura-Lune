@@ -1,24 +1,28 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import {
-  ARM_REST,
+  ARM_LENGTH,
   DISH_RIM,
   GROOVES,
+  PIVOT,
   RECORD,
   armAngleForRadius,
   rpmReadout,
   stageBox,
-  stylusPoint,
   tonearmAngle,
 } from './vinylModel';
 
+/** Where the stylus tip is for an arm rotated by `angleDeg`. */
+const stylusPoint = (angleDeg: number) => {
+  const rad = (angleDeg * Math.PI) / 180;
+  return { x: PIVOT.x - ARM_LENGTH * Math.sin(rad), y: PIVOT.y + ARM_LENGTH * Math.cos(rad) };
+};
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe('tonearm', () => {
   it('parks off the record when paused', () => {
     expect(tonearmAngle({ playing: false, rpm: 33, progress: 0.5 })).toBe(0);
     expect(distance(stylusPoint(0), RECORD.center)).toBeGreaterThan(RECORD.diameter / 2 + DISH_RIM);
-    expect(stylusPoint(0)).toEqual(ARM_REST);
   });
 
   it.each([33, 45] as const)('lands on the lead-in groove and ends on the run-out groove at %i RPM', (rpm) => {
@@ -50,7 +54,7 @@ describe('tonearm', () => {
   });
 
   it('returns 0 for a groove the arm cannot reach', () => {
-    expect(armAngleForRadius(500, RECORD.center)).toBe(0);
+    expect(armAngleForRadius(500)).toBe(0);
   });
 });
 

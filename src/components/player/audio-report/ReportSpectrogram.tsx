@@ -16,7 +16,7 @@ const LEVEL_TICKS = [0, 0.25, 0.5, 0.75, 1];
 
 const percent = (share: number) => `${share * 100}%`;
 
-export interface ReportSpectrogramProps {
+interface ReportSpectrogramProps {
   data: ReportSpectrogramData;
   truePeak: TimedLevel | null;
   t: Translations['audioReport'];

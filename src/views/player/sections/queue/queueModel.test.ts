@@ -9,7 +9,6 @@ import {
   buildQueueSearchIndex,
   buildShufflePositionLookup,
   computeQueueDurationStats,
-  computeRangeSelection,
   resolveDisplayIndices,
   findDisplayedRow,
   followQueueRow,
@@ -85,15 +84,6 @@ describe('queueModel', () => {
 
     const filtered = resolveDisplayIndices(items, searchIndex, 'song 4', 'upNext', 2, true, [1, 2, 4, 0, 3], 1);
     expect(filtered).toEqual([4]);
-  });
-
-  it('computes range selections across display indices', () => {
-    const items = makeItems(6);
-    const sel = computeRangeSelection(new Set(['q-0']), items, [5, 3, 1, 0], 1, 3, true);
-    expect(Array.from(sel).sort()).toEqual(['q-0', 'q-1', 'q-3']);
-
-    const replaced = computeRangeSelection(new Set(['q-5']), items, null, 2, 4, false);
-    expect(Array.from(replaced).sort()).toEqual(['q-2', 'q-3', 'q-4']);
   });
 
   it('optimistically removes multiple IDs and updates current_index & shuffle_order', () => {

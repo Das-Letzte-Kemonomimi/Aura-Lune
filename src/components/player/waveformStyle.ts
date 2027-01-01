@@ -12,7 +12,7 @@ export const WAVEFORM_STYLE_NAMES: Record<WaveformStyle, (loc: Translations) => 
   scrolling: (loc) => loc.waveform.styleScrolling,
 };
 
-/** The waveform style, shared by the player and Full Screen. `initial` applies while nothing is saved. */
-export function useWaveformStyle(initial: WaveformStyle = 'mirror') {
-  return usePersistedState<WaveformStyle>('auralune_waveform_style', initial, { parse: parseOneOf(WAVEFORM_STYLES) });
+/** The waveform style, shared by the player and Full Screen. */
+export function useWaveformStyle() {
+  return usePersistedState<WaveformStyle>('auralune_waveform_style', 'mirror', { parse: parseOneOf(WAVEFORM_STYLES) });
 }

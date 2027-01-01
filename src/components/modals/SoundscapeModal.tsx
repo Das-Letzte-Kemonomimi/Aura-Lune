@@ -1,15 +1,6 @@
-import React, { useEffect, useId, useState } from 'react';
-import {
-  Waves,
-  CloudRain,
-  Disc,
-  Flame,
-  Wind,
-  Coffee,
-  Sparkles,
-  RotateCcw,
-} from '../ui/icons';
-import { type Language, getTranslations } from '../../i18n';
+import React, { useId, useState } from 'react';
+import { Waves, CloudRain, Disc, Flame, Wind, Coffee, Sparkles, RotateCcw } from '../ui/icons';
+import { type Language, type Translations, getTranslations } from '../../i18n';
 import {
   soundscapeEngine,
   SOUNDSCAPE_PRESETS,
@@ -21,41 +12,42 @@ import { ToggleSwitch } from '../common/ToggleSwitch';
 import { Button, Card, ModalBody, ModalHeader, ModalShell, RangeSlider, SettingRow } from '../ui';
 import { iconTileTones } from '../ui/tones';
 
+type Channel = keyof Omit<SoundscapeVolumes, 'master'>;
+
+const CHANNELS = [
+  { key: 'rain', label: 'channelRain', desc: 'channelRainDesc', icon: <CloudRain size={18} /> },
+  { key: 'vinyl', label: 'channelVinyl', desc: 'channelVinylDesc', icon: <Disc size={18} /> },
+  { key: 'campfire', label: 'channelCampfire', desc: 'channelCampfireDesc', icon: <Flame size={18} /> },
+  { key: 'wind_chimes', label: 'channelWind', desc: 'channelWindDesc', icon: <Wind size={18} /> },
+  { key: 'cafe_brown', label: 'channelCafe', desc: 'channelCafeDesc', icon: <Coffee size={18} /> },
+] as const satisfies readonly {
+  key: Channel;
+  label: keyof Translations['soundscape'];
+  desc: keyof Translations['soundscape'];
+  icon: React.ReactNode;
+}[];
+
 interface SoundscapeModalProps {
-  isOpen: boolean;
   onClose: () => void;
   currentLang?: Language;
 }
 
 export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
-  isOpen,
   onClose,
   currentLang = 'pl',
 }) => {
   const loc = getTranslations(currentLang);
   const titleId = useId();
-  const [volumes, setVolumes] = useState<SoundscapeVolumes>(() => soundscapeEngine.getVolumes());
-  const [isMuted, setIsMuted] = useState<boolean>(() => soundscapeEngine.getIsMuted());
-  const [autoSync, setAutoSync] = useState<boolean>(() => soundscapeEngine.isAutoSyncEnabled());
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const anim = requestAnimationFrame(() => {
-      setVolumes(soundscapeEngine.getVolumes());
-      setIsMuted(soundscapeEngine.getIsMuted());
-      setAutoSync(soundscapeEngine.isAutoSyncEnabled());
-    });
-    return () => cancelAnimationFrame(anim);
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+  const [volumes, setVolumes] = useState(() => soundscapeEngine.getVolumes());
+  const [isMuted, setIsMuted] = useState(() => soundscapeEngine.getIsMuted());
+  const [autoSync, setAutoSync] = useState(() => soundscapeEngine.isAutoSyncEnabled());
 
   const handleMasterChange = (val: number) => {
     soundscapeEngine.setMasterVolume(val);
     setVolumes(soundscapeEngine.getVolumes());
   };
 
-  const handleChannelChange = (channel: keyof Omit<SoundscapeVolumes, 'master'>, val: number) => {
+  const handleChannelChange = (channel: Channel, val: number) => {
     soundscapeEngine.setChannelVolume(channel, val);
     setVolumes(soundscapeEngine.getVolumes());
   };
@@ -72,57 +64,14 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
   };
 
   const handleResetAll = () => {
-    soundscapeEngine.setChannelVolume('rain', 0);
-    soundscapeEngine.setChannelVolume('vinyl', 0);
-    soundscapeEngine.setChannelVolume('campfire', 0);
-    soundscapeEngine.setChannelVolume('wind_chimes', 0);
-    soundscapeEngine.setChannelVolume('cafe_brown', 0);
+    for (const { key } of CHANNELS) soundscapeEngine.setChannelVolume(key, 0);
     setVolumes(soundscapeEngine.getVolumes());
   };
 
-  const handleAutoSyncToggle = () => {
-    const nextVal = !autoSync;
-    setAutoSync(nextVal);
-    soundscapeEngine.setAutoSyncEnabled(nextVal);
+  const handleAutoSyncChange = (enabled: boolean) => {
+    soundscapeEngine.setAutoSyncEnabled(enabled);
+    setAutoSync(enabled);
   };
-
-  const channels: Array<{
-    key: keyof Omit<SoundscapeVolumes, 'master'>;
-    label: string;
-    sublabel: string;
-    icon: React.ReactNode;
-  }> = [
-    {
-      key: 'rain',
-      label: loc.soundscape.channelRain,
-      sublabel: loc.soundscape.channelRainDesc,
-      icon: <CloudRain size={18} />,
-    },
-    {
-      key: 'vinyl',
-      label: loc.soundscape.channelVinyl,
-      sublabel: loc.soundscape.channelVinylDesc,
-      icon: <Disc size={18} />,
-    },
-    {
-      key: 'campfire',
-      label: loc.soundscape.channelCampfire,
-      sublabel: loc.soundscape.channelCampfireDesc,
-      icon: <Flame size={18} />,
-    },
-    {
-      key: 'wind_chimes',
-      label: loc.soundscape.channelWind,
-      sublabel: loc.soundscape.channelWindDesc,
-      icon: <Wind size={18} />,
-    },
-    {
-      key: 'cafe_brown',
-      label: loc.soundscape.channelCafe,
-      sublabel: loc.soundscape.channelCafeDesc,
-      icon: <Coffee size={18} />,
-    },
-  ];
 
   const isAnyActive = soundscapeEngine.isSoundscapeActive();
 
@@ -148,18 +97,14 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
                 {loc.soundscape.masterVolume}
               </span>
               <div className="text-ui text-fg-secondary">
-                {isMuted
-                  ? loc.soundscape.off
-                  : isAnyActive
-                  ? loc.soundscape.active
-                  : loc.soundscape.allSilent}
+                {loc.soundscape[isMuted ? 'off' : isAnyActive ? 'active' : 'allSilent']}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
             <span className="min-w-10 text-right text-sm font-bold">
-              {`${Math.round(volumes.master * 100)}%`}
+              {Math.round(volumes.master * 100)}%
             </span>
             <Button size="sm" onClick={handleResetAll}>
               <RotateCcw /> {loc.soundscape.resetZero}
@@ -198,7 +143,7 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
           {loc.soundscape.individualLayers}
         </div>
 
-        {channels.map((chan) => {
+        {CHANNELS.map((chan) => {
           const vol = volumes[chan.key];
           const isActive = vol > 0.01 && !isMuted;
 
@@ -216,10 +161,10 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
                   </div>
                   <div>
                     <div className={cn('text-sm font-semibold', isActive ? 'text-fg' : 'text-fg-secondary')}>
-                      {chan.label}
+                      {loc.soundscape[chan.label]}
                     </div>
                     <div className="text-xs text-fg-secondary">
-                      {chan.sublabel}
+                      {loc.soundscape[chan.desc]}
                     </div>
                   </div>
                 </div>
@@ -240,7 +185,7 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
                 step={0.01}
                 value={vol}
                 onChange={(v) => handleChannelChange(chan.key, v)}
-                aria-label={chan.label}
+                aria-label={loc.soundscape[chan.label]}
               />
             </Card>
           );
@@ -254,7 +199,7 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
             title={loc.soundscape.autoSyncTitle}
             description={loc.soundscape.autoSyncDesc}
             control={
-              <ToggleSwitch checked={autoSync} onChange={handleAutoSyncToggle} label={loc.soundscape.autoSyncTitle} />
+              <ToggleSwitch checked={autoSync} onChange={handleAutoSyncChange} label={loc.soundscape.autoSyncTitle} />
             }
           />
         </Card>

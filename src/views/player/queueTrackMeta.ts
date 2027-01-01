@@ -1,7 +1,7 @@
 import type { AlbumRecord, TrackRecord } from '../../types/player';
 import type { ProviderTrackMeta } from '../../types/integrations';
 import type { QueueItem } from '../../types/queue';
-import { encodeProviderSegment, parseProviderUri } from '../../utils/providerUri';
+import { encodeProviderSegment, parseProviderUri, type ParsedProviderUri } from '../../utils/providerUri';
 import { albumsById, albumsByName, findAlbum, type AlbumLookup } from '../../utils/albumLookup';
 import { buildMediaUrl } from '../../utils/mediaUrl';
 import { trackCoverUrl } from '../../utils/trackCover';
@@ -10,18 +10,22 @@ import { trackCoverUrl } from '../../utils/trackCover';
 export interface QueueTrackMeta {
   track: TrackRecord | undefined;
   album: AlbumRecord | null | undefined;
-  albumTitle?: string | null;
+  /** As the library knows it, else as the provider or the queue item says. */
+  albumTitle: string | null;
   cover: string | null;
   format: string;
   sampleRate: number | undefined;
   bitDepth: number | null | undefined;
 }
 
-const PROVIDER_BADGE_PREFIX: Record<string, string> = {
+const PROVIDER_BADGE_PREFIX: Partial<Record<string, string>> = {
   youtube: 'YT',
   navidrome: 'ND',
   jellyfin: 'JF',
 };
+
+/** No row of the database has this id. */
+const NO_ID = -1;
 
 /** Indexed track and album lookup maps built once per tracks/albums change. */
 export interface QueueTrackLookup {
@@ -33,55 +37,59 @@ export interface QueueTrackLookup {
 
 /** Builds O(1) lookup maps for queue row metadata resolution. */
 export function buildQueueTrackLookup(tracks: TrackRecord[], albums: AlbumRecord[]): QueueTrackLookup {
-  const trackById = new Map<number, TrackRecord>();
-  const trackByPath = new Map<string, TrackRecord>();
-  for (const t of tracks) {
-    trackById.set(t.id, t);
-    trackByPath.set(t.path, t);
-  }
-  return { trackById, trackByPath, albumById: albumsById(albums), albumByName: albumsByName(albums) };
+  return {
+    trackById: new Map(tracks.map((t) => [t.id, t])),
+    trackByPath: new Map(tracks.map((t) => [t.path, t])),
+    albumById: albumsById(albums),
+    albumByName: albumsByName(albums),
+  };
 }
+
+/** A song of a streaming provider: what the provider told about it, else a plain "YT - STREAM" label. */
+function resolveProviderMeta(
+  item: QueueItem,
+  { providerId, kind, externalId }: ParsedProviderUri,
+  lookup: QueueTrackLookup,
+  provided: ProviderTrackMeta | undefined,
+): QueueTrackMeta {
+  const albumTitle = provided?.album ?? item.album;
+  const album = findAlbum(lookup.albumByName, albumTitle, provided?.artist ?? item.artist);
+  const youTubeCover =
+    providerId === 'youtube' && kind === 'track'
+      ? buildMediaUrl(`/provider-cover/youtube/${encodeProviderSegment(externalId)}`)
+      : null;
+  return {
+    track: undefined,
+    album,
+    albumTitle: album?.title || albumTitle,
+    cover: provided?.cover_url || youTubeCover || album?.cover_path || null,
+    format: provided?.quality_label || `${PROVIDER_BADGE_PREFIX[providerId.toLowerCase()] ?? providerId.toUpperCase()} - STREAM`,
+    sampleRate: provided?.sample_rate_hz ?? undefined,
+    bitDepth: undefined,
+  };
+}
+
+const fileFormat = (uri: string) => uri.split('.').pop()?.toUpperCase() || 'AUDIO';
 
 /** Matches a queue item using pre-built O(1) track, album, and provider metadata maps. */
 export function resolveQueueTrackMetaFromLookup(
   item: QueueItem,
   lookup: QueueTrackLookup,
-  providerMetaByUri?: Record<string, ProviderTrackMeta>,
+  providerMetaByUri?: Partial<Record<string, ProviderTrackMeta>>,
 ): QueueTrackMeta {
-  const parsedProvider = parseProviderUri(item.uri);
-  if (parsedProvider) {
-    const { providerId, kind, externalId } = parsedProvider;
-    const pMeta = providerMetaByUri?.[item.uri];
-    const prefix = PROVIDER_BADGE_PREFIX[providerId.toLowerCase()] ?? providerId.toUpperCase();
-    const ytFallbackCover =
-      providerId === 'youtube' && kind === 'track' && externalId
-        ? buildMediaUrl(`/provider-cover/youtube/${encodeProviderSegment(externalId)}`)
-        : null;
-    const albumTitle = pMeta?.album ?? item.album ?? null;
-    const album = findAlbum(lookup.albumByName, albumTitle, pMeta?.artist ?? item.artist);
+  const provider = parseProviderUri(item.uri);
+  if (provider) return resolveProviderMeta(item, provider, lookup, providerMetaByUri?.[item.uri]);
 
-    return {
-      track: undefined,
-      album,
-      albumTitle,
-      cover: pMeta?.cover_url || ytFallbackCover || album?.cover_path || null,
-      format: pMeta?.quality_label || `${prefix} - STREAM`,
-      sampleRate: pMeta?.sample_rate_hz ?? undefined,
-      bitDepth: undefined,
-    };
-  }
-
-  const track =
-    (item.track_id != null ? lookup.trackById.get(item.track_id) : undefined) ??
-    lookup.trackByPath.get(item.uri);
-  const ownAlbum = track?.album_id != null ? lookup.albumById.get(track.album_id) : undefined;
-  const album = ownAlbum ?? findAlbum(lookup.albumByName, item.album, track?.album_artist || item.artist);
-  const ext = item.uri.split('.').pop()?.toUpperCase() || 'AUDIO';
+  const track = lookup.trackById.get(item.track_id ?? NO_ID) ?? lookup.trackByPath.get(item.uri);
+  const album =
+    lookup.albumById.get(track?.album_id ?? NO_ID) ??
+    findAlbum(lookup.albumByName, item.album, track?.album_artist || item.artist);
   return {
     track,
     album,
-    cover: track ? trackCoverUrl(track, album) : (album?.cover_path || null),
-    format: track?.format || ext,
+    albumTitle: album?.title || item.album,
+    cover: track ? trackCoverUrl(track, album) : album?.cover_path || null,
+    format: track?.format || fileFormat(item.uri),
     sampleRate: track?.sample_rate,
     bitDepth: track?.bit_depth,
   };

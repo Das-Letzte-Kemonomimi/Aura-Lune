@@ -20,12 +20,12 @@ afterEach(cleanup);
 it('finds a base track of a big library by its name', () => {
   render(
     <HarmonicSuggesterModal
-      isOpen
       onClose={vi.fn()}
       currentTrack={null}
       libraryTracks={library}
       onPlayTrack={vi.fn()}
-      onEnqueueTrack={vi.fn()}
+      onTrackKeyBpmUpdated={vi.fn()}
+      onEnqueueNext={vi.fn()}
       onSyncTempo={vi.fn()}
       crossfadeDurationMs={0}
       onSetCrossfadeDuration={vi.fn()}
@@ -52,12 +52,11 @@ describe('a track change during the analysis', () => {
     const onTrackKeyBpmUpdated = vi.fn();
     const modal = (currentTrack: HarmonicTrack) => (
       <HarmonicSuggesterModal
-        isOpen
         onClose={vi.fn()}
         currentTrack={currentTrack}
         libraryTracks={library}
         onPlayTrack={vi.fn()}
-        onEnqueueTrack={vi.fn()}
+        onEnqueueNext={vi.fn()}
         onSyncTempo={vi.fn()}
         crossfadeDurationMs={0}
         onSetCrossfadeDuration={onSetCrossfadeDuration}

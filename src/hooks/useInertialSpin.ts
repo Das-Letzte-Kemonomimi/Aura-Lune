@@ -25,41 +25,28 @@ export interface InertialSpinOptions {
  * Inertial rotation (platter, reel): the loop runs only while the element rotates or spins up, and sleeps after
  * a full stop. Changing the parameters (tempo, playback) does NOT restart the loop; it only wakes it.
  */
-export function useInertialSpin(options: InertialSpinOptions): {
-  angleRef: RefObject<number>;
-  speedRef: RefObject<number>;
-} {
-  const optionsRef = useRef(options);
-  const angleRef = useRef(0);
-  const speedRef = useRef(0);
-
-  useEffect(() => {
-    optionsRef.current = options;
-  });
+export function useInertialSpin({
+  targetDegPerSec,
+  playing,
+  tauUp,
+  tauDown,
+  direction = 1,
+  apply,
+  target,
+}: InertialSpinOptions): void {
+  const spinRef = useRef({ angle: 0, speed: 0 });
 
   const { wake } = useFrameLoop(
     ({ dt }) => {
-      const o = optionsRef.current;
-      const step = stepSpin(
-        { angle: angleRef.current, speed: speedRef.current },
-        o.targetDegPerSec,
-        o.playing,
-        dt,
-        o.tauUp,
-        o.tauDown,
-        o.direction ?? 1,
-      );
-      angleRef.current = step.angle;
-      speedRef.current = step.speed;
-      if (step.speed > 0.01) o.apply(step.angle, step.speed);
+      const step = stepSpin(spinRef.current, targetDegPerSec, playing, dt, tauUp, tauDown, direction);
+      spinRef.current = step;
+      if (step.speed > 0.01) apply(step.angle, step.speed);
       return !step.settled;
     },
-    { maxFps: SPIN_MAX_FPS, target: options.target },
+    { maxFps: SPIN_MAX_FPS, target },
   );
 
   useEffect(() => {
     wake();
-  }, [options.targetDegPerSec, options.playing, wake]);
-
-  return { angleRef, speedRef };
+  }, [targetDegPerSec, playing, wake]);
 }

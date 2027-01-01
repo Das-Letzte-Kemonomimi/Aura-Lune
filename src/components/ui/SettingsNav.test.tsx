@@ -25,8 +25,10 @@ const groups: SettingsNavGroup<Id>[] = [
   },
 ];
 
-const setup = (value: Id = 'general', onChange = vi.fn(), orientation?: 'vertical' | 'horizontal' | 'responsive') => {
-  render(<SettingsNav groups={groups} value={value} onChange={onChange} label="Settings" orientation={orientation} />);
+const ids = { tabId: (id: string) => `tab-${id}`, panelId: 'panel' };
+
+const setup = (value: Id = 'general', onChange = vi.fn()) => {
+  render(<SettingsNav groups={groups} value={value} onChange={onChange} label="Settings" {...ids} />);
   return onChange;
 };
 
@@ -36,7 +38,6 @@ describe('SettingsNav', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(4);
     expect(screen.getByText('Personal')).toBeTruthy();
     expect(screen.getByText('System')).toBeTruthy();
-    expect(screen.getByRole('tablist', { name: 'Settings' }).getAttribute('aria-orientation')).toBe('vertical');
   });
 
   it('marks only the active item as selected and tabbable', () => {
@@ -76,16 +77,8 @@ describe('SettingsNav', () => {
     expect(screen.getByRole('tab', { name: /Updates/ }).contains(screen.getByTestId('pill'))).toBe(true);
   });
 
-  it('drops the eyebrows and uses left/right keys when horizontal', () => {
-    const onChange = setup('general', vi.fn(), 'horizontal');
-    expect(screen.queryByText('Personal')).toBeNull();
-    expect(screen.getByRole('tablist').getAttribute('aria-orientation')).toBe('horizontal');
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'General' }), { key: 'ArrowRight' });
-    expect(onChange).toHaveBeenLastCalledWith('appearance');
-  });
-
-  it('accepts all four arrow keys when responsive and leaves the orientation to the layout', () => {
-    const onChange = setup('general', vi.fn(), 'responsive');
+  it('accepts all four arrow keys and leaves the orientation to the layout', () => {
+    const onChange = setup('general');
     expect(screen.getByRole('tablist').getAttribute('aria-orientation')).toBeNull();
     fireEvent.keyDown(screen.getByRole('tab', { name: 'General' }), { key: 'ArrowRight' });
     expect(onChange).toHaveBeenLastCalledWith('appearance');
@@ -97,7 +90,7 @@ describe('SettingsNav', () => {
     const parentKeyDown = vi.fn();
     render(
       <div onKeyDown={parentKeyDown}>
-        <SettingsNav groups={groups} value="general" onChange={vi.fn()} label="Settings" />
+        <SettingsNav groups={groups} value="general" onChange={vi.fn()} label="Settings" {...ids} />
       </div>,
     );
     fireEvent.keyDown(screen.getByRole('tab', { name: 'General' }), { key: 'ArrowDown' });

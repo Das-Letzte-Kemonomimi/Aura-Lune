@@ -1,13 +1,14 @@
 import { CHROMATIC_NOTES } from './harmonicMixing';
+import { parseJsonObject } from './json';
 
-export interface KeyBpmCachePayload {
+interface KeyBpmCachePayload {
   baseKeyIndex: number;
   isMinor: boolean;
   baseBpm: number;
   source: string;
 }
 
-export interface ResolvedCachedKeyBpm {
+interface ResolvedCachedKeyBpm {
   key: string | null;
   bpm: number | null;
   baseKeyIndex?: number;
@@ -15,74 +16,43 @@ export interface ResolvedCachedKeyBpm {
   source?: string;
 }
 
-/** Builds the `localStorage` cache key for a track's detected/manual key and BPM. */
+/** The `localStorage` key of a track's detected or typed key and BPM. */
 export function keyBpmCacheKey(idOrPath: number | string): string {
   return `auralune_track_key_bpm_${idOrPath}`;
 }
 
-/** Formats a chromatic note index (`0..11`) and mode flag into a display key string. */
+/** Display name of a key from its chromatic note (`0..11`). */
 export function keyNameFromIndex(index: number, isMinor: boolean): string {
-  const note = CHROMATIC_NOTES[index] || 'C';
+  const note = CHROMATIC_NOTES.at(index) ?? 'C';
   return isMinor ? `${note}m` : `${note} Maj`;
 }
 
-/**
- * Reads cached key/BPM metadata for a track, checking the numeric `id` key first
- * and falling back to the `uri`/path key. Returns `null` on miss or invalid data.
- */
-export function readCachedKeyBpm({
-  id,
-  uri,
-}: {
-  id?: number | null;
-  uri?: string | null;
-}): ResolvedCachedKeyBpm | null {
-  const idKey = id ? keyBpmCacheKey(id) : null;
-  const uriKey = uri ? keyBpmCacheKey(uri) : null;
-  if (!idKey && !uriKey) return null;
+const finiteNumber = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
-  let stored: string | null = null;
+/** Reads the cached key and BPM of a track by its library id, or else by its path. */
+export function readCachedKeyBpm({ id, uri }: { id?: number | null; uri?: string | null }): ResolvedCachedKeyBpm | null {
+  let saved: Record<string, unknown> | null = null;
   try {
-    stored = (idKey && localStorage.getItem(idKey)) || (uriKey && localStorage.getItem(uriKey)) || null;
+    const byId = id ? localStorage.getItem(keyBpmCacheKey(id)) : null;
+    saved = parseJsonObject(byId || (uri ? localStorage.getItem(keyBpmCacheKey(uri)) : null));
   } catch {
-    return null;
+    // Without storage nothing is cached.
   }
-  if (!stored) return null;
+  if (!saved) return null;
 
-  try {
-    const parsed = JSON.parse(stored) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== 'object') return null;
+  const baseKeyIndex = finiteNumber(saved.baseKeyIndex);
+  const baseBpm = finiteNumber(saved.baseBpm);
+  const isMinor = typeof saved.isMinor === 'boolean' ? saved.isMinor : undefined;
+  const source = typeof saved.source === 'string' ? saved.source : undefined;
+  if (baseKeyIndex === undefined && baseBpm === undefined && isMinor === undefined && source === undefined) return null;
 
-    const baseKeyIndex =
-      typeof parsed.baseKeyIndex === 'number' && Number.isFinite(parsed.baseKeyIndex)
-        ? parsed.baseKeyIndex
-        : undefined;
-    const isMinor = typeof parsed.isMinor === 'boolean' ? parsed.isMinor : undefined;
-    const baseBpm =
-      typeof parsed.baseBpm === 'number' && Number.isFinite(parsed.baseBpm)
-        ? parsed.baseBpm
-        : undefined;
-    const source = typeof parsed.source === 'string' ? parsed.source : undefined;
-
-    if (
-      baseKeyIndex === undefined &&
-      isMinor === undefined &&
-      baseBpm === undefined &&
-      source === undefined
-    ) {
-      return null;
-    }
-
-    return {
-      key: baseKeyIndex !== undefined ? keyNameFromIndex(baseKeyIndex, Boolean(isMinor)) : null,
-      bpm: baseBpm ?? null,
-      ...(baseKeyIndex !== undefined ? { baseKeyIndex } : {}),
-      ...(isMinor !== undefined ? { isMinor } : {}),
-      ...(source !== undefined ? { source } : {}),
-    };
-  } catch {
-    return null;
-  }
+  return {
+    key: baseKeyIndex === undefined ? null : keyNameFromIndex(baseKeyIndex, isMinor ?? false),
+    bpm: baseBpm ?? null,
+    baseKeyIndex,
+    isMinor,
+    source,
+  };
 }
 
 /** Persists detected or manual key/BPM metadata to `localStorage`. */

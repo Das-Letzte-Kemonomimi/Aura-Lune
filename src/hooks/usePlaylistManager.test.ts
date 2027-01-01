@@ -7,14 +7,29 @@ import type { Playlist } from '../types/playlist';
 import type { TrackRecord } from '../types/player';
 import { buildPlaylistOrigins, playlistOriginOf } from '../utils/playlistOrigins';
 
+const makePlaylist = (playlist: Partial<Playlist> & { id: number; name: string }): Playlist => ({
+  created_at: 1000,
+  updated_at: 1000,
+  track_count: 0,
+  description: '',
+  pinned: false,
+  total_duration_ms: 0,
+  cover_urls: [],
+  cover_album_ids: [],
+  custom_cover_url: null,
+  preview_artists: [],
+  has_hi_res: false,
+  ...playlist,
+});
+
 describe('usePlaylistManager', () => {
   const loc = getTranslations('en');
 
   const defaultProps = {
-    language: 'en' as const,
     loc,
-    t: loc,
     showMessage: vi.fn(),
+    closeAddToPlaylist: vi.fn(),
+    libraryVersion: 0,
   };
 
   beforeEach(() => {
@@ -24,7 +39,6 @@ describe('usePlaylistManager', () => {
   });
 
   it('forwards stationId, defaultCoverUrl, and defaultDiscordCoverUrl when playing radio, and cleans up orphaned custom covers on delete', async () => {
-    invokeMock.mockResolvedValue(null);
     const { result } = renderHook(() => usePlaylistManager(defaultProps));
 
     await act(async () => {
@@ -85,8 +99,8 @@ describe('usePlaylistManager', () => {
     });
 
     const { result } = renderHook(() => usePlaylistManager(defaultProps));
-    const pl1: Playlist = { id: 1, name: 'First', track_count: 1, created_at: 1000 };
-    const pl2: Playlist = { id: 2, name: 'Second', track_count: 1, created_at: 2000 };
+    const pl1 = makePlaylist({ id: 1, name: 'First', track_count: 1, created_at: 1000 });
+    const pl2 = makePlaylist({ id: 2, name: 'Second', track_count: 1, created_at: 2000 });
     const track1 = { id: 10, title: 'Old Track' } as TrackRecord;
     const track2 = { id: 20, title: 'New Track' } as TrackRecord;
 
@@ -248,7 +262,7 @@ describe('usePlaylistManager', () => {
   it('does not reload a playlist that is already open', async () => {
     invokeMock.mockImplementation((cmd: string) => Promise.resolve(cmd === 'list_playlists' ? [] : []));
     const { result } = renderHook(() => usePlaylistManager(defaultProps));
-    const pl: Playlist = { id: 1, name: 'First', track_count: 0, created_at: 1000 };
+    const pl = makePlaylist({ id: 1, name: 'First', track_count: 0, created_at: 1000 });
     const trackLoads = () => invokeMock.mock.calls.filter(([cmd]) => cmd === 'get_playlist_tracks').length;
 
     await act(async () => {
@@ -261,7 +275,7 @@ describe('usePlaylistManager', () => {
   });
 
   it('updates details, toggles pin, duplicates, and handles bulk remove + reorder with Undo', async () => {
-    const pl: Playlist = { id: 7, name: 'Night Mix', created_at: 1000, track_count: 3, pinned: false };
+    const pl = makePlaylist({ id: 7, name: 'Night Mix', created_at: 1000, track_count: 3, pinned: false });
     const trA = { id: 10, title: 'A' } as TrackRecord;
     const trB = { id: 11, title: 'B' } as TrackRecord;
     const trC = { id: 12, title: 'C' } as TrackRecord;
@@ -331,7 +345,7 @@ describe('usePlaylistManager', () => {
       await result.current.handleRemoveTracksFromPlaylist(7, [0, 2]);
     });
     const undoAction = defaultProps.showMessage.mock.calls.at(-1)?.[2];
-    expect(undoAction?.label).toBe(defaultProps.t.queue.undo);
+    expect(undoAction?.label).toBe(defaultProps.loc.queue.undo);
     await act(async () => {
       undoAction?.onClick();
     });
@@ -339,6 +353,37 @@ describe('usePlaylistManager', () => {
       playlistId: 7,
       trackIds: [11, 10, 12],
     });
+  });
+
+  it('plays on as before when a station is refused', async () => {
+    invokeMock.mockImplementation(async (command) => {
+      if (command === 'load_radio_stream') throw new Error('invalid address');
+      return [];
+    });
+    const { result } = renderHook(() => usePlaylistManager(defaultProps));
+
+    await act(() => result.current.handlePlayRadioStation({ id: 'x', name: 'Broken', url: 'http://', genre: '' }));
+
+    expect(result.current.currentRadioStation).toBeNull();
+    expect(defaultProps.showMessage).toHaveBeenLastCalledWith(expect.stringContaining('invalid address'), true);
+  });
+
+  it('undoing a bulk removal leaves the source of a queue that was started since alone', async () => {
+    const songs = [{ id: 10 }, { id: 11 }] as TrackRecord[];
+    invokeMock.mockImplementation(async (command) => (command === 'get_playlist_tracks' ? songs : []));
+    const { result } = renderHook(() => usePlaylistManager(defaultProps));
+    const first = buildPlaylistOrigins({ id: 1, name: 'First' }, [{ id: 'q-a', track_id: 10 }]);
+    const second = buildPlaylistOrigins({ id: 2, name: 'Second' }, [{ id: 'q-b', track_id: 20 }]);
+    await act(() => result.current.handleOpenPlaylist({ id: 1, name: 'First' } as Playlist));
+    act(() => result.current.recordQueueOrigins(first, true));
+    await act(() => result.current.handleRemoveTracksFromPlaylist(1, [0]));
+    const undo = defaultProps.showMessage.mock.calls.at(-1)?.[2];
+
+    act(() => result.current.recordQueueOrigins(second, true));
+    await act(async () => undo.onClick());
+
+    expect(playlistOriginOf(result.current.queueOrigins, 'q-b')?.playlistName).toBe('Second');
+    expect(playlistOriginOf(result.current.queueOrigins, 'q-a')?.playlistIndex).toBe(0);
   });
 
   describe('undo of a removal', () => {
@@ -354,7 +399,7 @@ describe('usePlaylistManager', () => {
         await result.current.handleRemoveTrackFromPlaylist(1, 0, 10);
       });
       const toast = defaultProps.showMessage.mock.calls.at(-1);
-      expect(toast?.[2]?.label).toBe(defaultProps.t.queue.undo);
+      expect(toast?.[2]?.label).toBe(defaultProps.loc.queue.undo);
       expect(playlistOriginOf(result.current.queueOrigins, 'q-a')).toBeNull();
       expect(playlistOriginOf(result.current.queueOrigins, 'q-b')?.playlistIndex).toBe(0);
       invokeMock.mockClear();

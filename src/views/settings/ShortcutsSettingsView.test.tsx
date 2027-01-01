@@ -226,7 +226,7 @@ describe('ShortcutsSettingsView', () => {
 
     it('has nothing to reset while every key is the default', () => {
       render(<ShortcutsSettingsView loc={loc} />);
-      expect((screen.getByRole('button', { name: loc.shortcuts.resetAll }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: loc.shortcuts.resetAll }).disabled).toBe(true);
     });
   });
 

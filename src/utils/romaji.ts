@@ -3,8 +3,8 @@
  * Handles Hiragana, Katakana, digraphs (youon), double consonants (sokuon) and long vowels.
  */
 
-// Compound youon digraphs (Hiragana + small ya/yu/yo/a/i/u/e/o)
-const HIRAGANA_DIGRAPHS: Record<string, string> = {
+// Kana pairs with a small second character, and single kana. Katakana is looked up as its Hiragana twin.
+const DIGRAPHS: Partial<Record<string, string>> = {
   きゃ: 'kya', きゅ: 'kyu', きょ: 'kyo',
   しゃ: 'sha', しゅ: 'shu', しょ: 'sho',
   ちゃ: 'cha', ちゅ: 'chu', ちょ: 'cho',
@@ -21,28 +21,16 @@ const HIRAGANA_DIGRAPHS: Record<string, string> = {
   てぃ: 'ti', でぃ: 'di',
 };
 
-// Compound Katakana digraphs
-const KATAKANA_DIGRAPHS: Record<string, string> = {
-  キャ: 'kya', キュ: 'kyu', キョ: 'kyo',
-  シャ: 'sha', シュ: 'shu', ショ: 'sho',
-  チャ: 'cha', チュ: 'chu', チョ: 'cho',
-  ニャ: 'nya', ニュ: 'nyu', ニョ: 'nyo',
-  ヒャ: 'hya', ヒュ: 'hyu', ヒョ: 'hyo',
-  ミャ: 'mya', ミュ: 'myu', ミョ: 'myo',
-  リャ: 'rya', リュ: 'ryu', リョ: 'ryo',
-  ギャ: 'gya', ギュ: 'gyu', ギョ: 'gyo',
-  ジャ: 'ja', ジュ: 'ju', ジョ: 'jo',
-  ビャ: 'bya', ビュ: 'byu', ビョ: 'byo',
-  ピャ: 'pya', ピュ: 'pyu', ピョ: 'pyo',
-  シェ: 'she', チェ: 'che',
-  ファ: 'fa', フィ: 'fi', フェ: 'fe', フォ: 'fo',
-  ティ: 'ti', ディ: 'di',
+// Katakana without a Hiragana twin of the same sound
+const KATAKANA_ONLY: Partial<Record<string, string>> = {
   ウィ: 'wi', ウェ: 'we', ウォ: 'wo',
-  ヴァ: 'va', ヴィ: 'vi', ヴ: 'vu', ヴェ: 've', ヴォ: 'vo',
+  ヴァ: 'va', ヴィ: 'vi', ヴェ: 've', ヴォ: 'vo',
+  ヷ: 'va', ヸ: 'vi', ヹ: 've', ヺ: 'vo', ヵ: 'ka', ヶ: 'ke',
+  ㇰ: 'ku', ㇱ: 'shi', ㇲ: 'su', ㇳ: 'to', ㇴ: 'nu', ㇵ: 'ha', ㇶ: 'hi', ㇷ: 'fu',
+  ㇸ: 'he', ㇹ: 'ho', ㇺ: 'mu', ㇻ: 'ra', ㇼ: 'ri', ㇽ: 'ru', ㇾ: 're', ㇿ: 'ro',
 };
 
-// Single Hiragana characters
-const HIRAGANA_MAP: Record<string, string> = {
+const SINGLE_KANA: Partial<Record<string, string>> = {
   あ: 'a', い: 'i', う: 'u', え: 'e', お: 'o',
   か: 'ka', き: 'ki', く: 'ku', け: 'ke', こ: 'ko',
   さ: 'sa', し: 'shi', す: 'su', せ: 'se', そ: 'so',
@@ -63,33 +51,8 @@ const HIRAGANA_MAP: Record<string, string> = {
   ゐ: 'i', ゑ: 'e', ゔ: 'vu',
 };
 
-// Single Katakana characters
-const KATAKANA_MAP: Record<string, string> = {
-  ア: 'a', イ: 'i', ウ: 'u', エ: 'e', オ: 'o',
-  カ: 'ka', キ: 'ki', ク: 'ku', ケ: 'ke', コ: 'ko',
-  サ: 'sa', シ: 'shi', ス: 'su', セ: 'se', ソ: 'so',
-  タ: 'ta', チ: 'chi', ツ: 'tsu', テ: 'te', ト: 'to',
-  ナ: 'na', ニ: 'ni', ヌ: 'nu', ネ: 'ne', ノ: 'no',
-  ハ: 'ha', ヒ: 'hi', フ: 'fu', ヘ: 'he', ホ: 'ho',
-  マ: 'ma', ミ: 'mi', ム: 'mu', メ: 'me', モ: 'mo',
-  ヤ: 'ya', ユ: 'yu', ヨ: 'yo',
-  ラ: 'ra', リ: 'ri', ル: 'ru', レ: 're', ロ: 'ro',
-  ワ: 'wa', ヲ: 'wo', ン: 'n',
-  ガ: 'ga', ギ: 'gi', グ: 'gu', ゲ: 'ge', ゴ: 'go',
-  ザ: 'za', ジ: 'ji', ズ: 'zu', ゼ: 'ze', ゾ: 'zo',
-  ダ: 'da', ヂ: 'ji', ヅ: 'zu', デ: 'de', ド: 'do',
-  バ: 'ba', ビ: 'bi', ブ: 'bu', ベ: 'be', ボ: 'bo',
-  パ: 'pa', ピ: 'pi', プ: 'pu', ペ: 'pe', ポ: 'po',
-  ァ: 'a', ィ: 'i', ゥ: 'u', ェ: 'e', ォ: 'o',
-  ャ: 'ya', ュ: 'yu', ョ: 'yo',
-  ヴ: 'vu', ヰ: 'i', ヱ: 'e', ヮ: 'wa', ヵ: 'ka', ヶ: 'ke',
-  ヷ: 'va', ヸ: 'vi', ヹ: 've', ヺ: 'vo',
-  ㇰ: 'ku', ㇱ: 'shi', ㇲ: 'su', ㇳ: 'to', ㇴ: 'nu', ㇵ: 'ha', ㇶ: 'hi', ㇷ: 'fu',
-  ㇸ: 'he', ㇹ: 'ho', ㇺ: 'mu', ㇻ: 'ra', ㇼ: 'ri', ㇽ: 'ru', ㇾ: 're', ㇿ: 'ro',
-};
-
 // Japanese punctuation
-const JAPANESE_PUNCTUATION: Record<string, string> = {
+const JAPANESE_PUNCTUATION: Partial<Record<string, string>> = {
   '、': ', ',
   '。': '. ',
   '！': '! ',
@@ -104,9 +67,7 @@ const JAPANESE_PUNCTUATION: Record<string, string> = {
   '　': ' ',
 };
 
-/**
- * Checks whether a string contains Japanese script (Hiragana, Katakana or Kanji).
- */
+/** Whether a text contains Japanese script (Hiragana, Katakana or Kanji). */
 export function hasJapaneseCharacters(text: string): boolean {
   return /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(text);
 }
@@ -116,93 +77,45 @@ export function hasKanji(text: string): boolean {
   return /[\p{Script=Han}々〆]/u.test(text);
 }
 
+function lookUp(kana: string): string | undefined {
+  const hiragana = kana.replace(/[ァ-ヴ]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0x60));
+  return KATAKANA_ONLY[kana] ?? DIGRAPHS[hiragana] ?? SINGLE_KANA[hiragana];
+}
+
+/** The syllable at `start` of `text` and how many characters it takes; `null` for anything but kana. */
+function syllableAt(text: string, start: number): { romaji: string; length: number } | null {
+  for (const length of [2, 1]) {
+    const romaji = lookUp(text.slice(start, start + length));
+    if (romaji) return { romaji, length };
+  }
+  return null;
+}
+
 /**
  * Transliterates Japanese text (Hiragana, Katakana) to the Latin alphabet (Hepburn romaji).
  * Latin characters, digits and characters without a direct equivalent are kept.
  */
 export function toRomaji(input: string): string {
-  if (!input) return '';
-
   // NFKC: half-width katakana (ｱｲｳ, ｶﾞ), full-width Latin and compatibility forms -> canonical kana.
-  input = input.normalize('NFKC');
-
+  const text = input.normalize('NFKC');
   let result = '';
   let i = 0;
-  let lastChar = '';
-
-  while (i < input.length) {
-    const char = input[i];
-    const nextChar = i + 1 < input.length ? input[i + 1] : '';
-    const twoChars = char + nextChar;
-
-    // Check for Japanese punctuation
-    if (JAPANESE_PUNCTUATION[char]) {
-      result += JAPANESE_PUNCTUATION[char];
-      lastChar = '';
-      i++;
-      continue;
-    }
-
-    // Check for the Katakana long vowel mark (chōonpu ー)
+  while (i < text.length) {
+    const char = text[i];
     if (char === 'ー') {
-      if (lastChar && /[aiueo]/.test(lastChar)) {
-        result += lastChar;
-      } else {
-        result += '-';
-      }
-      i++;
-      continue;
+      // The long vowel mark repeats the vowel before it.
+      result += /[aiueo]$/i.exec(result)?.[0].toLowerCase() ?? '-';
+      i += 1;
+    } else if (char === 'っ' || char === 'ッ') {
+      // The small tsu doubles the next consonant; `ch` becomes `tch` (e.g. mat-cha).
+      const next = syllableAt(text, i + 1)?.romaji ?? '';
+      if (/^[^aiueo]/.test(next)) result += next.startsWith('ch') ? 't' : next[0];
+      i += 1;
+    } else {
+      const syllable = syllableAt(text, i);
+      result += syllable?.romaji ?? JAPANESE_PUNCTUATION[char] ?? char;
+      i += syllable?.length ?? 1;
     }
-
-    // Check for sokuon (small tsu っ / ッ)
-    if (char === 'っ' || char === 'ッ') {
-      // Double the consonant of the next character
-      if (i + 1 < input.length) {
-        // Peek at the next syllable
-        let nextRomaji = '';
-        if (i + 2 < input.length && (HIRAGANA_DIGRAPHS[input.substring(i + 1, i + 3)] || KATAKANA_DIGRAPHS[input.substring(i + 1, i + 3)])) {
-          nextRomaji = HIRAGANA_DIGRAPHS[input.substring(i + 1, i + 3)] || KATAKANA_DIGRAPHS[input.substring(i + 1, i + 3)];
-        } else if (HIRAGANA_MAP[nextChar] || KATAKANA_MAP[nextChar]) {
-          nextRomaji = HIRAGANA_MAP[nextChar] || KATAKANA_MAP[nextChar];
-        }
-
-        if (nextRomaji && nextRomaji.length > 0) {
-          const firstLetter = nextRomaji[0].toLowerCase();
-          if (firstLetter === 'c' && nextRomaji.startsWith('ch')) {
-            result += 't'; // tch for ch (e.g. mat-cha)
-          } else if (/[bcdfghjklmnpqrstvwxyz]/.test(firstLetter)) {
-            result += firstLetter;
-          }
-        }
-      }
-      i++;
-      continue;
-    }
-
-    // Check for digraphs
-    if (twoChars && (HIRAGANA_DIGRAPHS[twoChars] || KATAKANA_DIGRAPHS[twoChars])) {
-      const romaji = HIRAGANA_DIGRAPHS[twoChars] || KATAKANA_DIGRAPHS[twoChars];
-      result += romaji;
-      lastChar = romaji[romaji.length - 1];
-      i += 2;
-      continue;
-    }
-
-    // Check for single Hiragana / Katakana characters
-    if (HIRAGANA_MAP[char] || KATAKANA_MAP[char]) {
-      const romaji = HIRAGANA_MAP[char] || KATAKANA_MAP[char];
-      result += romaji;
-      lastChar = romaji[romaji.length - 1];
-      i++;
-      continue;
-    }
-
-    // Standard characters (Latin alphabet, spaces, digits, Kanji)
-    result += char;
-    lastChar = /[a-zA-Z]/.test(char) ? char.toLowerCase() : '';
-    i++;
   }
-
-  // Collapse double spaces
   return result.replace(/\s+/g, ' ').trim();
 }

@@ -3,10 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { CommandPaletteModal } from './CommandPaletteModal';
 import { getTranslations } from '../../i18n';
+import { SHORTCUTS_STORAGE_KEY } from '../../hooks/useShortcutBindings';
 import { invokeMock } from '../../test/ipcMock';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const loc = getTranslations('en');
 
@@ -49,6 +53,15 @@ function makeProps(overrides: Partial<React.ComponentProps<typeof CommandPalette
     onNext: vi.fn(),
     onPrevious: vi.fn(),
     onToggleShuffle: vi.fn(),
+    onShuffleAll: vi.fn(),
+    stopAfterCurrent: false,
+    onToggleStopAfterCurrent: vi.fn(),
+    onOpenSoundscape: vi.fn(),
+    onOpenHarmonicSuggester: vi.fn(),
+    onOpenAutoEq: vi.fn(),
+    onOpenParametricEq: vi.fn(),
+    onOpenDynamicsStudio: vi.fn(),
+    onOpenHealthCheck: vi.fn(),
     onSetAmbience: vi.fn(),
     onSetDspEngine: vi.fn(),
     onResetDsp: vi.fn(),
@@ -145,5 +158,49 @@ describe('CommandPaletteModal', () => {
 
     expect(props.onOpenAudioPath).toHaveBeenCalledTimes(1);
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the keys the user chose for a command', () => {
+    localStorage.setItem(SHORTCUTS_STORAGE_KEY, JSON.stringify({ nextTrack: 'KeyJ' }));
+    render(<CommandPaletteModal {...makeProps()} />);
+    const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
+
+    fireEvent.change(input, { target: { value: loc.commandPalette.actionNext } });
+    expect(screen.getByText('J')).toBeTruthy();
+    fireEvent.change(input, { target: { value: loc.commandPalette.actionNavDsp } });
+    expect(screen.getByText('4')).toBeTruthy();
+  });
+
+  it('keeps the command picked with the arrow keys in view, around both ends', () => {
+    const scrolledTo: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolledTo.push(this.textContent);
+    };
+    render(<CommandPaletteModal {...makeProps()} />);
+    const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(scrolledTo).toEqual([
+      expect.stringContaining(loc.commandPalette.actionNavDsp),
+      expect.stringContaining(loc.commandPalette.actionPlay),
+    ]);
+  });
+
+  it('keeps the command picked with the arrow keys while the rows scroll under a resting pointer', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const props = makeProps();
+    render(<CommandPaletteModal {...props} />);
+    const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
+    const row = screen.getByText(loc.commandPalette.actionNavDsp);
+
+    fireEvent.mouseMove(row, { clientX: 50, clientY: 80 });
+    fireEvent.mouseMove(row, { clientX: 50, clientY: 80 });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(props.onTogglePlay).toHaveBeenCalledOnce();
+
+    fireEvent.mouseMove(row, { clientX: 51, clientY: 80 });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(props.onSelectTab).toHaveBeenCalledExactlyOnceWith('dsp');
   });
 });

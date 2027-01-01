@@ -20,7 +20,7 @@ export async function startYouTubeDownload(
   title: string,
 ): Promise<YtDlpJobDto> {
   const job = await enqueueYouTubeDownload(kind, externalId, title);
-  if (job) downloadJobsStore.set((jobs) => upsertDownloadJob(jobs, job));
+  downloadJobsStore.set((jobs) => upsertDownloadJob(jobs, job));
   return job;
 }
 
@@ -30,6 +30,7 @@ export async function startYouTubeDownload(
  */
 function useDownloadSelector(select: (jobs: readonly YtDlpJobDto[]) => SearchDownloadState): SearchDownloadState {
   const encoded = useSyncExternalStore(downloadJobsStore.subscribe, () => JSON.stringify(select(downloadJobsStore.get())));
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the text was written on the line above
   return useMemo(() => JSON.parse(encoded) as SearchDownloadState, [encoded]);
 }
 

@@ -1,20 +1,19 @@
-import { errorMessage, invoke } from '../../api/ipc';
+import { invoke } from '../../api/ipc';
+import { FLAT_EQ_BANDS } from '../../types/equalizer';
+import { useAttempt } from '../useAttempt';
 import { useStableCallback } from '../useStableCallback';
 import { rubberBandFor } from '../../utils/dspEngines';
 import { vinylSimulator } from '../../utils/vinylSimulator';
 import type { Translations } from '../../i18n';
-import type { DspEngineType } from '../../types/playback';
 import type { useAudioMasteringEffects } from '../useAudioMasteringEffects';
 import type { useAudioSettings } from '../useAudioSettings';
 import type { UseDspManagerOptions, useDspManager } from '../useDspManager';
 
 interface Options
-  extends Pick<UseDspManagerOptions, 'setStatus' | 'showMessage' | 'loc'>,
-    Pick<ReturnType<typeof useDspManager>, 'persistDspSettings'>,
+  extends UseDspManagerOptions,
+    Pick<ReturnType<typeof useDspManager>, 'persistDspSettings' | 'setActiveDspVibe'>,
     Pick<ReturnType<typeof useAudioMasteringEffects>, 'applyLimiter' | 'applyStereoWidener'>,
-    Pick<ReturnType<typeof useAudioSettings>, 'applyCrossfeed'> {
-  engine: DspEngineType;
-}
+    Pick<ReturnType<typeof useAudioSettings>, 'applyCrossfeed'> {}
 
 /** Parts that are not listed stay as they are. */
 interface SignatureProfile {
@@ -86,30 +85,29 @@ const PROFILES: Record<string, SignatureProfile> = {
 
 /** The one-click sound profiles that set several effects together. */
 export function useSignatureProfiles({
-  engine,
+  status,
   setStatus,
   persistDspSettings,
+  setActiveDspVibe,
   applyLimiter,
   applyStereoWidener,
   applyCrossfeed,
   showMessage,
   loc,
 }: Options) {
+  const attempt = useAttempt({ showMessage, loc });
+
   const applyProfile = async (profile: SignatureProfile) => {
     const { pitch, speed, widener, limiter, crossfeed } = profile;
-    const target = profile.engine === 'anyRubberBand' ? rubberBandFor(engine) : profile.engine;
-    const equalizer = { enabled: profile.bands !== null, bands: profile.bands ?? new Array<number>(10).fill(0) };
+    const target = profile.engine === 'anyRubberBand' ? rubberBandFor(status.engine) : profile.engine;
+    const equalizer = { enabled: profile.bands !== null, bands: profile.bands ?? FLAT_EQ_BANDS };
 
     // Each part is shown as soon as the engine has it, so a later failure leaves no wrong switch.
     await invoke('set_dsp_params', { engine: target, pitchSemitones: pitch, tempoRatio: speed, rateRatio: speed });
-    setStatus((prev) => ({
-      ...prev,
-      engine: target,
-      pitch_semitones: pitch,
-      tempo_ratio: speed,
-      rate_ratio: speed,
-    }));
-    persistDspSettings(target, pitch, speed, speed);
+    const sound = { engine: target, pitch_semitones: pitch, tempo_ratio: speed, rate_ratio: speed };
+    setActiveDspVibe(null);
+    setStatus((prev) => ({ ...prev, ...sound }));
+    persistDspSettings({ ...status, ...sound });
 
     await invoke('set_equalizer_params', equalizer);
     setStatus((prev) => ({ ...prev, equalizer_enabled: equalizer.enabled, equalizer_bands: equalizer.bands }));
@@ -118,8 +116,7 @@ export function useSignatureProfiles({
     if (widener === null) await applyStereoWidener(false);
     else if (widener !== undefined) await applyStereoWidener(true, widener);
     if (limiter !== undefined) await applyLimiter(limiter);
-    if (crossfeed === true) await applyCrossfeed(true, 'Default');
-    else if (crossfeed === false) await applyCrossfeed(false);
+    if (crossfeed !== undefined) await applyCrossfeed(crossfeed, crossfeed ? 'Default' : undefined);
 
     vinylSimulator.setEnabled(profile.tapeNoise);
     if (profile.tapeNoise) {
@@ -131,12 +128,10 @@ export function useSignatureProfiles({
   const handleApplySignatureProfile = useStableCallback(async (profileId: string) => {
     if (!Object.hasOwn(PROFILES, profileId)) return;
     const profile = PROFILES[profileId];
-    try {
+    await attempt(async () => {
       await applyProfile(profile);
       showMessage(profile.message(loc));
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
+    });
   });
 
   return { handleApplySignatureProfile };

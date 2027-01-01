@@ -3,7 +3,7 @@ import type { LibraryRefreshProgress } from '../../types/library';
 import { cn } from '../../utils/cn';
 import { Button, ProgressBar } from '../ui';
 
-export interface ScanProgressProps {
+interface ScanProgressProps {
   loc: Translations;
   scan: LibraryRefreshProgress;
   onCancel?: () => void;

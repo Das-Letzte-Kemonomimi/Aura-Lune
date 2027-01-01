@@ -22,7 +22,7 @@ export function WallpaperVideo({ src, ...props }: VideoHTMLAttributes<HTMLVideoE
       return;
     }
     // Rejected when a pause or another source comes first; there is nothing to do then.
-    video.play()?.catch(() => {});
+    video.play().catch(() => {});
   }, [isActive, src]);
 
   // While the window is not in use the video stays ended; the effect's `play()` restarts it.
@@ -30,7 +30,7 @@ export function WallpaperVideo({ src, ...props }: VideoHTMLAttributes<HTMLVideoE
     const video = videoRef.current;
     if (!video || !isActive) return;
     video.currentTime = 0;
-    video.play()?.catch(() => {});
+    video.play().catch(() => {});
   };
 
   return (

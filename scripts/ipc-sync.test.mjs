@@ -67,10 +67,12 @@ pub fn tick() {
   );
   writeFile(
     'src/api/ipc.ts',
-    `export type IpcErrorCode =
-  | 'storage'
-  | 'tool_missing'
-  | 'unknown';`,
+    `const IPC_ERROR_CODES = [
+  'storage',
+  // Offer Settings.
+  'tool_missing',
+  'unknown',
+] as const;`,
   );
   writeFile(
     'src/hooks/usePlayer.ts',
@@ -161,7 +163,7 @@ describe('ipc-sync sync, check, and docs', () => {
 pub fn orphan_cmd() {}`,
     );
     writeFile('src/hooks/usePlayer.ts', `invoke('play'); useTauriEvent('auralune://nope', () => {});`);
-    writeFile('src/api/ipc.ts', `export type IpcErrorCode = 'storage' | 'unknown';`);
+    writeFile('src/api/ipc.ts', `const IPC_ERROR_CODES = ['storage', 'unknown'] as const;`);
 
     const audit = auditIpc(root);
     expect(audit.errors.some((e) => e.includes("Unregistered #[tauri::command] 'orphan_cmd'"))).toBe(true);

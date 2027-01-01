@@ -1,15 +1,13 @@
 import React from 'react';
-import type { DspEngineType, PlaybackStatus } from '../../../types/player';
+import type { DspEngineType } from '../../../types/player';
 import type { DspStudioViewProps } from '../DspStudioView';
 import { Badge, Callout, Card, Chip, OptionCard, SectionHeader, type Tone } from '../../../components/ui';
 import { Cpu, Info } from '../../../components/ui/icons';
 
-export type DspEngineSelectorProps = Pick<
+type DspEngineSelectorProps = Pick<
   DspStudioViewProps,
-  'loc' | 'handleEngineChange' | 'dspBlockSize' | 'handleSetDspBlockSize'
-> & {
-  status: PlaybackStatus;
-};
+  'loc' | 'status' | 'handleEngineChange' | 'dspBlockSize' | 'handleSetDspBlockSize'
+>;
 
 const BLOCK_SIZES = [
   { label: '1024', value: 1024 },
@@ -51,7 +49,7 @@ export const DspEngineSelector: React.FC<DspEngineSelectorProps> = ({
       {/* Engine telemetry and the processing block size */}
       <Card variant="inset" padding="row" className="mt-4 flex flex-wrap items-center justify-between gap-2.5 text-ui">
         <span>
-          {loc.dsp.engine}: <strong className="text-accent-cyan">{status.capabilities?.name || 'SoundTouch'}</strong>
+          {loc.dsp.engine}: <strong className="text-accent-cyan">{status.capabilities.name}</strong>
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-fg-secondary">{loc.dsp.blockBufferLabel}</span>

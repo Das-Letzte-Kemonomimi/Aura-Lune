@@ -26,11 +26,11 @@ import type { Playlist } from '../../../types/playlist';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import { formatAlbumDuration } from '../../../utils/timeFormat';
-import { computeCollectionSummary, filterAndSortPlaylists, type PlaylistSortField } from '../playlistModel';
+import { filterAndSortPlaylists, type PlaylistSortField } from '../playlistModel';
 
 const SORT_FIELDS = ['updated', 'name', 'tracks', 'duration', 'created'] as const;
 
-export interface PlaylistShelfProps {
+interface PlaylistShelfProps {
   loc: Translations;
   playlists: readonly Playlist[];
   albumsById: ReadonlyMap<number, AlbumRecord>;
@@ -46,8 +46,7 @@ export interface PlaylistShelfProps {
   onExportM3u8: (playlist: Playlist) => void;
   onRequestDelete: (playlist: Playlist) => void;
   onCreate: () => void;
-  /** Left out where smart playlists are not available. */
-  onCreateSmart?: () => void;
+  onCreateSmart: () => void;
   onImportM3u8: () => void;
 }
 
@@ -70,16 +69,7 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
   const [newOpen, setNewOpen] = useState(false);
   const [menu, setMenu] = useState<ShelfMenu | null>(null);
   const visible = filterAndSortPlaylists(playlists, search, sortField);
-  const summary = computeCollectionSummary(playlists);
-
-  const chooseNew = (action: () => void) => () => {
-    setNewOpen(false);
-    action();
-  };
-  const chooseFor = (action: (playlist: Playlist) => void) => () => {
-    if (menu) action(menu.playlist);
-    setMenu(null);
-  };
+  const sum = (key: 'track_count' | 'total_duration_ms') => playlists.reduce((total, playlist) => total + playlist[key], 0);
 
   // With no playlist open the shelf turns into a gallery of large covers.
   const gallery = selectedId === null;
@@ -149,9 +139,14 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
     <section aria-label={loc.playlists.title} className="flex flex-col gap-2.5 short:gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-bold text-fg">{loc.playlists.title}</h2>
-        {summary.playlistCount > 0 && (
+        {playlists.length > 0 && (
           <span className="text-xs text-fg-muted">
-            {fmt(loc.playlists.collectionSummary, String(summary.playlistCount), String(summary.totalTracks), formatAlbumDuration(summary.totalDurationMs) || '0m 0s')}
+            {fmt(
+              loc.playlists.collectionSummary,
+              String(playlists.length),
+              String(sum('track_count')),
+              formatAlbumDuration(sum('total_duration_ms')) || '0m 0s',
+            )}
           </span>
         )}
         <div className="ml-auto grow basis-40 sm:max-w-64">
@@ -198,6 +193,7 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
         <Popover
           open={newOpen}
           onClose={() => setNewOpen(false)}
+          closeOnSelect
           align="end"
           label={loc.playlists.newMenu}
           trigger={
@@ -206,12 +202,10 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
             </Button>
           }
         >
-          <MenuItem icon={<Plus size={15} />} onClick={chooseNew(props.onCreate)}>{loc.playlists.newPlaylist}</MenuItem>
-          {props.onCreateSmart && (
-            <MenuItem icon={<ListFilter size={15} />} onClick={chooseNew(props.onCreateSmart)}>{loc.smartPlaylists.new}</MenuItem>
-          )}
-          <MenuItem icon={<Sparkles size={15} />} onClick={chooseNew(requestDescribePlaylist)}>{loc.playlists.describeWithAi}</MenuItem>
-          <MenuItem icon={<Upload size={15} />} onClick={chooseNew(props.onImportM3u8)}>{loc.playlists.importM3u8}</MenuItem>
+          <MenuItem icon={<Plus size={15} />} onClick={props.onCreate}>{loc.playlists.newPlaylist}</MenuItem>
+          <MenuItem icon={<ListFilter size={15} />} onClick={props.onCreateSmart}>{loc.smartPlaylists.new}</MenuItem>
+          <MenuItem icon={<Sparkles size={15} />} onClick={requestDescribePlaylist}>{loc.playlists.describeWithAi}</MenuItem>
+          <MenuItem icon={<Upload size={15} />} onClick={props.onImportM3u8}>{loc.playlists.importM3u8}</MenuItem>
         </Popover>
       </div>
 
@@ -225,21 +219,44 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
         <ScrollRow currentKey={selectedId} className="p-0.5">{sleeves}</ScrollRow>
       )}
 
-      <Popover open={menu !== null} onClose={() => setMenu(null)} trigger={null} fixed anchor={menu?.anchor} label={menu?.playlist.name} rootClassName="absolute">
+      <Popover
+        open={menu !== null}
+        onClose={() => setMenu(null)}
+        closeOnSelect
+        trigger={null}
+        fixed
+        anchor={menu?.anchor}
+        label={menu?.playlist.name}
+        rootClassName="absolute"
+      >
         {menu && (
           <>
-            <MenuItem icon={<Play size={15} />} disabled={menu.playlist.track_count === 0} onClick={chooseFor(props.onPlay)}>{loc.player.play}</MenuItem>
-            <MenuItem icon={<Shuffle size={15} />} disabled={menu.playlist.track_count === 0} onClick={chooseFor(props.onShuffle)}>{loc.queue.shuffleOn}</MenuItem>
-            <MenuItem icon={<Plus size={15} />} disabled={menu.playlist.track_count === 0} onClick={chooseFor(props.onAddToQueue)}>{loc.playlists.addToQueue}</MenuItem>
+            <MenuItem icon={<Play size={15} />} disabled={menu.playlist.track_count === 0} onClick={() => props.onPlay(menu.playlist)}>
+              {loc.player.play}
+            </MenuItem>
+            <MenuItem icon={<Shuffle size={15} />} disabled={menu.playlist.track_count === 0} onClick={() => props.onShuffle(menu.playlist)}>
+              {loc.queue.shuffleOn}
+            </MenuItem>
+            <MenuItem icon={<Plus size={15} />} disabled={menu.playlist.track_count === 0} onClick={() => props.onAddToQueue(menu.playlist)}>
+              {loc.playlists.addToQueue}
+            </MenuItem>
             <MenuDivider />
-            <MenuItem icon={menu.playlist.pinned ? <PinOff size={15} /> : <Pin size={15} />} onClick={chooseFor(props.onTogglePin)}>
+            <MenuItem icon={menu.playlist.pinned ? <PinOff size={15} /> : <Pin size={15} />} onClick={() => props.onTogglePin(menu.playlist)}>
               {menu.playlist.pinned ? loc.playlists.unpin : loc.playlists.pin}
             </MenuItem>
-            <MenuItem icon={<Edit2 size={15} />} onClick={chooseFor(props.onEdit)}>{loc.playlists.editDetails}</MenuItem>
-            <MenuItem icon={<Copy size={15} />} onClick={chooseFor(props.onDuplicate)}>{loc.playlists.duplicate}</MenuItem>
-            <MenuItem icon={<Download size={15} />} onClick={chooseFor(props.onExportM3u8)}>{loc.playlists.exportM3u8}</MenuItem>
+            <MenuItem icon={<Edit2 size={15} />} onClick={() => props.onEdit(menu.playlist)}>
+              {loc.playlists.editDetails}
+            </MenuItem>
+            <MenuItem icon={<Copy size={15} />} onClick={() => props.onDuplicate(menu.playlist)}>
+              {loc.playlists.duplicate}
+            </MenuItem>
+            <MenuItem icon={<Download size={15} />} onClick={() => props.onExportM3u8(menu.playlist)}>
+              {loc.playlists.exportM3u8}
+            </MenuItem>
             <MenuDivider />
-            <MenuItem danger icon={<Trash2 size={15} />} onClick={chooseFor(props.onRequestDelete)}>{loc.playlists.delete}</MenuItem>
+            <MenuItem danger icon={<Trash2 size={15} />} onClick={() => props.onRequestDelete(menu.playlist)}>
+              {loc.playlists.delete}
+            </MenuItem>
           </>
         )}
       </Popover>

@@ -1,8 +1,9 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Download, Folder, ShieldCheck, AlertCircle, CheckCircle2, RefreshCw, FileAudio, Play } from '../ui/icons';
-import { errorMessage as describeError, invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import { useVisibleInterval } from '../../hooks/useVisibleInterval';
 import { type Language, getTranslations } from '../../i18n';
+import type { DownloadJob } from '../../types/downloads';
 import { basenameOf, joinPath } from '../../utils/exportPaths';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { fmt } from '../../utils/fmt';
@@ -25,23 +26,8 @@ import {
   type ToneOrNeutral,
 } from '../ui';
 
-export interface DownloadJobDto {
-  id: string;
-  provider: string;
-  remote_url: string;
-  destination_path: string;
-  state: 'Pending' | 'Downloading' | 'Paused' | 'Completed' | 'Failed' | 'Cancelled';
-  downloaded_bytes: number;
-  total_bytes: number | null;
-  expected_sha256: string | null;
-  actual_sha256: string | null;
-  error: string | null;
-  created_at: number;
-  completed_at: number | null;
-}
-
 /** Badge colour of each job state. */
-const STATE_TONES: Record<DownloadJobDto['state'], ToneOrNeutral> = {
+const STATE_TONES: Record<DownloadJob['state'], ToneOrNeutral> = {
   Pending: 'neutral',
   Downloading: 'cyan',
   Paused: 'amber',
@@ -51,20 +37,25 @@ const STATE_TONES: Record<DownloadJobDto['state'], ToneOrNeutral> = {
 };
 
 interface DownloadHubModalProps {
-  isOpen: boolean;
   onClose: () => void;
   onRefreshLibrary: () => void;
-  onPlayPath?: (path: string) => void;
-  currentLang?: Language;
+  onPlayPath: (path: string) => void;
+  currentLang: Language;
 }
 
-export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
-  isOpen,
-  onClose,
-  onRefreshLibrary,
-  onPlayPath,
-  currentLang = 'pl',
-}) => {
+const AUDIO_FILE_NAME = /\.(mp3|flac|ogg|wav|m4a|opus)$/;
+
+/** The audio file that an address points at, or `null` while it is not a whole address yet. */
+function audioFileNameIn(url: string): string | null {
+  try {
+    const name = new URL(url).pathname.split('/').pop() ?? '';
+    return AUDIO_FILE_NAME.test(name) ? decodeURIComponent(name) : '';
+  } catch {
+    return null;
+  }
+}
+
+export function DownloadHubModal({ onClose, onRefreshLibrary, onPlayPath, currentLang }: DownloadHubModalProps) {
   const loc = getTranslations(currentLang);
   const titleId = useId();
   const [remoteUrl, setRemoteUrl] = useState('');
@@ -72,112 +63,73 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
   const [filename, setFilename] = useState('');
   const [expectedSha, setExpectedSha] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [jobs, setJobs] = useState<DownloadJobDto[]>([]);
-  const isOpenRef = useRef(isOpen);
+  const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [jobs, setJobs] = useState<DownloadJob[]>([]);
   const jobsSeqRef = useRef(0);
-
-  useEffect(() => {
-    isOpenRef.current = isOpen;
-  }, [isOpen]);
+  const showError = (text: string) => setNotice({ kind: 'error', text });
 
   const fetchJobs = async () => {
     const seq = ++jobsSeqRef.current;
     try {
-      const list = await invoke<DownloadJobDto[]>('list_download_jobs');
-      if (!isOpenRef.current || jobsSeqRef.current !== seq) return;
-      setJobs(list);
+      const list = await invoke<DownloadJob[]>('list_download_jobs');
+      if (jobsSeqRef.current === seq) setJobs(list);
     } catch (err: unknown) {
-      console.warn('Failed to fetch the job list:', describeError(err));
+      console.warn('Failed to fetch the job list:', errorMessage(err));
     }
   };
 
-  // Fetch the default music folder on first open
   useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
+    void fetchJobs();
     invoke<string>('get_default_music_dir')
-      .then((dir) => {
-        if (!cancelled) {
-          setDestinationFolder((prev) => prev || dir);
-        }
-      })
-      .catch((err: unknown) => {
-        console.warn('Failed to fetch default music dir:', describeError(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen]);
+      .then((dir) => setDestinationFolder((prev) => prev || dir))
+      .catch((err: unknown) => console.warn('Failed to fetch default music dir:', errorMessage(err)));
+  }, []);
+  useVisibleInterval(() => void fetchJobs(), 1000);
 
-  // Suggest a file name automatically from the URL being typed
-  useEffect(() => {
-    if (!remoteUrl) return;
-    try {
-      const urlObj = new URL(remoteUrl);
-      const pathname = urlObj.pathname;
-      const lastSegment = pathname.substring(pathname.lastIndexOf('/') + 1);
-      if (lastSegment && (lastSegment.endsWith('.mp3') || lastSegment.endsWith('.flac') || lastSegment.endsWith('.ogg') || lastSegment.endsWith('.wav') || lastSegment.endsWith('.m4a') || lastSegment.endsWith('.opus'))) {
-        setFilename(decodeURIComponent(lastSegment));
-      } else {
-        setFilename((prev) => prev || 'audio_download.mp3');
-      }
-    } catch {
-      // Ignore an incomplete URL while typing
-    }
-  }, [remoteUrl]);
-
-  // The download state while the modal is open
-  useEffect(() => {
-    if (isOpen) void fetchJobs();
-  }, [isOpen]);
-  useVisibleInterval(() => void fetchJobs(), 1000, isOpen);
+  const handleUrlChange = (url: string) => {
+    setRemoteUrl(url);
+    const suggested = audioFileNameIn(url);
+    if (suggested !== null) setFilename((prev) => suggested || prev || 'audio_download.mp3');
+  };
 
   const handlePickFolder = async () => {
     try {
       const selected = await invoke<string | null>('pick_folder');
-      if (selected) {
-        setDestinationFolder(selected);
-      }
+      if (selected) setDestinationFolder(selected);
     } catch (err: unknown) {
-      setErrorMessage(fmt(loc.downloadHub.errorSelectFolder, describeError(err)));
+      showError(fmt(loc.downloadHub.errorSelectFolder, errorMessage(err)));
     }
   };
 
   const handleStartDownload = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setErrorMessage(null);
-    setSuccessMessage(null);
+    setNotice(null);
 
     const trimmedUrl = remoteUrl.trim();
     if (!trimmedUrl) {
-      setErrorMessage(loc.downloadHub.errorInvalidUrl);
+      showError(loc.downloadHub.errorInvalidUrl);
       return;
     }
     if (!destinationFolder.trim()) {
-      setErrorMessage(loc.downloadHub.errorSpecifyDest);
+      showError(loc.downloadHub.errorSpecifyDest);
       return;
     }
-
-    const cleanFilename = filename.trim() || 'audio_track.mp3';
-    const fullDestinationPath = joinPath(destinationFolder, cleanFilename);
 
     setIsSubmitting(true);
     try {
       await invoke('add_download_job', {
         remoteUrl: trimmedUrl,
-        destinationPath: fullDestinationPath,
+        destinationPath: joinPath(destinationFolder, filename.trim() || 'audio_track.mp3'),
         expectedSha256: expectedSha.trim() || null,
       });
 
-      setSuccessMessage(loc.downloadHub.jobAdded);
+      setNotice({ kind: 'success', text: loc.downloadHub.jobAdded });
       setRemoteUrl('');
       setFilename('');
       setExpectedSha('');
       await fetchJobs();
     } catch (err: unknown) {
-      setErrorMessage(fmt(loc.downloadHub.errorStartDownload, describeError(err)));
+      showError(fmt(loc.downloadHub.errorStartDownload, errorMessage(err)));
     } finally {
       setIsSubmitting(false);
     }
@@ -188,11 +140,9 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
       await invoke('cancel_download_job', { jobId });
       await fetchJobs();
     } catch (err: unknown) {
-      console.error('Failed to cancel the job:', describeError(err));
+      console.error('Failed to cancel the job:', errorMessage(err));
     }
   };
-
-  if (!isOpen) return null;
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="xl" labelledBy={titleId}>
@@ -210,15 +160,14 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
           {loc.downloadHub.securityBanner}
         </Callout>
 
-        {errorMessage && (
+        {notice?.kind === 'error' && (
           <Callout tone="danger" role="alert" icon={<AlertCircle size={16} />} className="text-sm">
-            {errorMessage}
+            {notice.text}
           </Callout>
         )}
-
-        {successMessage && (
+        {notice?.kind === 'success' && (
           <Callout tone="green" role="status" icon={<CheckCircle2 size={16} />} className="text-sm">
-            {successMessage}
+            {notice.text}
           </Callout>
         )}
 
@@ -232,7 +181,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
               required
               placeholder="https://archive.org/download/.../track.flac"
               value={remoteUrl}
-              onChange={(e) => setRemoteUrl(e.target.value)}
+              onChange={(e) => handleUrlChange(e.target.value)}
             />
           </div>
 
@@ -310,7 +259,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
             <div className="flex flex-col gap-2.5">
               {jobs.map((job) => {
                 const percent =
-                  job.total_bytes && job.total_bytes > 0
+                  job.total_bytes
                     ? Math.min(100, Math.round((job.downloaded_bytes / job.total_bytes) * 100))
                     : null;
                 const fileName = basenameOf(job.destination_path);
@@ -339,7 +288,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
                             size="sm"
                             onClick={() => {
                               onRefreshLibrary();
-                              if (onPlayPath) onPlayPath(job.destination_path);
+                              onPlayPath(job.destination_path);
                             }}
                           >
                             <Play /> {loc.downloadHub.playInAuralune}
@@ -392,4 +341,4 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
       </ModalFooter>
     </ModalShell>
   );
-};
+}

@@ -1,28 +1,20 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { Search, Image as ImageIcon, Check, Sparkles, Upload, FolderOpen } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { Badge, Button, Callout, Card, EmptyState, ModalHeader, ModalShell, SectionHeader, Spinner, TextField } from '../ui';
-
 import type { CoverCandidate } from '../../types/library';
-import {
-  isBestCoverCandidate,
-  isLowScoreCoverCandidate,
-  sortCoverCandidates,
-} from './coverCandidateModel';
-
-export type { CoverCandidate };
+import { isBestCoverCandidate, isLowScoreCoverCandidate, sortCoverCandidates } from './coverCandidateModel';
 
 interface CoverArtPickerModalProps {
-  isOpen: boolean;
   onClose: () => void;
   albumId: number;
   initialAlbum: string;
   initialArtist: string;
-  trackId?: number | null;
+  trackId: number | null;
   onCoverApplied: (coverDataUri: string) => void;
-  currentLang?: Language;
+  currentLang: Language;
 }
 
 // Module-level RAM cache: instant results (0 ms) for albums opened before
@@ -37,16 +29,24 @@ function rememberSearch(key: string, results: CoverCandidate[]): void {
   if (oldest !== undefined) localCoverCache.delete(oldest);
 }
 
-export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
-  isOpen,
+const readAsDataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    // `readAsDataURL` gives a string.
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error(reader.error?.message ?? file.name));
+    reader.readAsDataURL(file);
+  });
+
+export function CoverArtPickerModal({
   onClose,
   albumId,
   initialAlbum,
   initialArtist,
   trackId,
   onCoverApplied,
-  currentLang = 'en',
-}) => {
+  currentLang,
+}: CoverArtPickerModalProps) {
   const titleId = useId();
   const [albumQuery, setAlbumQuery] = useState(initialAlbum);
   const [artistQuery, setArtistQuery] = useState(initialArtist);
@@ -56,7 +56,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
   const [isUploadingCustom, setIsUploadingCustom] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   // Only the latest search writes its results: an older one may answer after it.
   const latestSearch = useRef(0);
 
@@ -67,7 +67,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
     const cacheKey = `${albumId}:${album.trim().toLowerCase()}---${artist.trim().toLowerCase()}`;
     const request = ++latestSearch.current;
     const cached = localCoverCache.get(cacheKey);
-    if (cached && cached.length > 0) {
+    if (cached?.length) {
       setCandidates(cached);
       setIsSearching(false);
       setErrorMsg(null);
@@ -87,9 +87,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
       rememberSearch(cacheKey, results);
       if (request !== latestSearch.current) return;
       setCandidates(results);
-      if (results.length === 0) {
-        setErrorMsg(t.covers.noCoversFound);
-      }
+      if (results.length === 0) setErrorMsg(t.covers.noCoversFound);
     } catch (err: unknown) {
       if (request !== latestSearch.current) return;
       setErrorMsg(`${t.covers.searchError}: ${errorMessage(err)}`);
@@ -99,7 +97,6 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
   }, [albumId, t.covers.noCoversFound, t.covers.searchError]);
 
   useEffect(() => {
-    if (!isOpen) return;
     setAlbumQuery(initialAlbum);
     setArtistQuery(initialArtist);
     void performSearch(initialAlbum, initialArtist);
@@ -107,21 +104,26 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
     return () => {
       latestSearch.current += 1;
     };
-  }, [isOpen, initialAlbum, initialArtist, performSearch]);
+  }, [initialAlbum, initialArtist, performSearch]);
+
+  const finish = (coverDataUri: string) => {
+    onCoverApplied(coverDataUri);
+    onClose();
+  };
 
   const handleApply = async (candidate: CoverCandidate) => {
     setIsApplying(candidate.full_url);
     setErrorMsg(null);
     try {
-      const coverDataUri = await invoke<string>('apply_cover_url', {
-        albumId,
-        coverUrl: candidate.full_url,
-        albumTitle: initialAlbum || albumQuery,
-        artist: initialArtist || artistQuery,
-        trackId: trackId ?? null,
-      });
-      onCoverApplied(coverDataUri);
-      onClose();
+      finish(
+        await invoke<string>('apply_cover_url', {
+          albumId,
+          coverUrl: candidate.full_url,
+          albumTitle: initialAlbum || albumQuery,
+          artist: initialArtist || artistQuery,
+          trackId,
+        }),
+      );
     } catch (err: unknown) {
       setErrorMsg(`${t.covers.applyError}: ${errorMessage(err)}`);
     } finally {
@@ -129,68 +131,35 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
     }
   };
 
-  const handlePickLocalCover = async () => {
+  /** Runs a command that saves a cover of the listener's own; `null` means that none was chosen. */
+  const upload = async (saveCover: () => Promise<string | null>) => {
     setIsUploadingCustom(true);
     setErrorMsg(null);
     try {
-      const selectedPath = await invoke<string | null>('pick_image_file');
-      if (selectedPath) {
-        const coverDataUri = await invoke<string>('apply_custom_cover_file', {
-          albumId,
-          filePath: selectedPath,
-          albumTitle: initialAlbum,
-          artist: initialArtist,
-          trackId: trackId ?? null,
-        });
-        onCoverApplied(coverDataUri);
-        onClose();
-      }
+      const coverDataUri = await saveCover();
+      if (coverDataUri !== null) finish(coverDataUri);
     } catch (err: unknown) {
       setErrorMsg(`${t.covers.uploadError}: ${errorMessage(err)}`);
     } finally {
       setIsUploadingCustom(false);
     }
   };
+  const target = { albumId, albumTitle: initialAlbum, artist: initialArtist, trackId };
 
-  const handleCustomFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      processImageFile(file);
-    }
-  };
+  const uploadPickedFile = () =>
+    upload(async () => {
+      const filePath = await invoke<string | null>('pick_image_file');
+      return filePath ? invoke<string>('apply_custom_cover_file', { ...target, filePath }) : null;
+    });
 
-  const processImageFile = (file: File) => {
-    setIsUploadingCustom(true);
-    setErrorMsg(null);
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const dataUrl = reader.result as string;
-        const ext = file.name.split('.').pop() || 'jpg';
-        const coverDataUri = await invoke<string>('apply_custom_cover_data', {
-          albumId,
-          dataBase64: dataUrl,
-          extension: ext,
-          albumTitle: initialAlbum,
-          artist: initialArtist,
-          trackId: trackId ?? null,
-        });
-        onCoverApplied(coverDataUri);
-        onClose();
-      } catch (err: unknown) {
-        setErrorMsg(`${t.covers.uploadError}: ${errorMessage(err)}`);
-      } finally {
-        setIsUploadingCustom(false);
-      }
-    };
-    reader.onerror = () => {
-      setErrorMsg(t.covers.uploadError);
-      setIsUploadingCustom(false);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  if (!isOpen) return null;
+  const uploadImage = (file: File) =>
+    upload(async () =>
+      invoke<string>('apply_custom_cover_data', {
+        ...target,
+        dataBase64: await readAsDataUrl(file),
+        extension: file.name.split('.').pop() || 'jpg',
+      }),
+    );
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="xl" labelledBy={titleId}>
@@ -223,10 +192,8 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
           e.preventDefault();
           e.stopPropagation();
           setIsDraggingOver(false);
-          const file = e.dataTransfer.files?.[0];
-          if (file && file.type.startsWith('image/')) {
-            processImageFile(file);
-          }
+          const file = e.dataTransfer.files.item(0);
+          if (file?.type.startsWith('image/')) void uploadImage(file);
         }}
       >
         <input
@@ -234,10 +201,14 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
           ref={fileInputRef}
           accept="image/png,image/jpeg,image/webp,image/gif"
           className="hidden"
-          onChange={handleCustomFileInputChange}
+          onChange={(e) => {
+            const file = e.target.files?.item(0);
+            if (file) void uploadImage(file);
+            // Choosing the same file again after a failure has to count as a change.
+            e.target.value = '';
+          }}
         />
         <SectionHeader
-          as="h3"
           icon={<Upload size={20} />}
           title={t.covers.uploadCustomCover}
           description={t.covers.dragDropCoverHint}
@@ -248,7 +219,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
             <FolderOpen />
             {t.settings.chooseFile}
           </Button>
-          <Button variant="primary" onClick={handlePickLocalCover} disabled={isUploadingCustom}>
+          <Button variant="primary" onClick={uploadPickedFile} disabled={isUploadingCustom}>
             {isUploadingCustom ? <Spinner size="sm" /> : <Upload />}
             {isUploadingCustom ? t.covers.downloading : t.covers.uploadFromDisk}
           </Button>
@@ -365,4 +336,4 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
       </div>
     </ModalShell>
   );
-};
+}

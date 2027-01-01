@@ -1,100 +1,58 @@
 import React from 'react';
 import { LyricsView } from '../../../components/player/LyricsView';
 import type { VocalsState } from '../../../hooks/useKaraokeVocals';
-import type { Translations } from '../../../i18n';
+import { lyricsTrack } from '../sections/playerDisplayModel';
 import type { BigScreenSidePanel as BigScreenSidePanelKind } from './bigScreenModel';
 import type { BigScreenViewProps } from './bigScreenTypes';
 import { BigScreenKaraoke } from './BigScreenKaraoke';
 import { BigScreenQueuePanel } from './BigScreenQueuePanel';
 
-export type BigScreenSidePanelProps = Pick<
+type BigScreenSidePanelProps = Omit<
   BigScreenViewProps,
-  | 'status'
-  | 'title'
-  | 'artist'
-  | 'album'
-  | 'trackPath'
-  | 'currentLang'
-  | 'queue'
-  | 'albums'
-  | 'infinityQueue'
-  | 'onPlayQueueIndex'
-  | 'onCreateStemProject'
-  | 'onSeek'
+  'sleepTimerRemainingSec' | 'sleepTimerTargetMode' | 'ambienceOpacity' | 'onClose'
 > & {
   panel: Exclude<BigScreenSidePanelKind, 'none'>;
   vocals: VocalsState;
-  t: Translations;
   showHud: boolean;
   onClose: () => void;
 };
 
-export const BigScreenSidePanel: React.FC<BigScreenSidePanelProps> = React.memo(({
-  panel,
-  status,
-  title,
-  artist,
-  album,
-  trackPath,
-  currentLang = 'en',
-  queue,
-  albums,
-  infinityQueue,
-  onPlayQueueIndex,
-  onCreateStemProject,
-  onSeek,
-  vocals,
-  t,
-  showHud,
-  onClose,
-}) => {
-  const durationSec = status.duration_ms ? status.duration_ms / 1000 : null;
-
-  if (panel === 'karaoke') {
-    return (
-      <BigScreenKaraoke
-        trackTitle={title}
-        trackArtist={artist}
-        trackAlbum={album}
-        trackPath={trackPath}
-        durationSec={durationSec}
-        positionMs={status.position_ms}
-        vocals={vocals}
-        onCreateStemProject={onCreateStemProject}
-        t={t}
-      />
-    );
+export const BigScreenSidePanel: React.FC<BigScreenSidePanelProps> = React.memo(({ panel, vocals, showHud, onClose, ...props }) => {
+  const { loc, status } = props;
+  switch (panel) {
+    case 'karaoke':
+      return (
+        <BigScreenKaraoke
+          {...lyricsTrack(props)}
+          positionMs={status.position_ms}
+          vocals={vocals}
+          onCreateStemProject={props.handleOpenCreateStemProject}
+          loc={loc}
+        />
+      );
+    case 'queue':
+      return (
+        <BigScreenQueuePanel
+          queue={props.queue}
+          albums={props.albums}
+          infinityQueue={props.infinityQueue}
+          onPlayQueueIndex={props.handlePlayQueueIndex}
+          onClose={onClose}
+          loc={loc}
+        />
+      );
+    case 'lyrics':
+      return (
+        <LyricsView
+          {...lyricsTrack(props)}
+          variant="cinema"
+          chromeVisible={showHud}
+          trackId={status.current_track?.track_id ?? null}
+          currentPositionMs={status.position_ms}
+          currentLang={props.language}
+          onSeek={props.handleSeek}
+          onClose={onClose}
+        />
+      );
   }
-
-  if (panel === 'queue') {
-    return (
-      <BigScreenQueuePanel
-        queue={queue}
-        albums={albums}
-        infinityQueue={infinityQueue}
-        onPlayQueueIndex={onPlayQueueIndex}
-        onClose={onClose}
-        t={t}
-      />
-    );
-  }
-
-  return (
-    <LyricsView
-      variant="cinema"
-      chromeVisible={showHud}
-      trackTitle={title}
-      trackArtist={artist}
-      trackAlbum={album}
-      trackPath={trackPath}
-      trackId={status.current_track?.track_id ?? null}
-      durationSec={durationSec}
-      currentPositionMs={status.position_ms}
-      currentLang={currentLang}
-      onSeek={onSeek}
-      onClose={onClose}
-    />
-  );
 });
-
-BigScreenSidePanel.displayName = 'BigScreenSidePanel';

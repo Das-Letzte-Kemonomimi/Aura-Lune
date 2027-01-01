@@ -17,58 +17,18 @@ export interface ProvidersSettingsViewProps {
 /** Settings → Providers tab: configures streaming providers, sign-in, and the disk cache limit. */
 export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ loc, showMessage }) => {
   const copy = resolveSearchCopy(loc);
-  const {
-    providers,
-    hasLoadedProviders,
-    isLoadingProviders,
-    activeProvider,
-    cacheStats,
-    toolsStatus,
-    isSubmittingAuth,
-    authError,
-    setAuthError,
-    toggleProviderEnabled,
-    signInYouTube,
-    openYouTubeBrowserAuth,
-    importYouTubeFromBrowser,
-    configureNavidrome,
-    configureJellyfin,
-    signOutProvider,
-    switchToGuestMode,
-    updateCacheSettings,
-    clearStreamCache,
-    youtubeQuality,
-    updateYouTubeQuality,
-  } = useProvidersConfig({ showMessage });
+  const config = useProvidersConfig({ showMessage });
 
   const handleClearStreamCache = async () => {
-    const freed = await clearStreamCache();
-    showMessage?.(fmt(copy.clearedCacheMsg, toMegabytes(freed, 1)));
+    const freed = await config.clearStreamCache();
+    if (freed !== null) showMessage?.(fmt(copy.clearedCacheMsg, toMegabytes(freed, 1)));
   };
 
   return (
     <SettingsPage title={loc.settings.nav.providers} icon={<Globe />}>
       <ProvidersPanel
         loc={loc}
-        providers={providers}
-        isLoading={isLoadingProviders && !hasLoadedProviders}
-        activeProvider={activeProvider}
-        cacheStats={cacheStats}
-        toolsStatus={toolsStatus}
-        isSubmitting={isSubmittingAuth}
-        authError={authError}
-        onClearError={() => setAuthError(null)}
-        onToggleProviderEnabled={toggleProviderEnabled}
-        onSignInYouTube={signInYouTube}
-        onOpenYouTubeBrowserAuth={openYouTubeBrowserAuth}
-        onImportYouTubeBrowserCookies={importYouTubeFromBrowser}
-        onConfigureNavidrome={configureNavidrome}
-        onConfigureJellyfin={configureJellyfin}
-        onSignOutProvider={signOutProvider}
-        onSwitchToGuestMode={switchToGuestMode}
-        onUpdateCacheSettings={updateCacheSettings}
-        youtubeQuality={youtubeQuality}
-        onChangeYouTubeQuality={updateYouTubeQuality}
+        config={config}
         onClearStreamCache={handleClearStreamCache}
         onManageTools={() => requestOpenSettings('tools')}
       />

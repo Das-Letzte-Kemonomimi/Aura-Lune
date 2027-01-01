@@ -1,4 +1,5 @@
-import React, { useId, useState } from 'react';
+import type React from 'react';
+import { useId, useState } from 'react';
 import { Copy, Edit2, Image, ListMusic, Pin, Plus, RotateCcw } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import type { AlbumRecord } from '../../../types/library';
@@ -22,7 +23,7 @@ export type PlaylistEditorMode =
   | { kind: 'edit'; playlist: Playlist }
   | { kind: 'duplicate'; playlist: Playlist };
 
-export interface PlaylistEditorModalProps {
+interface PlaylistEditorModalProps {
   mode: PlaylistEditorMode | null;
   albumsById: ReadonlyMap<number, AlbumRecord>;
   loc: Translations;
@@ -34,7 +35,12 @@ export interface PlaylistEditorModalProps {
   onClearCover: (playlistId: number) => Promise<void>;
 }
 
-type PlaylistEditorFormProps = PlaylistEditorModalProps & { mode: PlaylistEditorMode };
+/** What the dialog says for each of its tasks. */
+const TASK_LABELS = {
+  create: { Icon: Plus, title: 'createTitle', submit: 'create' },
+  edit: { Icon: Edit2, title: 'editTitle', submit: null },
+  duplicate: { Icon: Copy, title: 'duplicateTitle', submit: 'duplicate' },
+} as const;
 
 /** Unified dialog to create, edit details, manage custom cover / pin, or duplicate a playlist. */
 export const PlaylistEditorModal: React.FC<PlaylistEditorModalProps> = ({ mode, ...props }) => {
@@ -47,12 +53,11 @@ export const PlaylistEditorModal: React.FC<PlaylistEditorModalProps> = ({ mode, 
 function initialFields(mode: PlaylistEditorMode, loc: Translations) {
   if (mode.kind === 'create') return { name: '', description: '', pinned: false };
   const { playlist } = mode;
-  const description = playlist.description ?? '';
-  if (mode.kind === 'edit') return { name: playlist.name, description, pinned: Boolean(playlist.pinned) };
-  return { name: fmt(loc.playlists.duplicateDefaultName, playlist.name), description, pinned: false };
+  if (mode.kind === 'edit') return { name: playlist.name, description: playlist.description, pinned: playlist.pinned };
+  return { name: fmt(loc.playlists.duplicateDefaultName, playlist.name), description: playlist.description, pinned: false };
 }
 
-const PlaylistEditorForm: React.FC<PlaylistEditorFormProps> = ({
+const PlaylistEditorForm: React.FC<PlaylistEditorModalProps & { mode: PlaylistEditorMode }> = ({
   mode,
   albumsById,
   loc,
@@ -73,34 +78,27 @@ const PlaylistEditorForm: React.FC<PlaylistEditorFormProps> = ({
   const [pinned, setPinned] = useState(initial.pinned);
   const [busy, setBusy] = useState(false);
 
-  const isDuplicate = mode.kind === 'duplicate';
-  const isEdit = mode.kind === 'edit';
   const sourcePlaylist = mode.kind === 'create' ? null : mode.playlist;
+  const { Icon, title, submit } = TASK_LABELS[mode.kind];
 
-  const heading =
-    mode.kind === 'create'
-      ? loc.playlists.createTitle
-      : mode.kind === 'edit'
-        ? loc.playlists.editTitle
-        : loc.playlists.duplicateTitle;
+  /** Whether the playlist was saved; the listener has been told why not. */
+  const save = async (): Promise<boolean> => {
+    switch (mode.kind) {
+      case 'create':
+        return (await onCreate({ name, description, pinned })) !== null;
+      case 'edit':
+        return onUpdate(mode.playlist.id, { name, description, pinned });
+      case 'duplicate':
+        return (await onDuplicate(mode.playlist, name)) !== null;
+    }
+  };
 
-  const HeaderIcon = mode.kind === 'create' ? Plus : isEdit ? Edit2 : Copy;
-
-  const handleSubmit = async (e?: React.SubmitEvent<HTMLFormElement>) => {
-    e?.preventDefault();
+  const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
     if (!name.trim() || busy) return;
     setBusy(true);
     try {
-      if (mode.kind === 'create') {
-        const id = await onCreate({ name, description, pinned });
-        if (id !== null) onClose();
-      } else if (mode.kind === 'edit') {
-        const ok = await onUpdate(mode.playlist.id, { name, description, pinned });
-        if (ok) onClose();
-      } else {
-        const id = await onDuplicate(mode.playlist, name);
-        if (id !== null) onClose();
-      }
+      if (await save()) onClose();
     } finally {
       setBusy(false);
     }
@@ -110,8 +108,8 @@ const PlaylistEditorForm: React.FC<PlaylistEditorFormProps> = ({
     <ModalShell onClose={onClose} size="md" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
-        title={heading}
-        icon={<HeaderIcon size={18} />}
+        title={loc.playlists[title]}
+        icon={<Icon size={18} />}
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -129,13 +127,13 @@ const PlaylistEditorForm: React.FC<PlaylistEditorFormProps> = ({
             />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <p className="text-xs text-fg-secondary">{loc.playlists.coverMosaicHint}</p>
-              {isEdit && sourcePlaylist && (
+              {mode.kind === 'edit' && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm" onClick={() => void onPickCover(sourcePlaylist.id)}>
+                  <Button size="sm" onClick={() => void onPickCover(mode.playlist.id)}>
                     <Image size={14} /> {loc.playlists.changeCover}
                   </Button>
-                  {sourcePlaylist.custom_cover_url && (
-                    <Button size="sm" onClick={() => void onClearCover(sourcePlaylist.id)}>
+                  {mode.playlist.custom_cover_url && (
+                    <Button size="sm" onClick={() => void onClearCover(mode.playlist.id)}>
                       <RotateCcw size={14} /> {loc.playlists.resetMosaic}
                     </Button>
                   )}
@@ -155,7 +153,7 @@ const PlaylistEditorForm: React.FC<PlaylistEditorFormProps> = ({
             />
           </div>
 
-          {!isDuplicate && (
+          {mode.kind !== 'duplicate' && (
             <>
               <div>
                 <FieldLabel htmlFor={descId}>{loc.playlists.descriptionLabel}</FieldLabel>
@@ -188,11 +186,7 @@ const PlaylistEditorForm: React.FC<PlaylistEditorFormProps> = ({
             disabled={!name.trim() || busy}
           >
             <ListMusic size={15} />
-            {mode.kind === 'create'
-              ? loc.playlists.create
-              : mode.kind === 'edit'
-                ? loc.common.save
-                : loc.playlists.duplicate}
+            {submit ? loc.playlists[submit] : loc.common.save}
           </Button>
         </ModalFooter>
       </form>

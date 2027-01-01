@@ -1,10 +1,14 @@
 import React from 'react';
 import { TextField } from '../../../components/ui';
-import type { AudioSettingsProps } from './audioSettingsProps';
+import type { Translations } from '../../../i18n';
 import { cssVars } from '../../../utils/cssVars';
 import { PresetOptionCard } from './PresetOptionCard';
 
-export type OutputBufferOptionProps = Pick<AudioSettingsProps, 'loc' | 'audioBufferMs' | 'onSetAudioBuffer'>;
+export interface OutputBufferOptionProps {
+  loc: Translations;
+  audioBufferMs: number;
+  onSetAudioBuffer: (ms: number) => void;
+}
 
 const DEFAULT_BUFFER_MS = 600;
 const SLIDER_MIN = 50;

@@ -9,26 +9,24 @@ import { PlaylistMosaicCover } from '../playlists/PlaylistMosaicCover';
 import { Button, EmptyState, IconButton, ModalBody, ModalHeader, ModalShell, TextField } from '../ui';
 
 export interface PlaylistSelectModalProps {
-  isOpen: boolean;
   onClose: () => void;
   /** The songs to add. */
   trackIds: number[];
   /** Title of the song when there is only one. */
   title?: string;
   playlists: Playlist[];
-  albums?: AlbumRecord[];
+  albums: AlbumRecord[];
   onSelectPlaylist: (playlistId: number, trackIds: number[]) => void;
-  onCreateAndAdd?: (name: string, trackIds: number[]) => Promise<void> | void;
+  onCreateAndAdd: (name: string, trackIds: number[]) => Promise<void>;
   loc: Translations;
 }
 
 export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
-  isOpen,
   onClose,
   trackIds,
   title,
   playlists,
-  albums = [],
+  albums,
   onSelectPlaylist,
   onCreateAndAdd,
   loc,
@@ -44,17 +42,13 @@ export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
     const q = search.trim().toLowerCase();
     if (!q) return playlists;
     return playlists.filter(
-      (pl) =>
-        pl.name.toLowerCase().includes(q) ||
-        (pl.description ?? '').toLowerCase().includes(q),
+      (pl) => pl.name.toLowerCase().includes(q) || pl.description.toLowerCase().includes(q),
     );
   }, [playlists, search]);
 
-  if (!isOpen || trackIds.length === 0) return null;
-
   const handleQuickCreate = async () => {
     const trimmed = quickName.trim();
-    if (!trimmed || !onCreateAndAdd || creating) return;
+    if (!trimmed || creating) return;
     setCreating(true);
     try {
       await onCreateAndAdd(trimmed, trackIds);
@@ -76,26 +70,24 @@ export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
       />
 
       <ModalBody className="flex flex-col gap-3">
-        {onCreateAndAdd && (
-          <div className="flex items-center gap-2">
-            <TextField
-              aria-label={loc.playlists.quickCreatePlaceholder}
-              placeholder={loc.playlists.quickCreatePlaceholder}
-              value={quickName}
-              onChange={(e) => setQuickName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && void handleQuickCreate()}
-              className="flex-1"
-            />
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={!quickName.trim() || creating}
-              onClick={() => void handleQuickCreate()}
-            >
-              <Plus /> {loc.playlists.createAndAdd}
-            </Button>
-          </div>
-        )}
+        <div className="flex items-center gap-2">
+          <TextField
+            aria-label={loc.playlists.quickCreatePlaceholder}
+            placeholder={loc.playlists.quickCreatePlaceholder}
+            value={quickName}
+            onChange={(e) => setQuickName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void handleQuickCreate()}
+            className="flex-1"
+          />
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!quickName.trim() || creating}
+            onClick={() => void handleQuickCreate()}
+          >
+            <Plus /> {loc.playlists.createAndAdd}
+          </Button>
+        </div>
 
         {playlists.length > 6 && (
           <div className="relative">

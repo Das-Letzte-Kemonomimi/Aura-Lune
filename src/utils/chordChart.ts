@@ -1,4 +1,6 @@
 import type { ChordSegment } from '../types/analysis';
+import { CHROMATIC_NOTES } from './harmonicMixing';
+import { transposeKeyIndex } from './keyTranspose';
 
 /** Visual family of a chord, used for colour coding. */
 export type ChordTone = 'major' | 'minor' | 'seventh' | 'other' | 'none';
@@ -43,29 +45,17 @@ export interface ChordBar {
 export function mergeChordSegments(chords: ChordSegment[]): ChordCell[] {
   const cells: ChordCell[] = [];
   chords.forEach((seg, idx) => {
-    const last = cells[cells.length - 1];
-    if (last && last.chord === seg.chord && last.bar === seg.bar) {
+    const last = cells.at(-1);
+    if (last?.chord === seg.chord && last.bar === seg.bar) {
       last.end_ms = seg.end_ms;
       last.confidence = Math.min(last.confidence, seg.confidence);
       last.idxs.push(idx);
       return;
     }
-    cells.push({
-      chord: seg.chord,
-      quality: seg.quality,
-      start_ms: seg.start_ms,
-      end_ms: seg.end_ms,
-      bar: seg.bar,
-      confidence: seg.confidence,
-      idxs: [idx],
-    });
+    const { chord, quality, start_ms, end_ms, bar, confidence } = seg;
+    cells.push({ chord, quality, start_ms, end_ms, bar, confidence, idxs: [idx] });
   });
   return cells;
-}
-
-/** Length of one 4/4 bar in ms for a tempo; 0 when the tempo is unknown. */
-function barLengthMs(bpm?: number): number {
-  return bpm && bpm > 0 ? (60000 / bpm) * 4 : 0;
 }
 
 /**
@@ -85,11 +75,12 @@ function splitCellByBar(cell: ChordCell, barMs: number): ChordCell[] {
 }
 
 export function groupByBar(cells: ChordCell[], bpm?: number): ChordBar[] {
-  const barMs = barLengthMs(bpm);
+  // One 4/4 bar; 0 while the tempo is unknown.
+  const barMs = bpm && bpm > 0 ? (60000 / bpm) * 4 : 0;
   const bars: ChordBar[] = [];
   for (const cell of cells.flatMap((c) => splitCellByBar(c, barMs))) {
-    const last = bars[bars.length - 1];
-    if (last && last.bar === cell.bar) {
+    const last = bars.at(-1);
+    if (last?.bar === cell.bar) {
       last.cells.push(cell);
       last.end_ms = Math.max(last.end_ms, cell.end_ms);
       continue;
@@ -99,39 +90,19 @@ export function groupByBar(cells: ChordCell[], bpm?: number): ChordBar[] {
   return bars;
 }
 
-const CHROMATIC = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
-
-const FLAT_TO_SHARP: Record<string, string> = {
-  DB: 'C#',
-  EB: 'D#',
-  FB: 'E',
-  GB: 'F#',
-  AB: 'G#',
-  BB: 'A#',
-  CB: 'B',
-};
-
 function transposeNotePart(part: string, semitones: number): string {
-  if (!part) return part;
-  const hasAccidental = part.length > 1 && (part[1] === '#' || part[1] === 'b');
-  const root = hasAccidental ? part.substring(0, 2) : part.substring(0, 1);
-  const remainder = hasAccidental ? part.substring(2) : part.substring(1);
-  const upper = root.toUpperCase();
-  const normalized = FLAT_TO_SHARP[upper] ?? upper;
-  const idx = CHROMATIC.indexOf(normalized as (typeof CHROMATIC)[number]);
-  if (idx === -1) return part;
-  const newIdx = ((idx + semitones) % 12 + 12) % 12;
-  return `${CHROMATIC[newIdx]}${remainder}`;
+  const root = /^([A-G])([#b]?)/i.exec(part);
+  if (!root) return part;
+  const [matched, letter, accidental] = root;
+  const shift = { '': 0, '#': 1, b: -1 }[accidental.toLowerCase()] ?? 0;
+  const natural = CHROMATIC_NOTES.findIndex((note) => note === letter.toUpperCase());
+  return CHROMATIC_NOTES[transposeKeyIndex(natural, shift + semitones)] + part.slice(matched.length);
 }
 
 /** Transposes a chord symbol (including flats and slash bass notes) by `semitones`. */
 export function transposeChordName(chord: string, semitones: number): string {
   if (semitones === 0 || !chord || chord === 'N') return chord;
-  const slashIdx = chord.indexOf('/');
-  if (slashIdx === -1) return transposeNotePart(chord, semitones);
-  const main = transposeNotePart(chord.slice(0, slashIdx), semitones);
-  const bass = transposeNotePart(chord.slice(slashIdx + 1), semitones);
-  return `${main}/${bass}`;
+  return chord.split('/').map((part) => transposeNotePart(part, semitones)).join('/');
 }
 
 export function findActiveCell(cells: ChordCell[], positionMs: number): number {
@@ -141,9 +112,5 @@ export function findActiveCell(cells: ChordCell[], positionMs: number): number {
 /** First cell after `activeIdx` that is a different chord (skips repeats across bars). */
 export function findNextDistinctCell(cells: ChordCell[], activeIdx: number): ChordCell | null {
   if (activeIdx < 0) return null;
-  const current = cells[activeIdx].chord;
-  for (let i = activeIdx + 1; i < cells.length; i++) {
-    if (cells[i].chord !== current) return cells[i];
-  }
-  return null;
+  return cells.slice(activeIdx + 1).find((cell) => cell.chord !== cells[activeIdx].chord) ?? null;
 }

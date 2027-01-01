@@ -10,7 +10,7 @@ const LIT_TONES: Record<LampTone, string> = {
   amber: 'text-lit-amber',
 };
 
-export interface LampProps {
+interface LampProps {
   tone: LampTone;
   lit?: boolean;
   title?: string;

@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Translations } from '../../i18n';
-import type { BootStage, BootState } from '../../hooks/useAppBootstrap';
+import type { BootState } from '../../hooks/useAppBootstrap';
 import { cn } from '../../utils/cn';
 import { Badge, EqBars, ProgressBar } from '../ui';
 
@@ -8,23 +8,6 @@ export interface StartupSplashProps {
   bootState: BootState;
   appVersion: string;
   loc: Translations;
-}
-
-function getStageLabel(stage: BootStage, loc: Translations): string {
-  switch (stage) {
-    case 'themes':
-      return loc.startup.loadingThemes;
-    case 'settings':
-      return loc.startup.loadingSettings;
-    case 'devices':
-      return loc.startup.loadingDevices;
-    case 'queue':
-      return loc.startup.loadingQueue;
-    case 'library':
-      return loc.startup.loadingLibrary;
-    case 'ready':
-      return loc.startup.ready;
-  }
 }
 
 /**
@@ -36,12 +19,14 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
   appVersion,
   loc,
 }) => {
-  const stageLabel = getStageLabel(bootState.stage, loc);
-  const formattedVersion = appVersion
-    ? appVersion.startsWith('v')
-      ? appVersion
-      : `v${appVersion}`
-    : '';
+  const stageLabel = {
+    themes: loc.startup.loadingThemes,
+    settings: loc.startup.loadingSettings,
+    devices: loc.startup.loadingDevices,
+    queue: loc.startup.loadingQueue,
+    library: loc.startup.loadingLibrary,
+    ready: loc.startup.ready,
+  }[bootState.stage];
 
   return (
     <div
@@ -83,9 +68,9 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
             <h1 className="text-2xl font-extrabold tracking-tight text-fg text-shadow-soft">
               Auralune
             </h1>
-            {formattedVersion && (
+            {appVersion && (
               <Badge tone="purple" size="xs" mono>
-                {formattedVersion}
+                v{appVersion.replace(/^v/, '')}
               </Badge>
             )}
           </div>

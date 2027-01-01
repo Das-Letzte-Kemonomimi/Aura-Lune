@@ -5,17 +5,15 @@ import { CoverArtStage } from './CoverArtStage';
 afterEach(cleanup);
 
 describe('CoverArtStage', () => {
-  it('renders deck badge and loading indicator', () => {
+  it('tells that a cover is loading', () => {
     render(
       <CoverArtStage
         isPlaying={false}
         isLoading
         loadingLabel="Loading cover..."
-        badgeLabel="HI-RES AUDIO"
       />,
     );
 
-    expect(screen.getByText('HI-RES AUDIO')).toBeTruthy();
     expect(screen.getByRole('status', { name: 'Loading cover...' })).toBeTruthy();
   });
 

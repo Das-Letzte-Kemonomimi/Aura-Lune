@@ -6,9 +6,8 @@ import type { LyricLineDto } from './lyricsStore';
 
 /** Index of the line being sung at `lyricMs`, or -1 before the first one. */
 export function activeLineIndex(lines: readonly LyricLineDto[], lyricMs: number): number {
-  let found = -1;
-  for (let i = 0; i < lines.length && lines[i].time_ms <= lyricMs; i++) found = i;
-  return found;
+  const next = lines.findIndex((line) => line.time_ms > lyricMs);
+  return (next === -1 ? lines.length : next) - 1;
 }
 
 /** The line moved by `deltaMs`, its words with it. */
@@ -31,11 +30,8 @@ export function shiftLine(line: LyricLineDto, deltaMs: number): LyricLineDto {
 /** Drops a line's `end_ms` when it is not strictly before the next line's start. */
 export function cleanLineEnds(lines: readonly LyricLineDto[]): LyricLineDto[] {
   return lines.map((line, i) => {
-    const next = lines[i + 1];
-    if (line.end_ms == null || !next || line.end_ms < next.time_ms) return line;
-    const cleaned = { ...line };
-    delete cleaned.end_ms;
-    return cleaned;
+    const nextMs = lines.at(i + 1)?.time_ms ?? Infinity;
+    return line.end_ms == null || line.end_ms < nextMs ? line : { ...line, end_ms: undefined };
   });
 }
 
@@ -60,14 +56,14 @@ export function toLrcLine(line: LyricLineDto): string {
 }
 
 function lrcText(line: LyricLineDto): string {
-  const words = line.words ?? [];
-  if (words.length === 0) return line.text;
+  const { text, words = [] } = line;
+  if (words.length === 0) return text;
   return words
     .map((word, i) => {
-      const next = words[i + 1];
+      const nextMs = words.at(i + 1)?.time_ms ?? Infinity;
       // An end tag is only needed where the word stops before the next one starts.
-      const ends = word.end_ms != null && (!next || word.end_ms < next.time_ms);
-      return `<${formatLrcTime(word.time_ms)}>${word.text}${ends ? `<${formatLrcTime(word.end_ms!)}>` : ''}`;
+      const end = word.end_ms != null && word.end_ms < nextMs ? `<${formatLrcTime(word.end_ms)}>` : '';
+      return `<${formatLrcTime(word.time_ms)}>${word.text}${end}`;
     })
     .join('');
 }

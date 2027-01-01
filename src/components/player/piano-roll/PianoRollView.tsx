@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronsUpDown, Crosshair, Download, Type, Piano, X, ZoomIn, ZoomOut } from '../../ui/icons';
+import { ChevronsUpDown, Crosshair, Download, Type, Piano, ZoomIn, ZoomOut } from '../../ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
 import type { TrackTranscriptionData } from '../../../types/analysis';
 import { getTranslations, type Language } from '../../../i18n';
 import { fmt } from '../../../utils/fmt';
 import { parseBoolean, usePersistedState } from '../../../hooks/usePersistedState';
-import { PianoRollCanvas, type PianoRollViewChange, type PianoRollViewMode } from './PianoRollCanvas';
+import { PianoRollCanvas, type RollView } from './PianoRollCanvas';
 import {
   DEFAULT_PX_PER_SEC,
   DEFAULT_ROW_HEIGHT,
@@ -19,7 +19,7 @@ import {
 import { cn } from '../../../utils/cn';
 import { Button, Callout, Card, Chip, IconButton, IconTile, Spinner } from '../../ui';
 
-export interface PianoRollViewProps {
+interface PianoRollViewProps {
   currentLang?: Language;
   trackId?: number;
   trackPath?: string;
@@ -33,7 +33,6 @@ export interface PianoRollViewProps {
   onSeek: (positionMs: number) => void;
   /** Messages (toasts) for the MIDI export. */
   onNotify?: (message: string, isError?: boolean) => void;
-  onClose?: () => void;
 }
 
 const ZOOM_STEP = 1.25;
@@ -49,7 +48,6 @@ const parseRowHeight = (raw: string): number | null | undefined => {
   return Number.isFinite(v) ? clampRowHeight(v) : undefined;
 };
 
-/** Borderless toolbar icon button. */
 function safeFileStem(title: string): string {
   const stem = title.replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '');
   return stem || 'track';
@@ -66,7 +64,6 @@ export const PianoRollView = React.memo(function PianoRollView({
   currentTimeMs,
   onSeek,
   onNotify,
-  onClose,
 }: PianoRollViewProps) {
   const t = getTranslations(currentLang);
   const displayTitle = trackTitle || t.analysis.transcriptionDefault;
@@ -83,7 +80,7 @@ export const PianoRollView = React.memo(function PianoRollView({
     parse: parseRowHeight,
     serialize: (v) => (v === null ? 'auto' : String(Math.round(v * 10) / 10)),
   });
-  const [mode, setMode] = useState<PianoRollViewMode>('follow');
+  const [mode, setMode] = useState<RollView['mode']>('follow');
   const [showLabels, setShowLabels] = usePersistedState('auralune_piano_roll_labels', true, { parse: parseBoolean });
   const [showAllKeyLabels, setShowAllKeyLabels] = usePersistedState('auralune_piano_roll_all_key_labels', true, {
     parse: parseBoolean,
@@ -133,7 +130,7 @@ export const PianoRollView = React.memo(function PianoRollView({
   }, [index, durationMs]);
 
   const onViewChange = useCallback(
-    (change: PianoRollViewChange) => {
+    (change: Partial<RollView>) => {
       if (change.pxPerSec !== undefined) setPxPerSec(change.pxPerSec);
       if (change.mode !== undefined) setMode(change.mode);
       if (change.rowHeight !== undefined) setRowHeight(change.rowHeight);
@@ -243,11 +240,6 @@ export const PianoRollView = React.memo(function PianoRollView({
             {t.analysis.downloadMidi}
           </Button>
 
-          {onClose && (
-            <IconButton label={t.common.close} onClick={onClose}>
-              <X />
-            </IconButton>
-          )}
         </div>
       </Card>
 

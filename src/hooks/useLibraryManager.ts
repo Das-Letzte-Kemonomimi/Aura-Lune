@@ -1,8 +1,8 @@
 import React from 'react';
 import type { PlaybackStatus } from '../types/playback';
-import type { Translations } from '../i18n';
 import type { LibrarySortField } from '../views/library/sections/trackModel';
 import { useAlbumDetail } from './useAlbumDetail';
+import type { Messenger } from './useAttempt';
 import { useLibraryCoverSync } from './useLibraryCoverSync';
 import { useLibraryData } from './useLibraryData';
 import { useLibraryQueryState } from './useLibraryQueryState';
@@ -11,14 +11,12 @@ import { useLibraryScanner } from './useLibraryScanner';
 export type { LibrarySortField };
 export type { AlbumGridSize, AlbumSortField, AlbumViewMode, SmartPlaylistFilter } from './libraryListTypes';
 
-export interface UseLibraryManagerOptions {
+export interface UseLibraryManagerOptions extends Messenger {
   mainContentRef: React.RefObject<HTMLElement | null>;
-  status?: PlaybackStatus;
+  status: PlaybackStatus;
   setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
   setFilePath: (path: string) => void;
   setActiveTrackId: (id: number | null) => void;
-  showMessage: (msg: string, isError?: boolean) => void;
-  loc: Translations;
   /** True when the Library tab is active (skips heavy filtering/querying when off-tab). */
   isLibraryActive?: boolean;
 }

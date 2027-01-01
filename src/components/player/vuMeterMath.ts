@@ -4,15 +4,13 @@ import { smoothTo, fallPerSec } from '../../utils/smoothing';
 export type VuTheme = 'amber' | 'sakura' | 'cyber';
 
 export interface VuColors {
-  bgGradStart: string;
-  bgGradEnd: string;
+  housing: string;
   faceBg: string;
   faceGrad: string;
   bezel: string;
   textDark: string;
   needle: string;
   needleCap: string;
-  glow: string;
   redZone: string;
   accent: string;
 }
@@ -20,87 +18,76 @@ export interface VuColors {
 /** Meter backlight themes. */
 export const VU_THEMES: Record<VuTheme, VuColors> = {
   amber: {
-    bgGradStart: '#2d1b06',
-    bgGradEnd: '#130c02',
+    housing: '#2d1b06',
     faceBg: '#fef3c7',
     faceGrad: '#fde68a',
     bezel: '#78350f',
     textDark: '#451a03',
     needle: '#b91c1c',
     needleCap: '#7f1d1d',
-    glow: 'rgba(245, 158, 11, 0.45)',
     redZone: '#dc2626',
     accent: '#d97706',
   },
   sakura: {
-    bgGradStart: '#2b091f',
-    bgGradEnd: '#12040d',
+    housing: '#2b091f',
     faceBg: '#fce7f3',
     faceGrad: '#fbcfe8',
     bezel: '#831843',
     textDark: '#500724',
     needle: '#e11d48',
     needleCap: '#881337',
-    glow: 'rgba(244, 63, 94, 0.45)',
     redZone: '#e11d48',
     accent: '#db2777',
   },
   cyber: {
-    bgGradStart: '#04222a',
-    bgGradEnd: '#020e12',
+    housing: '#04222a',
     faceBg: '#cffafe',
     faceGrad: '#a5f3fc',
     bezel: '#155e75',
     textDark: '#083344',
     needle: '#0284c7',
     needleCap: '#0369a1',
-    glow: 'rgba(6, 182, 212, 0.45)',
     redZone: '#ef4444',
     accent: '#0891b2',
   },
 };
 
-/** Scale marks (position 0..1 on the arc → label). */
-export const VU_MARKS: readonly { norm: number; label: string }[] = [
-  { norm: 0.0, label: '-20' },
-  { norm: 0.26, label: '-10' },
-  { norm: 0.44, label: '-7' },
-  { norm: 0.6, label: '-5' },
-  { norm: 0.72, label: '-3' },
-  { norm: 0.8, label: '0' },
-  { norm: 0.9, label: '+1' },
-  { norm: 1.0, label: '+3' },
+/** The dial's scale: where (0..1 along the arc) each dB mark is printed. */
+export const VU_MARKS: readonly { at: number; db: number }[] = [
+  { at: 0, db: -20 },
+  { at: 0.26, db: -10 },
+  { at: 0.44, db: -7 },
+  { at: 0.6, db: -5 },
+  { at: 0.72, db: -3 },
+  { at: 0.8, db: 0 },
+  { at: 0.9, db: 1 },
+  { at: 1, db: 3 },
 ];
+/** The red zone begins at 0 VU. */
+export const VU_RED_FROM = 0.8;
+/** The end stop, a little beyond the last mark. */
+const SCALE = [...VU_MARKS, { at: 1.05, db: 3.8 }];
 
-/** dB interpolation points that match the faceplate scale exactly. */
-const DB_POINTS: readonly { n: number; db: number }[] = [
-  { n: 0.0, db: -20.0 },
-  { n: 0.26, db: -10.0 },
-  { n: 0.44, db: -7.0 },
-  { n: 0.6, db: -5.0 },
-  { n: 0.72, db: -3.0 },
-  { n: 0.8, db: 0.0 },
-  { n: 0.9, db: 1.0 },
-  { n: 1.0, db: 3.0 },
-  { n: 1.05, db: 3.8 },
-];
+/** Reads a position or a level off the scale, straight between the marks and never past its ends. */
+function convert(value: number, from: 'at' | 'db', to: 'at' | 'db'): number {
+  const next = SCALE.findIndex((mark) => value <= mark[from]);
+  if (next === 0) return SCALE[0][to];
+  if (next < 0) return SCALE[SCALE.length - 1][to];
+  const low = SCALE[next - 1];
+  const high = SCALE[next];
+  return low[to] + ((value - low[from]) / (high[from] - low[from])) * (high[to] - low[to]);
+}
+
+const signed = (text: string, value: number) => (value > 0 ? `+${text}` : text);
+
+/** Printed name of a mark, e.g. `+3`. */
+export const markLabel = (db: number): string => signed(String(db), db);
 
 /** Digital dB readout for a needle deflection of 0..1.05. */
-export function calcDb(norm: number): string {
-  if (norm <= 0.01) return '-∞ dB';
-  const pts = DB_POINTS;
-  if (norm <= pts[0].n) return `${pts[0].db.toFixed(1)} dB`;
-  if (norm >= pts[pts.length - 1].n) return `+${pts[pts.length - 1].db.toFixed(1)} dB`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    if (norm >= p1.n && norm <= p2.n) {
-      const t = (norm - p1.n) / (p2.n - p1.n);
-      const val = p1.db + t * (p2.db - p1.db);
-      return val > 0 ? `+${val.toFixed(1)} dB` : `${val.toFixed(1)} dB`;
-    }
-  }
-  return '0.0 dB';
+export function calcDb(deflection: number): string {
+  if (deflection <= 0.01) return '-∞ dB';
+  const db = convert(deflection, 'at', 'db');
+  return `${signed(db.toFixed(1), db)} dB`;
 }
 
 /**
@@ -112,17 +99,11 @@ export const VU_REFERENCE_DBFS = -12;
 /** Needle deflection (0..1.05) for an RMS amplitude heard at the linear gain `volume`. */
 export function vuDeflection(rms: number, volume: number): number {
   const vu = 20 * Math.log10(rms * volume) - VU_REFERENCE_DBFS;
-  if (!(vu > DB_POINTS[0].db)) return 0;
-  for (let i = 1; i < DB_POINTS.length; i++) {
-    const from = DB_POINTS[i - 1];
-    const to = DB_POINTS[i];
-    if (vu <= to.db) return from.n + ((vu - from.db) / (to.db - from.db)) * (to.n - from.n);
-  }
-  return DB_POINTS[DB_POINTS.length - 1].n;
+  return Number.isNaN(vu) ? 0 : convert(vu, 'db', 'at');
 }
 
 /** The needle covers 99 % of a step in 300 ms, up and down (IEC 60268-17). */
-export const VU_TAU = 0.3 / Math.log(100);
+const VU_TAU = 0.3 / Math.log(100);
 /** Peak indicator decay (formerly 0.015 per 60 Hz frame). */
 export const VU_PEAK_FALL_PER_SEC = fallPerSec(0.015);
 /** Peak threshold that lights the PEAK LED. */
@@ -142,63 +123,4 @@ export function stepVuChannel(state: VuChannelState, raw: number, dtSec: number)
 /** The meter is settled (nothing moves), so the drawing loop can sleep. */
 export function isVuSettled(state: VuChannelState, isPlaying: boolean): boolean {
   return !isPlaying && state.level < 0.001 && state.peak < 0.001;
-}
-
-export interface MeterGeometry {
-  margin: number;
-  faceW: number;
-  faceH: number;
-  pivotX: number;
-  pivotY: number;
-  radius: number;
-  startAngle: number;
-  endAngle: number;
-  totalSweep: number;
-  redZoneThreshold: number;
-  redZoneAngle: number;
-  ledX: number;
-  ledY: number;
-}
-
-/** Geometry of one meter of size `w`×`h` (CSS px). */
-export function meterGeometry(w: number, h: number): MeterGeometry {
-  const margin = 3.5;
-  const faceW = w - margin * 2;
-  const faceH = h - margin * 2;
-  const pivotX = margin + faceW / 2;
-  const pivotY = margin + faceH * 0.94;
-
-  // Deflection angles: from -125° to -55° (a 70° range, the IEC VU standard)
-  const startAngle = -Math.PI * 0.694;
-  const endAngle = -Math.PI * 0.306;
-  const totalSweep = endAngle - startAngle;
-
-  // Radius chosen so the arc and ticks fit 100% inside the faceplate
-  const maxRHorizontal = (faceW / 2 - 8) / 0.58; // cos(-125°) = -0.5735
-  const maxRVertical = pivotY - (margin + 18);
-  const radius = Math.max(20, Math.min(maxRHorizontal, maxRVertical));
-
-  const redZoneThreshold = 0.8;
-  return {
-    margin,
-    faceW,
-    faceH,
-    pivotX,
-    pivotY,
-    radius,
-    startAngle,
-    endAngle,
-    totalSweep,
-    redZoneThreshold,
-    redZoneAngle: startAngle + totalSweep * redZoneThreshold,
-    ledX: margin + faceW - 9,
-    ledY: margin + 9,
-  };
-}
-
-/** Layout of the two meters (L and R) in a `width`×`height` canvas. */
-export function stereoLayout(width: number, height: number): { pad: number; gap: number; meterWidth: number; meterHeight: number } {
-  const gap = 6;
-  const pad = 4;
-  return { pad, gap, meterWidth: (width - pad * 2 - gap) / 2, meterHeight: height - pad * 2 };
 }

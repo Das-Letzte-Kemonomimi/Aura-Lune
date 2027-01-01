@@ -4,16 +4,15 @@ import { cssVars } from '../../utils/cssVars';
 import { textTones } from '../ui/tones';
 import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
+import { HeatLegend, type HeatLegendWords } from './HeatLegend';
 import { HEAT_OPACITY, defaultFormat, type ChartBaseProps } from './chartTypes';
-import { intensityLevel, parseCamelot, polarToCartesian, ringSegmentPath } from './scale';
+import { intensityLevel, polarToCartesian, ringSegmentPath } from './scale';
 
-export interface CamelotWheelProps extends ChartBaseProps {
+interface CamelotWheelProps extends ChartBaseProps {
   /** Plays per Camelot key (`8B`, `12A`, ...); unknown notations are ignored. */
   keys: readonly { key: string; plays: number }[];
-  /** Words under the wheel; each part is skipped when absent. */
-  legend?: {
-    less: string;
-    more: string;
+  /** Words under the wheel. */
+  legend: HeatLegendWords & {
     /** What the two rings are ("Outer ring: major (B) · inner ring: minor (A)"). */
     rings: string;
     /** Heading of the list of the most played keys. */
@@ -21,6 +20,8 @@ export interface CamelotWheelProps extends ChartBaseProps {
   };
 }
 
+/** Hour 1-12, then `A` for minor (inner ring) or `B` for major (outer ring). */
+const CAMELOT_KEY = /^(1[0-2]|[1-9])[AB]$/;
 /** How many of the most played keys are written out under the wheel. */
 const TOP_KEYS = 3;
 
@@ -42,10 +43,8 @@ export const CamelotWheel = React.memo(function CamelotWheel({
   const { counts, max, rows } = useMemo(() => {
     const byKey = new Map<string, number>();
     for (const { key, plays } of keys) {
-      const pos = parseCamelot(key);
-      if (!pos) continue;
-      const id = `${pos.number}${pos.letter}`;
-      byKey.set(id, (byKey.get(id) ?? 0) + plays);
+      const id = key.trim().toUpperCase();
+      if (CAMELOT_KEY.test(id)) byKey.set(id, (byKey.get(id) ?? 0) + plays);
     }
     return {
       counts: byKey,
@@ -104,28 +103,20 @@ export const CamelotWheel = React.memo(function CamelotWheel({
           }),
         )}
       </svg>
-      {legend && (
-        <div className="mt-2 flex flex-col gap-1.5 text-xxs" aria-hidden="true">
-          {rows.length > 0 && (
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="text-fg-muted">{legend.top}</span>
-              {rows.slice(0, TOP_KEYS).map(([key, plays]) => (
-                <span key={key} className="rounded-md bg-current/15 px-1.5 py-0.5 font-semibold text-fg">
-                  {key} · {formatValue(plays)}
-                </span>
-              ))}
-            </p>
-          )}
-          <p className="text-fg-muted">{legend.rings}</p>
-          <div className="flex items-center gap-1.5">
-            <span className="text-fg-muted">{legend.less}</span>
-            {HEAT_OPACITY.map((opacity) => (
-              <span key={opacity} className="size-2.5 rounded-sm bg-current" style={{ opacity }} />
+      <div className="mt-2 flex flex-col gap-1.5 text-xxs" aria-hidden="true">
+        {rows.length > 0 && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-fg-muted">{legend.top}</span>
+            {rows.slice(0, TOP_KEYS).map(([key, plays]) => (
+              <span key={key} className="rounded-md bg-current/15 px-1.5 py-0.5 font-semibold text-fg">
+                {key} · {formatValue(plays)}
+              </span>
             ))}
-            <span className="text-fg-muted">{legend.more}</span>
-          </div>
-        </div>
-      )}
+          </p>
+        )}
+        <p className="text-fg-muted">{legend.rings}</p>
+        <HeatLegend words={legend} swatchClass="rounded-sm" />
+      </div>
       <ChartTable caption={label} headers={tableHeaders} rows={rows.map(([key, plays]) => [key, formatValue(plays)])} />
     </ChartFrame>
   );

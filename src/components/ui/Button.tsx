@@ -37,7 +37,7 @@ const buttonVariants = cva(
   },
 );
 
-export interface ButtonProps extends React.ComponentProps<'button'>, VariantProps<typeof buttonVariants> {
+interface ButtonProps extends React.ComponentProps<'button'>, VariantProps<typeof buttonVariants> {
   /** Colour of a `tinted` button. */
   tone?: Tone;
 }
@@ -60,8 +60,6 @@ const iconButtonVariants = cva('inline-flex shrink-0 items-center justify-center
       secondary: 'border-transparent bg-tint text-fg-secondary hover:bg-tint-strong hover:text-fg',
       /** Round play / main action: the brand gradient with a pink glow that grows with the size. */
       primary: 'rounded-full border-transparent bg-accent-gradient text-on-accent shadow-accent-pink/45 hover:text-on-accent',
-      /** Destructive icon action (close a drawer that discards, delete). */
-      danger: 'border-accent-red/35 bg-accent-red/15 text-accent-red hover:bg-accent-red/25 hover:text-accent-red',
       /** Round dark button floating over artwork (cover tiles, hero images). */
       overlay: 'rounded-full border-transparent bg-black/70 text-fg hover:bg-black/80',
       /** Round skip buttons flanking a play button. */
@@ -77,21 +75,19 @@ const iconButtonVariants = cva('inline-flex shrink-0 items-center justify-center
       lg: cn('size-10', iconSize.iconButton.lg),
       /** Transport play button. */
       xl: cn('size-14', iconSize.iconButton.xl),
-      /** Big-screen play button. */
-      '2xl': cn('size-16', iconSize.iconButton['2xl']),
     },
   },
   compoundVariants: [
     { variant: 'primary', size: ['xs', 'sm', 'toolbar'], className: 'shadow-halo-sm' },
     { variant: 'primary', size: ['md', 'lg'], className: 'shadow-halo-lg' },
-    { variant: 'primary', size: ['xl', '2xl'], className: 'shadow-halo-xl shadow-accent-pink/55' },
+    { variant: 'primary', size: 'xl', className: 'shadow-halo-xl shadow-accent-pink/55' },
     // `toolbar` sets the radius of square buttons; round variants keep their circle.
     { variant: ['primary', 'overlay', 'transport'], size: 'toolbar', className: 'rounded-full' },
   ],
   defaultVariants: { variant: 'ghost', size: 'md' },
 });
 
-export interface IconButtonProps
+interface IconButtonProps
   extends Omit<React.ComponentProps<'button'>, 'aria-label'>,
     VariantProps<typeof iconButtonVariants> {
   /** Accessible name, also shown as the hover tooltip. Required: the button has no text. */

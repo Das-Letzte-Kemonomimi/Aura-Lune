@@ -83,4 +83,15 @@ describe('DiagnosticsSection', () => {
     fireEvent.click(screen.getByRole('switch', { name: loc.settings.diagnostics.verboseTitle }));
     await waitFor(() => expect(mockSetVerboseLogging).toHaveBeenCalledWith(true));
   });
+
+  it('names the switch that failed, not the export', async () => {
+    mockSetVerboseLogging.mockRejectedValueOnce(new Error('denied'));
+    const showMessage = vi.fn();
+    render(<DiagnosticsSection loc={loc} showMessage={showMessage} />);
+    await screen.findByText('128 KB / 7.3 MB');
+    fireEvent.click(screen.getByRole('switch', { name: loc.settings.diagnostics.verboseTitle }));
+    await waitFor(() =>
+      expect(showMessage).toHaveBeenCalledWith(`${loc.settings.diagnostics.verboseTitle}: denied`, true),
+    );
+  });
 });
