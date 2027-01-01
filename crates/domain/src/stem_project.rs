@@ -29,9 +29,9 @@ pub enum StemQualityTier {
 /// A single channel (instrument track) in a stem project.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct StemChannel {
-    pub id: String,                    // np. "lead_vocal", "kick", "bass"
+    pub id: String,                    // e.g. "lead_vocal", "kick", "bass"
     pub name: String,                  // e.g. "Lead Vocal", "Kick Drum"
-    pub parent_stem: Option<String>,   // np. Some("vocals"), Some("drums")
+    pub parent_stem: Option<String>,   // e.g. Some("vocals"), Some("drums")
     pub file_path: String,             // Path to the WAV/FLAC audio file in the cache
     pub color_hex: String,             // Channel colour in the UI
     pub quality_tier: StemQualityTier, // Quality / model
@@ -127,16 +127,6 @@ pub fn slider_to_linear_gain(slider: f32) -> f32 {
     }
 }
 
-/// Returns the value in decibels (dB) for the given fader position [0.0 .. 1.0].
-pub fn slider_to_db(slider: f32) -> f32 {
-    let gain = slider_to_linear_gain(slider);
-    if gain <= 0.00001 {
-        -100.0 // Represents silence
-    } else {
-        20.0 * gain.log10()
-    }
-}
-
 /// Returns the default HEX colour for the given stem type.
 pub fn default_stem_color(stem_id: &str) -> &'static str {
     match stem_id {
@@ -171,149 +161,29 @@ pub fn default_stem_color(stem_id: &str) -> &'static str {
     }
 }
 
-/// Returns a readable stem label (PL / EN).
-pub fn default_stem_label(stem_id: &str, lang_is_pl: bool) -> &'static str {
+/// The name of a stem, as shown until the listener renames it.
+pub fn default_stem_label(stem_id: &str) -> &'static str {
     match stem_id {
-        "vocals" => {
-            if lang_is_pl {
-                "Wokal"
-            } else {
-                "Vocals"
-            }
-        }
-        "lead_vocal" => {
-            if lang_is_pl {
-                "Wokal prowadzący"
-            } else {
-                "Lead Vocal"
-            }
-        }
-        "backing_vocals" => {
-            if lang_is_pl {
-                "Chórki / Harmonie"
-            } else {
-                "Backing Vocals"
-            }
-        }
-        "drums" => {
-            if lang_is_pl {
-                "Perkusja (Całość)"
-            } else {
-                "Drums (Full)"
-            }
-        }
-        "kick" => {
-            if lang_is_pl {
-                "Stopa (Kick)"
-            } else {
-                "Kick Drum"
-            }
-        }
-        "snare" => {
-            if lang_is_pl {
-                "Werbel (Snare)"
-            } else {
-                "Snare Drum"
-            }
-        }
-        "hihat" => {
-            if lang_is_pl {
-                "Talerz Hi-Hat"
-            } else {
-                "Hi-Hat"
-            }
-        }
-        "toms" => {
-            if lang_is_pl {
-                "Kotły (Tomy)"
-            } else {
-                "Toms"
-            }
-        }
-        "cymbals" => {
-            if lang_is_pl {
-                "Talerze (Cymbals)"
-            } else {
-                "Cymbals / Ride"
-            }
-        }
-        "bass" => {
-            if lang_is_pl {
-                "Bas"
-            } else {
-                "Bass"
-            }
-        }
-        "guitars" | "guitar" => {
-            if lang_is_pl {
-                "Gitary"
-            } else {
-                "Guitars"
-            }
-        }
-        "lead_guitar" => {
-            if lang_is_pl {
-                "Gitara solowa"
-            } else {
-                "Lead Guitar"
-            }
-        }
-        "rhythm_guitar" => {
-            if lang_is_pl {
-                "Gitara rytmiczna"
-            } else {
-                "Rhythm Guitar"
-            }
-        }
-        "acoustic_guitar" => {
-            if lang_is_pl {
-                "Gitara akustyczna"
-            } else {
-                "Acoustic Guitar"
-            }
-        }
-        "piano" => {
-            if lang_is_pl {
-                "Fortepian / Pianino"
-            } else {
-                "Piano"
-            }
-        }
-        "synth" => {
-            if lang_is_pl {
-                "Syntezatory / Pady"
-            } else {
-                "Synths & Pads"
-            }
-        }
-        "strings" => {
-            if lang_is_pl {
-                "Smyczki (Strings)"
-            } else {
-                "Strings"
-            }
-        }
-        "brass" => {
-            if lang_is_pl {
-                "Instrumenty dęte blaszane"
-            } else {
-                "Brass"
-            }
-        }
-        "woodwinds" => {
-            if lang_is_pl {
-                "Dęte drewniane (Winds)"
-            } else {
-                "Woodwinds"
-            }
-        }
-        _ => {
-            if lang_is_pl {
-                "Pozostałe (Other)"
-            } else {
-                "Other / Instrumental"
-            }
-        }
+        "vocals" => "Vocals",
+        "lead_vocal" => "Lead Vocal",
+        "backing_vocals" => "Backing Vocals",
+        "drums" => "Drums (Full)",
+        "kick" => "Kick Drum",
+        "snare" => "Snare Drum",
+        "hihat" => "Hi-Hat",
+        "toms" => "Toms",
+        "cymbals" => "Cymbals / Ride",
+        "bass" => "Bass",
+        "guitars" | "guitar" => "Guitars",
+        "lead_guitar" => "Lead Guitar",
+        "rhythm_guitar" => "Rhythm Guitar",
+        "acoustic_guitar" => "Acoustic Guitar",
+        "piano" => "Piano",
+        "synth" => "Synths & Pads",
+        "strings" => "Strings",
+        "brass" => "Brass",
+        "woodwinds" => "Woodwinds",
+        _ => "Other / Instrumental",
     }
 }
 

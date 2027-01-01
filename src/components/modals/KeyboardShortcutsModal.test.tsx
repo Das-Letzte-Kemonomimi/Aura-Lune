@@ -15,7 +15,7 @@ describe('KeyboardShortcutsModal', () => {
   });
 
   it('lists every action with its default keys', () => {
-    render(<KeyboardShortcutsModal isOpen onClose={vi.fn()} loc={loc} />);
+    render(<KeyboardShortcutsModal onClose={vi.fn()} loc={loc} />);
     for (const action of SHORTCUT_ACTIONS) {
       expect(screen.getAllByText(action.label(loc)).length).toBeGreaterThan(0);
     }
@@ -27,7 +27,7 @@ describe('KeyboardShortcutsModal', () => {
 
   it('shows a key the user changed', () => {
     localStorage.setItem('auralune_shortcuts', '{"nextTrack":"Mod+Alt+KeyN"}');
-    render(<KeyboardShortcutsModal isOpen onClose={vi.fn()} loc={loc} />);
+    render(<KeyboardShortcutsModal onClose={vi.fn()} loc={loc} />);
     expect(screen.getByText('Ctrl + Alt + N')).toBeDefined();
     expect(screen.queryByText('Ctrl + → / N')).toBeNull();
     expect(screen.getByText('Ctrl + ← / P')).toBeDefined();
@@ -37,7 +37,7 @@ describe('KeyboardShortcutsModal', () => {
     const onClose = vi.fn();
     const onOpenSettings = vi.fn((event: Event) => (event as CustomEvent<string>).detail);
     window.addEventListener(OPEN_SETTINGS_EVENT, onOpenSettings);
-    render(<KeyboardShortcutsModal isOpen onClose={onClose} loc={loc} />);
+    render(<KeyboardShortcutsModal onClose={onClose} loc={loc} />);
 
     fireEvent.click(screen.getByRole('button', { name: loc.shortcuts.customize }));
 

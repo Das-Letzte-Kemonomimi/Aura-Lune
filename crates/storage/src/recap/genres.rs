@@ -3,13 +3,12 @@
 use super::dto::TopItemDto;
 use crate::StorageError;
 use domain::genre::statistic_genres;
-use sqlx::{Row, SqliteConnection};
+use sqlx::SqliteConnection;
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
-pub(super) const GENRE_SQL: &str = r#"
-    SELECT t.genre AS name,
-           COALESCE(SUM(e.counted), 0) AS plays, SUM(e.listened_ms) AS ms
+const GENRE_SQL: &str = r#"
+    SELECT t.genre, COALESCE(SUM(e.counted), 0), SUM(e.listened_ms)
     FROM play_events e
     JOIN tracks t ON t.id = e.track_id
     WHERE e.started_at >= ?1 AND e.started_at < ?2
@@ -43,8 +42,7 @@ impl Bucket {
                     Reverse(name.as_str()),
                 )
             })
-            .map(|(name, _)| name.clone())
-            .unwrap_or_default()
+            .map_or_default(|(name, _)| name.clone())
     }
 }
 
@@ -57,21 +55,15 @@ pub(super) async fn ranked_genres(
     from: i64,
     to: i64,
 ) -> Result<Vec<(String, TopItemDto)>, StorageError> {
-    let rows = sqlx::query(GENRE_SQL)
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(GENRE_SQL)
         .bind(from)
         .bind(to)
         .fetch_all(&mut *conn)
         .await?;
 
     let mut buckets: HashMap<String, Bucket> = HashMap::new();
-    for row in rows {
-        let raw: String = row.try_get("name")?;
-        let genres = statistic_genres(&raw);
-        if genres.is_empty() {
-            continue;
-        }
-        let plays: i64 = row.try_get("plays")?;
-        let listened_ms: i64 = row.try_get("ms")?;
+    for (tag, plays, listened_ms) in rows {
+        let genres = statistic_genres(&tag);
         let count = genres.len() as i64;
         for (index, genre) in genres.into_iter().enumerate() {
             // The first genre takes the division remainder, so no millisecond is lost.
@@ -99,11 +91,8 @@ pub(super) async fn ranked_genres(
         })
         .collect();
 
-    ranked.sort_by(|(ka, a), (kb, b)| {
-        b.listened_ms
-            .cmp(&a.listened_ms)
-            .then_with(|| b.plays.cmp(&a.plays))
-            .then_with(|| ka.cmp(kb))
+    ranked.sort_by_cached_key(|(key, item)| {
+        (Reverse(item.listened_ms), Reverse(item.plays), key.clone())
     });
     Ok(ranked)
 }

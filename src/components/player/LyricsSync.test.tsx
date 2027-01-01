@@ -4,9 +4,9 @@ import { getTranslations } from '../../i18n';
 import { livePlayback } from '../../state/livePlayback';
 import { invokeMock } from '../../test/ipcMock';
 import { DesktopLyricsOverlay } from './DesktopLyricsOverlay';
-import { LyricsView, type LyricsDto } from './LyricsView';
+import { LyricsView } from './LyricsView';
 import { resetLyricReadingsForTests } from './lyricReadings';
-import { resetLyricsStoreForTests } from './lyricsStore';
+import { resetLyricsStoreForTests, type LyricsDto } from './lyricsStore';
 import { OVERLAY_POSITION_STORAGE_KEY, ROMAJI_MODE_STORAGE_KEY } from './lyricsModel';
 
 const LYRICS: LyricsDto = {
@@ -25,7 +25,6 @@ function renderPanel() {
 function renderOverlay() {
   return render(
     <DesktopLyricsOverlay
-      isOpen
       onClose={vi.fn()}
       trackTitle="Song"
       trackArtist="Artist"
@@ -44,7 +43,7 @@ const romajiChip = (view: ReturnType<typeof render>) => within(view.container).f
 
 beforeEach(() => {
   // jsdom has no layout, so no scrollTo: the panels call it to follow the active line
-  HTMLElement.prototype.scrollTo = vi.fn() as unknown as typeof HTMLElement.prototype.scrollTo;
+  HTMLElement.prototype.scrollTo = vi.fn();
   localStorage.clear();
   resetLyricsStoreForTests();
   resetLyricReadingsForTests();
@@ -94,10 +93,10 @@ describe('lyrics preferences shared between views', () => {
     const second = renderPanel();
 
     // Synced lyrics load asynchronously; both panels start with auto-scroll on
-    fireEvent.click(await within(first.container).findByTitle(t.autoScrollOn));
+    fireEvent.click(await within(first.container).findByRole('button', { name: t.autoScroll, pressed: true }));
 
     expect(localStorage.getItem('auralune_lyrics_autoscroll')).toBe('false');
-    expect(await within(second.container).findByTitle(t.autoScrollOff)).toBeTruthy();
+    expect(await within(second.container).findByRole('button', { name: t.autoScroll, pressed: false })).toBeTruthy();
   });
 
   it('shares auto-distributed timestamps between player and BigScreen and allows reverting', async () => {

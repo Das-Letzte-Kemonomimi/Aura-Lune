@@ -1,11 +1,11 @@
 import React from 'react';
-import { Check, Copy, RefreshCw, X } from '../../../components/ui/icons';
+import { Check, Copy, X } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
 import type { LibraryRefreshSummary } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
-import { Button, Card, IconButton, ProgressBar } from '../../../components/ui';
+import { Button, Card, IconButton, ProgressBar, Spinner } from '../../../components/ui';
 
-export type LibraryRefreshPanelProps = Pick<
+type LibraryRefreshPanelProps = Pick<
   LibraryViewProps,
   'loc' | 'libraryRefresh' | 'libraryRefreshSummary' | 'dismissLibraryRefreshSummary'
 > & {
@@ -40,10 +40,10 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
     const { phase, processed, total } = libraryRefresh;
     const phaseLabel = phase ? loc.library.refreshPhases[phase] : loc.library.refreshPhases.preparing;
     return (
-      <Card highlight="cyan" role="status" aria-live="polite">
+      <Card role="status" aria-live="polite">
         <div className="mb-2 flex items-center justify-between gap-3 text-ui">
           <span className="flex items-center gap-2 font-semibold">
-            <RefreshCw size={14} className="motion-safe:animate-spin" />
+            <Spinner size="sm" />
             {phaseLabel}
           </span>
           <div className="flex items-center gap-2">
@@ -59,7 +59,7 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
             )}
           </div>
         </div>
-        <ProgressBar value={total > 0 ? (processed / total) * 100 : 0} label={phaseLabel} />
+        <ProgressBar value={total > 0 ? (processed / total) * 100 : null} label={phaseLabel} />
       </Card>
     );
   }
@@ -70,10 +70,10 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
   const added = summary.quick ? summary.tags_reread : 0;
   const title = summary.quick ? loc.library.checkSummaryTitle : loc.library.refreshSummaryTitle;
   return (
-    <Card highlight="cyan">
+    <Card>
       <div className="mb-2 flex items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-ui font-semibold text-accent-green">
-          <Check size={14} />
+        <p className="flex items-center gap-2 text-ui font-semibold text-fg">
+          <Check size={14} className="text-accent-green" />
           {fmt(title, String(summary.tracks_checked))}
         </p>
         <IconButton size="sm" label={loc.common.close} onClick={dismissLibraryRefreshSummary}>

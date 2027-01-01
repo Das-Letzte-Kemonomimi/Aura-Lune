@@ -12,12 +12,15 @@ use providers::{
 
 #[test]
 fn registry_defaults_to_youtube_guest_and_lists_self_hosted_providers() {
-    let registry = ProviderRegistry::with_defaults(
+    let registry = ProviderRegistry::with_browse_cache(
         YouTubeConfig::default(),
         NavidromeConfig::default(),
         JellyfinConfig::default(),
+        None,
+        false,
     );
-    let statuses = registry.list_statuses(DEFAULT_PROVIDER_ID);
+    let all = ["youtube", "navidrome", "jellyfin"].map(str::to_string);
+    let statuses = registry.list_statuses_with_enabled(DEFAULT_PROVIDER_ID, &all);
     assert_eq!(statuses.len(), 3);
     assert_eq!(statuses[0].id, "youtube");
     assert!(statuses[0].is_default);
@@ -255,7 +258,7 @@ fn format_provider_quality_label_builds_compact_pills() {
 #[test]
 fn lru_cache_budget_prunes_oldest_audio_files_and_sidecars() {
     use providers::youtube::cache::{
-        CachedYouTubeSidecar, cached_dir_stats, prune_audio_cache_to_budget, write_sidecar_meta,
+        CachedProviderSidecar, cached_dir_stats, prune_audio_cache_to_budget, write_sidecar_meta,
     };
 
     let dir = std::env::temp_dir().join(format!(
@@ -273,7 +276,7 @@ fn lru_cache_budget_prunes_oldest_audio_files_and_sidecars() {
     write_sidecar_meta(
         &dir,
         "old1",
-        &CachedYouTubeSidecar {
+        &CachedProviderSidecar {
             title: Some("Old Track".into()),
             ..Default::default()
         },
@@ -285,7 +288,7 @@ fn lru_cache_budget_prunes_oldest_audio_files_and_sidecars() {
     write_sidecar_meta(
         &dir,
         "new1",
-        &CachedYouTubeSidecar {
+        &CachedProviderSidecar {
             title: Some("New Track".into()),
             ..Default::default()
         },
@@ -320,7 +323,7 @@ fn sanitize_cache_id_preserves_short_ids_and_avoids_collisions() {
 #[test]
 fn lru_cache_budget_zero_prunes_orphaned_sidecars_and_waveforms() {
     use providers::youtube::cache::{
-        CachedYouTubeSidecar, prune_audio_cache_to_budget, write_sidecar_meta,
+        CachedProviderSidecar, prune_audio_cache_to_budget, write_sidecar_meta,
     };
 
     let dir = std::env::temp_dir().join(format!(
@@ -336,7 +339,7 @@ fn lru_cache_budget_zero_prunes_orphaned_sidecars_and_waveforms() {
     write_sidecar_meta(
         &dir,
         "orphan1",
-        &CachedYouTubeSidecar {
+        &CachedProviderSidecar {
             title: Some("Orphan".into()),
             ..Default::default()
         },
@@ -374,7 +377,7 @@ fn browse_disk_cache_persists_categories_covers_and_isolates_scopes() {
     let scope_b = compute_scope_hash(&["youtube", "user@example.com"]);
     let cache_a = ProviderBrowseCache::new(Some(&dir), "youtube", scope_a.clone(), true);
 
-    let mut cats = vec![BrowseCategory {
+    let cats = vec![BrowseCategory {
         id: "jpop".to_string(),
         provider_id: "youtube".to_string(),
         title: "J-Pop".to_string(),
@@ -383,7 +386,7 @@ fn browse_disk_cache_persists_categories_covers_and_isolates_scopes() {
         section: Some("Genres".to_string()),
         accent_color: None,
     }];
-    cache_a.save_categories(&mut cats);
+    cache_a.save_categories(&cats);
     let cover_url = format!(
         "{}/youtube/https%3A%2F%2Fimg.example%2Fjpop.jpg",
         providers::PROVIDER_COVER_URL_PREFIX
@@ -549,15 +552,12 @@ impl providers::youtube::YtDlpRunner for ScriptedRunner {
 fn scripted_provider(
     name: &str,
     primary_error: fn() -> providers::ProviderError,
-) -> (
-    providers::YouTubeMusicProvider,
-    std::sync::Arc<ScriptedRunner>,
-) {
+) -> (YouTubeMusicProvider, std::sync::Arc<ScriptedRunner>) {
     let runner = std::sync::Arc::new(ScriptedRunner {
         calls: std::sync::Mutex::new(Vec::new()),
         primary_error,
     });
-    let provider = providers::YouTubeMusicProvider::new(YouTubeConfig {
+    let provider = YouTubeMusicProvider::new(YouTubeConfig {
         stream_cache_dir: Some(std::env::temp_dir().join(format!("auralune-test-retry-{name}"))),
         ytdlp_runner: Some(runner.clone()),
         ..Default::default()
@@ -686,7 +686,7 @@ fn stream_quality_parses_settings_and_builds_format_sort() {
 #[test]
 fn cached_stream_is_reused_only_at_the_requested_quality_or_better() {
     use providers::youtube::{
-        CachedYouTubeSidecar, StreamQuality, resolve_cached_local_stream, write_sidecar_meta,
+        CachedProviderSidecar, StreamQuality, resolve_cached_local_stream, write_sidecar_meta,
     };
 
     let dir =
@@ -701,7 +701,7 @@ fn cached_stream_is_reused_only_at_the_requested_quality_or_better() {
     write_sidecar_meta(
         &dir,
         "tiered1",
-        &CachedYouTubeSidecar {
+        &CachedProviderSidecar {
             quality: Some(StreamQuality::Balanced),
             track_gain_db: Some(-6.5),
             track_peak: Some(0.98),

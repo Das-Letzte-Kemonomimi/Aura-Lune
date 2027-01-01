@@ -9,10 +9,10 @@ async fn load_album_lookup_context(
     let Some(id) = album_id.filter(|&id| id > 0) else {
         return AlbumLookupContext::default();
     };
-    let Ok(Some(ctx)) = db.get_album_cover_context(id).await else {
-        return AlbumLookupContext::default();
-    };
-    album_lookup_context_from_storage(&ctx)
+    match db.get_album_cover_context(id).await {
+        Ok(Some(ctx)) => album_lookup_context_from_storage(&ctx),
+        _ => AlbumLookupContext::default(),
+    }
 }
 
 #[tauri::command]
@@ -21,118 +21,18 @@ pub async fn fetch_and_apply_cover(
     mbid: String,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
-    info!(
-        "Tauri command: fetch_and_apply_cover(album_id: {}, mbid: '{}')",
-        album_id, mbid
-    );
-    let path = state.cover_archive.fetch_and_cache_cover(&mbid).await?;
-    let caa_url = format!("https://coverartarchive.org/release/{mbid}/front-500");
+    info!("Tauri command: fetch_and_apply_cover(album_id: {album_id}, mbid: '{mbid}')");
     let album = state.db.get_album_by_id(album_id).await?;
-    finalize_applied_album_cover(
-        &state,
-        AppliedCover {
-            album_id,
-            path: &path,
-            mbid: Some(&mbid),
-            remote_url: Some(&caa_url),
-            artist: album.as_ref().map(|album| album.album_artist.as_str()),
-            album_title: album.as_ref().map(|album| album.title.as_str()),
-            track_id: None,
-        },
-    )
-    .await
-}
-
-#[tauri::command]
-pub async fn auto_fetch_album_cover(
-    album_id: i64,
-    album_title: String,
-    artist: String,
-    state: State<'_, AppState>,
-) -> Result<Option<String>, CommandError> {
-    info!(
-        "Tauri command: auto_fetch_album_cover('{}', '{}')",
-        album_title, artist
-    );
-    let ctx = load_album_lookup_context(&state.db, Some(album_id)).await;
-
-    // MusicBrainz first: inspect up to top 3 qualified releases in case #1 has HTTP 404 on CAA.
-    match state
-        .mb
-        .search_releases_with_context(&album_title, &artist, &ctx.sample_tracks)
-        .await
-    {
-        Ok(candidates) => {
-            let qualified = candidates
-                .into_iter()
-                .filter(|c| {
-                    let release_year = c
-                        .date
-                        .as_deref()
-                        .and_then(|d| d.get(..4))
-                        .and_then(|y| y.parse::<i64>().ok());
-                    let cand_ctx = CandidateContext {
-                        title: &c.title,
-                        artist: &c.artist,
-                        year: release_year,
-                        track_count: c.track_count,
-                        release_mbid: Some(&c.mbid),
-                    };
-                    c.score >= 85
-                        && match_score_with_context(&album_title, &artist, &ctx, &cand_ctx)
-                            >= metadata::AUTO_ACCEPT_SCORE
-                })
-                .take(3);
-
-            for best in qualified {
-                match state.cover_archive.fetch_and_cache_cover(&best.mbid).await {
-                    Ok(path) => {
-                        let caa_url = format!(
-                            "https://coverartarchive.org/release/{}/front-500",
-                            best.mbid
-                        );
-                        let url = finalize_applied_album_cover(
-                            &state,
-                            AppliedCover {
-                                album_id,
-                                path: &path,
-                                mbid: Some(&best.mbid),
-                                remote_url: Some(&caa_url),
-                                artist: Some(&artist),
-                                album_title: Some(&album_title),
-                                track_id: None,
-                            },
-                        )
-                        .await?;
-                        return Ok(Some(url));
-                    }
-                    Err(e) => {
-                        tracing::warn!("Failed to fetch the cover for MBID {}: {}", best.mbid, e);
-                    }
-                }
-            }
-        }
-        Err(e) => tracing::warn!("MusicBrainz search failed, trying other sources: {e}"),
-    }
-
-    // Deezer / Apple Music / CAA ladder, accepted only when context & metadata match.
-    let Some(found) = state
-        .cover_archive
-        .find_best_cover_for_album(&album_title, &artist, None, &ctx, Some(&state.mb))
-        .await
-    else {
-        return Ok(None);
-    };
-    let data_uri = apply_cover_url_inner(
-        &state,
+    let (album_title, artist) = album.map(|album| (album.title, album.album_artist)).unzip();
+    let target = CoverTarget {
         album_id,
-        &found.full_url,
-        Some(album_title),
-        Some(artist),
-        None,
-    )
-    .await?;
-    Ok(Some(data_uri))
+        album_title,
+        artist,
+        track_id: None,
+    };
+    let path = state.cover_archive.fetch_and_cache_cover(&mbid).await?;
+    let url = format!("https://coverartarchive.org/release/{mbid}/front-500");
+    show_album_cover(&state, target, &path, Some(&mbid), Some(&url)).await
 }
 
 #[tauri::command]

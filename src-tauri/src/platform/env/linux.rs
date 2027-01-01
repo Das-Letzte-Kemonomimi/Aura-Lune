@@ -1,47 +1,47 @@
 //! Linux/AppImage-specific environment variables, WebKit2GTK setup, and process spawning.
 
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use super::StartupEnv;
 
-pub(super) const YTDLP_BIN_NAME: &str = "yt-dlp";
-pub(super) const DENO_BIN_NAME: &str = "deno";
-pub(super) const NODE_BIN_NAMES: &[&str] = &["node", "nodejs"];
-pub(super) const EXECUTABLE_EXT: &str = "";
+pub const YTDLP_BIN_NAME: &str = "yt-dlp";
+pub const DENO_BIN_NAME: &str = "deno";
+pub const NODE_BIN_NAMES: &[&str] = &["node", "nodejs"];
+/// Executable file extension on this OS (`""` on Unix, `".exe"` on Windows).
+pub const EXECUTABLE_EXT: &str = "";
 
-/// Flatpak puts `/.flatpak-info` into every sandbox.
-pub(super) fn is_flatpak() -> bool {
+/// Whether the app runs inside a Flatpak sandbox. There, some of the app's usual jobs belong to
+/// Flatpak (updates, the desktop entry and icons, GStreamer paths) or are out of reach (the host's
+/// browser profiles). See `packaging/flatpak/README.md`.
+pub fn is_flatpak() -> bool {
+    // Flatpak puts this file into every sandbox.
     static FLATPAK: OnceLock<bool> = OnceLock::new();
     *FLATPAK.get_or_init(|| Path::new("/.flatpak-info").is_file())
 }
 
-pub(super) fn is_executable_file(path: &Path) -> bool {
+pub fn is_executable_file(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     path.is_file()
         && path
             .metadata()
-            .map(|m| m.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false)
+            .is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
 }
 
-pub(super) fn find_executable_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
+pub fn find_executable_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
     let candidate = dir.join(name);
-    super::is_executable_file(&candidate).then_some(candidate)
+    is_executable_file(&candidate).then_some(candidate)
 }
 
 /// Returns host `PATH` with any mounted `APPDIR` entries removed.
-pub(super) fn host_path_without_appdir() -> Option<OsString> {
-    let appdir = std::env::var_os("APPDIR").filter(|s| !s.is_empty());
-    let raw = std::env::var_os("PATH")?;
-    let Some(appdir_val) = appdir.as_deref() else {
-        return Some(raw);
+pub fn host_path_without_appdir() -> Option<OsString> {
+    let path = std::env::var_os("PATH")?;
+    let Some(appdir) = std::env::var_os("APPDIR").filter(|dir| !dir.is_empty()) else {
+        return Some(path);
     };
-    let appdir_path = Path::new(appdir_val);
-    let kept: Vec<PathBuf> = std::env::split_paths(&raw)
-        .filter(|p| !path_is_inside_appdir(p, appdir_path))
-        .collect();
+    let kept = std::env::split_paths(&path).filter(|entry| !entry.starts_with(&appdir));
     std::env::join_paths(kept).ok()
 }
 
@@ -96,22 +96,16 @@ pub fn bundled_gst_scanner(appdir: Option<&OsStr>) -> Option<PathBuf> {
     .find(|p| p.is_file())
 }
 
+const REGISTRY_FILE: &str = "gst-registry-appimage.bin";
+
 /// Returns an isolated GStreamer registry path for AppImage launches so the AppImage's bundled
 /// GStreamer never reads from or poisons the host's `~/.cache/gstreamer-1.0/registry.*.bin`.
 pub fn appimage_gst_registry_path(xdg_cache_home: Option<&OsStr>, home: Option<&OsStr>) -> PathBuf {
-    let base = xdg_cache_home
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            home.filter(|s| !s.is_empty())
-                .map(|h| Path::new(h).join(".cache"))
-        })
+    let set = |dir: Option<&OsStr>| dir.filter(|dir| !dir.is_empty()).map(PathBuf::from);
+    let base = set(xdg_cache_home)
+        .or_else(|| Some(set(home)?.join(".cache")))
         .unwrap_or_else(std::env::temp_dir);
-    base.join("auralune").join("gst-registry-appimage.bin")
-}
-
-fn path_is_inside_appdir(path: &Path, appdir: &Path) -> bool {
-    path == appdir || path.starts_with(appdir)
+    base.join("auralune").join(REGISTRY_FILE)
 }
 
 /// Computes `(vars_to_set, vars_to_remove)` so external host binaries (`zenity`, `xdg-open`,
@@ -125,114 +119,69 @@ where
     K: AsRef<OsStr>,
     V: AsRef<OsStr>,
 {
-    let Some(appdir_os) = appdir.filter(|s| !s.is_empty()) else {
+    let Some(appdir) = appdir.filter(|dir| !dir.is_empty()) else {
         return (Vec::new(), Vec::new());
     };
-    let appdir_path = Path::new(appdir_os);
-    let current: Vec<(OsString, OsString)> = vars
+    let current: HashMap<OsString, OsString> = vars
         .into_iter()
-        .map(|(k, v)| (k.as_ref().to_os_string(), v.as_ref().to_os_string()))
+        .map(|(name, value)| (name.as_ref().to_owned(), value.as_ref().to_owned()))
         .collect();
-
-    let find_var = |name: &str| -> Option<&OsStr> {
-        current
-            .iter()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.as_os_str())
-    };
+    let value_of = |name: &str| current.get(OsStr::new(name));
 
     let mut to_set = Vec::new();
     let mut to_remove = Vec::new();
-
     for &name in APPIMAGE_PATH_LIST_VARS {
-        let Some(raw) = find_var(name) else {
+        let Some(value) = value_of(name) else {
             continue;
         };
-        let mut had_appdir = false;
-        let kept: Vec<PathBuf> = std::env::split_paths(raw)
-            .filter(|entry| {
-                if path_is_inside_appdir(entry, appdir_path) {
-                    had_appdir = true;
-                    false
-                } else {
-                    true
-                }
-            })
-            .collect();
-        if !had_appdir {
+        let (bundled, kept): (Vec<PathBuf>, Vec<PathBuf>) =
+            std::env::split_paths(value).partition(|entry| entry.starts_with(appdir));
+        if bundled.is_empty() {
             continue;
         }
-        if kept.is_empty() {
-            to_remove.push(name);
-        } else if let Ok(joined) = std::env::join_paths(kept) {
-            to_set.push((name, joined));
-        } else {
-            to_remove.push(name);
+        match std::env::join_paths(&kept) {
+            Ok(joined) if !kept.is_empty() => to_set.push((name, joined)),
+            _ => to_remove.push(name),
         }
     }
-
-    for &name in APPIMAGE_SINGLE_PATH_VARS {
-        let Some(raw) = find_var(name) else {
-            continue;
-        };
-        if name == "GTK_THEME" || path_is_inside_appdir(Path::new(raw), appdir_path) {
-            to_remove.push(name);
-        }
-    }
-
-    for &name in APPIMAGE_RUNTIME_VARS {
-        if find_var(name).is_some() {
-            to_remove.push(name);
-        }
-    }
-
-    for name in ["GST_REGISTRY_1_0", "GST_REGISTRY"] {
-        if let Some(raw) = find_var(name)
-            && Path::new(raw).file_name() == Some(OsStr::new("gst-registry-appimage.bin"))
-        {
-            to_remove.push(name);
-        }
-    }
-
+    let is_bundled = |name: &&str| {
+        value_of(name)
+            .is_some_and(|value| *name == "GTK_THEME" || Path::new(value).starts_with(appdir))
+    };
+    to_remove.extend(APPIMAGE_SINGLE_PATH_VARS.iter().copied().filter(is_bundled));
+    let is_set = |name: &&str| value_of(name).is_some();
+    to_remove.extend(APPIMAGE_RUNTIME_VARS.iter().copied().filter(is_set));
+    let is_own_registry =
+        |name: &&str| value_of(name).is_some_and(|path| Path::new(path).ends_with(REGISTRY_FILE));
+    to_remove.extend(
+        ["GST_REGISTRY_1_0", "GST_REGISTRY"]
+            .into_iter()
+            .filter(is_own_registry),
+    );
     (to_set, to_remove)
 }
 
-/// Strips AppImage `LD_LIBRARY_PATH` and GTK/GStreamer overrides from a `std::process::Command`
-/// intended to execute a host system binary.
-pub fn strip_appimage_env(cmd: &mut std::process::Command) {
+/// Builds a `std::process::Command` for a host binary, without the libraries and the GTK and
+/// GStreamer overrides of the AppImage.
+pub fn host_command(program: impl AsRef<OsStr>) -> std::process::Command {
     let appdir = std::env::var_os("APPDIR");
     let (to_set, to_remove) = sanitize_host_env_from_iter(std::env::vars_os(), appdir.as_deref());
-    for (k, v) in to_set {
-        cmd.env(k, v);
-    }
-    for k in to_remove {
-        cmd.env_remove(k);
-    }
-}
-
-/// Strips AppImage `LD_LIBRARY_PATH` and GTK/GStreamer overrides from a `tokio::process::Command`
-/// intended to execute a host system binary.
-pub fn strip_appimage_env_tokio(cmd: &mut tokio::process::Command) {
-    let appdir = std::env::var_os("APPDIR");
-    let (to_set, to_remove) = sanitize_host_env_from_iter(std::env::vars_os(), appdir.as_deref());
-    for (k, v) in to_set {
-        cmd.env(k, v);
-    }
-    for k in to_remove {
-        cmd.env_remove(k);
-    }
-}
-
-pub(super) fn host_command(program: impl AsRef<OsStr>) -> std::process::Command {
     let mut cmd = std::process::Command::new(program);
-    strip_appimage_env(&mut cmd);
+    cmd.envs(to_set);
+    for name in to_remove {
+        cmd.env_remove(name);
+    }
     cmd
 }
 
-pub(super) fn host_tokio_command(program: impl AsRef<OsStr>) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new(program);
-    strip_appimage_env_tokio(&mut cmd);
-    cmd
+/// Starts a program nobody waits for. A thread collects its exit status, so it does not stay a
+/// zombie.
+pub fn spawn_and_reap(cmd: &mut std::process::Command) -> std::io::Result<()> {
+    let mut child = cmd.spawn()?;
+    let _ = std::thread::Builder::new()
+        .name("auralune-child-reaper".into())
+        .spawn(move || child.wait());
+    Ok(())
 }
 
 /// Niceness for background child processes: well below playback and the UI, still above batch jobs.
@@ -243,7 +192,8 @@ const IOPRIO_WHO_PROCESS: libc::c_int = 1;
 /// nothing else needs the disk.
 const IOPRIO_IDLE: libc::c_int = 3 << 13;
 
-pub(super) fn lower_child_priority(cmd: &mut tokio::process::Command) {
+/// Starts `cmd`'s child at background priority for non-interactive work.
+pub fn lower_child_priority(cmd: &mut tokio::process::Command) {
     // SAFETY: the hook runs in the forked child before `exec`. It only makes the async-signal-safe
     // `setpriority` and raw `ioprio_set` calls, allocates nothing, takes no locks and ignores
     // their results.
@@ -256,14 +206,16 @@ pub(super) fn lower_child_priority(cmd: &mut tokio::process::Command) {
     }
 }
 
-pub(super) fn lower_current_thread_priority() {
+/// Lowers the calling worker thread priority so audio decoding/playback threads win.
+pub fn lower_current_thread_priority() {
     // SAFETY: setpriority takes no pointers; on Linux, id 0 means the calling thread.
     unsafe {
         libc::setpriority(libc::PRIO_PROCESS, 0, 19);
     }
 }
 
-pub(super) async fn mark_executable(
+/// Marks a newly installed binary as executable on OSes with POSIX mode bits.
+pub async fn mark_executable(
     path: &Path,
     label: &str,
 ) -> Result<(), crate::commands::error::CommandError> {
@@ -276,7 +228,7 @@ pub(super) async fn mark_executable(
         })
 }
 
-pub(super) async fn replace_executable_file(
+pub async fn replace_executable_file(
     staged: &Path,
     target: &Path,
     label: &str,
@@ -286,7 +238,8 @@ pub(super) async fn replace_executable_file(
     })
 }
 
-pub(super) fn main_window_raw_handle(_app: &tauri::App) -> Option<isize> {
+/// Returns the native window handle integer when the OS media controls require one (Windows SMTC).
+pub fn main_window_raw_handle(_app: &tauri::App) -> Option<isize> {
     None
 }
 
@@ -304,7 +257,67 @@ fn return_large_allocations_to_the_system() {
     }
 }
 
-pub(super) fn init_environment(env: &StartupEnv) {
+/// Bundled AppImage plugins match the bundled libgstreamer/libglib ABI.
+fn use_bundled_gstreamer(env: &StartupEnv, plugins: &Path, scanner: Option<PathBuf>) {
+    env.set("GST_PLUGIN_SYSTEM_PATH_1_0", plugins);
+    env.set("GST_PLUGIN_PATH_1_0", plugins);
+    env.remove("GST_PLUGIN_SYSTEM_PATH");
+    env.remove("GST_PLUGIN_PATH");
+    for name in ["GST_PLUGIN_SCANNER_1_0", "GST_PLUGIN_SCANNER"] {
+        match &scanner {
+            Some(scanner) => env.set(name, scanner),
+            None => env.remove(name),
+        }
+    }
+}
+
+/// Fixes missing GStreamer plugins when running outside a self-contained GStreamer AppImage.
+fn find_host_gstreamer(env: &StartupEnv) {
+    let plugin_dirs: Vec<&str> = [
+        "/usr/lib/gstreamer-1.0",
+        "/usr/lib64/gstreamer-1.0",
+        "/usr/lib/x86_64-linux-gnu/gstreamer-1.0",
+        "/usr/local/lib/gstreamer-1.0",
+    ]
+    .into_iter()
+    .filter(|dir| Path::new(dir).is_dir())
+    .collect();
+    if !plugin_dirs.is_empty() {
+        let joined = plugin_dirs.join(":");
+        for var in [
+            "GST_PLUGIN_SYSTEM_PATH_1_0",
+            "GST_PLUGIN_PATH_1_0",
+            "GST_PLUGIN_PATH",
+        ] {
+            match std::env::var(var) {
+                Ok(current) if current.contains("/gstreamer-1.0") => {}
+                Ok(current) if !current.is_empty() => env.set(var, format!("{current}:{joined}")),
+                _ => env.set(var, &joined),
+            }
+        }
+    }
+    set_to_first_existing(
+        env,
+        "GST_PLUGIN_SCANNER",
+        &[
+            "/usr/lib/gstreamer-1.0/gst-plugin-scanner",
+            "/usr/lib64/gstreamer-1.0/gst-plugin-scanner",
+            "/usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner",
+            "/usr/libexec/gstreamer-1.0/gst-plugin-scanner",
+        ],
+    );
+}
+
+/// Leaves a variable alone that the user has set.
+fn set_to_first_existing(env: &StartupEnv, var: &str, paths: &[&str]) {
+    if std::env::var(var).is_err()
+        && let Some(found) = paths.iter().find(|path| Path::new(path).exists())
+    {
+        env.set(var, found);
+    }
+}
+
+pub fn init_environment(env: &StartupEnv) {
     return_large_allocations_to_the_system();
 
     // The desktop matches the window to its desktop entry by this name.
@@ -334,81 +347,37 @@ pub(super) fn init_environment(env: &StartupEnv) {
         env.set("GST_REGISTRY", &reg_path);
     }
 
-    if let Some(bundled_gst) = bundled_gst_plugins_dir(appdir.as_deref()) {
-        // Bundled AppImage plugins match the bundled libgstreamer/libglib ABI.
-        env.set("GST_PLUGIN_SYSTEM_PATH_1_0", &bundled_gst);
-        env.set("GST_PLUGIN_PATH_1_0", &bundled_gst);
-        env.remove("GST_PLUGIN_SYSTEM_PATH");
-        env.remove("GST_PLUGIN_PATH");
-
-        if let Some(scanner) = bundled_gst_scanner(appdir.as_deref()) {
-            env.set("GST_PLUGIN_SCANNER_1_0", &scanner);
-            env.set("GST_PLUGIN_SCANNER", &scanner);
-        } else {
-            env.remove("GST_PLUGIN_SCANNER_1_0");
-            env.remove("GST_PLUGIN_SCANNER");
-        }
+    if let Some(bundled) = bundled_gst_plugins_dir(appdir.as_deref()) {
+        use_bundled_gstreamer(env, &bundled, bundled_gst_scanner(appdir.as_deref()));
     } else {
-        // Fixes missing GStreamer plugins when running outside a self-contained GStreamer AppImage.
-        let host_gst_dirs = [
-            "/usr/lib/gstreamer-1.0",
-            "/usr/lib64/gstreamer-1.0",
-            "/usr/lib/x86_64-linux-gnu/gstreamer-1.0",
-            "/usr/local/lib/gstreamer-1.0",
-        ];
-        let valid_gst_dirs: Vec<&str> = host_gst_dirs
-            .into_iter()
-            .filter(|dir| Path::new(dir).is_dir())
-            .collect();
-        if !valid_gst_dirs.is_empty() {
-            let joined = valid_gst_dirs.join(":");
-            for var in [
-                "GST_PLUGIN_SYSTEM_PATH_1_0",
-                "GST_PLUGIN_PATH_1_0",
-                "GST_PLUGIN_PATH",
-            ] {
-                match std::env::var(var) {
-                    Ok(current) if current.contains("/gstreamer-1.0") => {}
-                    Ok(current) if !current.is_empty() => {
-                        env.set(var, format!("{current}:{joined}"));
-                    }
-                    _ => env.set(var, &joined),
-                }
-            }
-        }
-
-        if std::env::var("GST_PLUGIN_SCANNER").is_err() {
-            let scanner_paths = [
-                "/usr/lib/gstreamer-1.0/gst-plugin-scanner",
-                "/usr/lib64/gstreamer-1.0/gst-plugin-scanner",
-                "/usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner",
-                "/usr/libexec/gstreamer-1.0/gst-plugin-scanner",
-            ];
-            if let Some(scanner) = scanner_paths.into_iter().find(|p| Path::new(p).is_file()) {
-                env.set("GST_PLUGIN_SCANNER", scanner);
-            }
-        }
+        find_host_gstreamer(env);
     }
 
     // WebKit2GTK helper processes (WebKitNetworkProcess, WebKitWebProcess)
-    if std::env::var("WEBKIT_EXEC_PATH").is_err() {
-        let webkit_paths = [
+    set_to_first_existing(
+        env,
+        "WEBKIT_EXEC_PATH",
+        &[
             "/usr/lib/webkit2gtk-4.1",
             "/usr/lib64/webkit2gtk-4.1",
             "/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1",
             "/usr/libexec/webkit2gtk-4.1",
-        ];
-        if let Some(wp) = webkit_paths.into_iter().find(|p| Path::new(p).is_dir()) {
-            env.set("WEBKIT_EXEC_PATH", wp);
-        }
-    }
+        ],
+    );
 }
 
-pub(super) fn configure_webview(app: &tauri::App) {
+/// Applies platform-specific WebView tweaks after window creation.
+pub fn configure_webview(app: &tauri::App) {
     use tauri::Manager;
     let Some(main_window) = app.get_webview_window("main") else {
         return;
     };
+    // GTK would fill the whole window with its theme colour in software before every frame. The web
+    // page covers all of it, and on a HiDPI screen the fill takes longer than showing the page.
+    match main_window.gtk_window() {
+        Ok(gtk_window) => gtk::prelude::WidgetExt::set_app_paintable(&gtk_window, true),
+        Err(err) => tracing::warn!("Failed to turn off the GTK window background: {err}"),
+    }
     if let Err(err) = main_window.with_webview(|webview| {
         use webkit2gtk::{
             HardwareAccelerationPolicy, SecurityManagerExt, SettingsExt, WebContextExt, WebViewExt,
@@ -434,10 +403,7 @@ pub(super) fn configure_webview(app: &tauri::App) {
 
 /// GTK 3.24 turns the `suspended` state of a Wayland window into a visibility event. WebKitGTK
 /// ignores it on GTK 3, so the page cannot tell by itself (`document.hidden` stays false).
-pub(super) fn watch_window_obscured(
-    window: &tauri::WebviewWindow,
-    on_change: impl Fn(bool) + 'static,
-) {
+pub fn watch_window_obscured(window: &tauri::WebviewWindow, on_change: impl Fn(bool) + 'static) {
     use gtk::prelude::{ObjectExt, ToValue, WidgetExtManual};
 
     let gtk_window = match window.gtk_window() {

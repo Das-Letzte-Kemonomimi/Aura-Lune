@@ -97,7 +97,7 @@ impl LyricsReader {
             .iter_mut()
             .map(|token| Morpheme {
                 range: token.byte_start..token.byte_end,
-                details: token.details().iter().map(|d| d.to_string()).collect(),
+                details: token.details().iter().map(ToString::to_string).collect(),
             })
             .collect();
         Ok(join_words(line, &morphemes))

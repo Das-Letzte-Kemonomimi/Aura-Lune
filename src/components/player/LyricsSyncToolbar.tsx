@@ -34,7 +34,7 @@ export const LyricsSyncToolbar: React.FC<LyricsSyncToolbarProps> = ({
   onSaveLrc,
 }) => {
   const step = (ms: number) => (
-    <Button size="sm" onClick={() => onOffsetChange(offsetMs + ms)} className="font-mono">
+    <Button size="sm" onClick={() => onOffsetChange(offsetMs + ms)} className="font-mono tabular-nums">
       {signedMs(ms)}
     </Button>
   );
@@ -50,13 +50,13 @@ export const LyricsSyncToolbar: React.FC<LyricsSyncToolbarProps> = ({
         <span className="font-semibold text-fg-muted">{loc.lyricsView.compensation}</span>
         {step(-500)}
         {step(-100)}
-        <Badge mono tone={offsetMs !== 0 ? 'cyan' : 'neutral'}>
+        <Badge mono tone={offsetMs !== 0 ? 'purple' : 'neutral'}>
           {signedMs(offsetMs)}
         </Badge>
         {step(100)}
         {step(500)}
         {offsetMs !== 0 && (
-          <Button variant="secondary" size="sm" onClick={() => onOffsetChange(0)}>
+          <Button size="sm" onClick={() => onOffsetChange(0)}>
             {loc.lyricsView.resetOffset}
           </Button>
         )}
@@ -64,15 +64,15 @@ export const LyricsSyncToolbar: React.FC<LyricsSyncToolbarProps> = ({
 
       <div className="flex items-center gap-2">
         {canUndo && (
-          <Button variant="secondary" size="sm" onClick={onUndo}>
+          <Button size="sm" onClick={onUndo}>
             <RotateCcw /> {loc.lyricsView.undoAutoDistribute}
           </Button>
         )}
-        <Button variant="secondary" size="sm" disabled={isPlacing} onClick={onAutoDistribute}>
+        <Button size="sm" busy={isPlacing} onClick={onAutoDistribute}>
           <Wand2 /> {loc.lyricsView.autoDistribute}
         </Button>
         {onSaveLrc && (
-          <Button variant="secondary" size="sm" onClick={onSaveLrc}>
+          <Button size="sm" onClick={onSaveLrc}>
             <Save /> {loc.lyricsView.saveLrc}
           </Button>
         )}

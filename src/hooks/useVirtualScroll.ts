@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 export interface VirtualScrollOptions {
   /** Total number of items in the list */
@@ -23,7 +23,6 @@ export interface VirtualScrollResult {
   endIndex: number;
   topSpacerHeight: number;
   bottomSpacerHeight: number;
-  isVirtualizing: boolean;
   /** Scrolls a row to the middle of the container. */
   scrollToIndex: (index: number) => void;
 }
@@ -62,12 +61,7 @@ export function useVirtualScroll({
   tableRef,
   overscan = 24,
 }: VirtualScrollOptions): VirtualScrollResult {
-  const [range, setRange] = useState<{ start: number; end: number }>({
-    start: 0,
-    end: Math.min(itemCount, 50),
-  });
-
-  const rafId = useRef<number | null>(null);
+  const [range, setRange] = useState({ start: 0, end: Math.min(itemCount, 50) });
 
   const calculateRange = useCallback(() => {
     const container = containerRef.current;
@@ -87,20 +81,17 @@ export function useVirtualScroll({
     const start = Math.max(0, rawStart - overscan);
     const end = Math.min(itemCount, rawStart + visibleCount + overscan);
 
-    setRange((prev) => {
-      if (prev.start === start && prev.end === end) return prev;
-      return { start, end };
-    });
+    setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
   }, [itemCount, itemHeight, offsets, containerRef, tableRef, overscan]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
+    let frame: number | null = null;
     const onScroll = () => {
-      if (rafId.current !== null) return;
-      rafId.current = requestAnimationFrame(() => {
-        rafId.current = null;
+      frame ??= requestAnimationFrame(() => {
+        frame = null;
         calculateRange();
       });
     };
@@ -108,23 +99,15 @@ export function useVirtualScroll({
     container.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
 
-    // Initial calculation
+    // Also when the list changes (e.g. filter, search, sort): the range is updated right away.
     calculateRange();
 
     return () => {
-      if (rafId.current !== null) {
-        cancelAnimationFrame(rafId.current);
-        rafId.current = null;
-      }
+      if (frame !== null) cancelAnimationFrame(frame);
       container.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
   }, [calculateRange, containerRef]);
-
-  // When the item count changes (e.g. filter, search, sort), update the range right away
-  useEffect(() => {
-    calculateRange();
-  }, [itemCount, calculateRange]);
 
   const scrollToIndex = useCallback(
     (index: number) => {
@@ -149,7 +132,6 @@ export function useVirtualScroll({
     endIndex,
     topSpacerHeight,
     bottomSpacerHeight,
-    isVirtualizing: itemCount > 50,
     scrollToIndex,
   };
 }

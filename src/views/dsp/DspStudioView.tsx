@@ -1,56 +1,48 @@
 import React, { useState } from 'react';
 import { Activity, ChevronDown, Gauge, Power, RotateCcw, Save, Sliders, Sparkles } from '../../components/ui/icons';
 import { SpectrumVisualizer } from '../../components/player/SpectrumVisualizer';
-import { type EqualizerPreset } from '../../types/equalizer';
+import type { EqualizerPreset } from '../../types/equalizer';
 import type { DspEngineType, DspPresetRecord, PlaybackStatus } from '../../types/player';
-import { type Language, getTranslations } from '../../i18n';
+import type { Language, Translations } from '../../i18n';
 import { DspGraphicEqRack } from './sections/DspGraphicEqRack';
 import { DspPreampRack } from './sections/DspPreampRack';
 import { DspMasteringRack } from './sections/DspMasteringRack';
 import { DspPresetManager } from './sections/DspPresetManager';
 import { DspReverbPanel } from './sections/DspReverbPanel';
-import { DspRateSlider } from './sections/DspRateSlider';
-import { DspTempoSlider } from './sections/DspTempoSlider';
-import { DspPitchSlider } from './sections/DspPitchSlider';
+import { DspSpeedSliders } from './sections/DspSpeedSliders';
 import { DspEngineSelector } from './sections/DspEngineSelector';
-import { Badge, Button, Card, Chip, PageHeader, Popover, SectionHeader, ViewPage } from '../../components/ui';
+import { Button, Card, Chip, PageHeader, Popover, ScrollRow, SectionHeader, ViewPage } from '../../components/ui';
 import { cn } from '../../utils/cn';
 import { DSP_ENGINE_NAMES } from '../../utils/dspEngines';
+import { scrollBehavior } from '../../utils/prefersReducedMotion';
 
 export interface DspCombinationInfo {
-  pitchSt: number;
-  tempoRatio: number;
-  rateRatio: number;
   rateSemitones: number;
   totalPitchSemitones: number;
   totalSpeedRatio: number;
   totalKey: { camelot: string; keyName: string; centsOffset: number } | null;
   totalBpm: number | null;
-  hasPitch: boolean;
-  hasTempo: boolean;
   hasRate: boolean;
-  isCombined: boolean;
-  engine: string;
 }
 
+type CrossfeedPreset = 'Default' | 'ChuMoy' | 'JanMeier' | 'Custom';
+
 export interface DspStudioViewProps {
-  uiScale: number;
-  loc: ReturnType<typeof getTranslations>;
+  loc: Translations;
   language: Language;
-  currentLang?: Language;
   status: PlaybackStatus;
-  activeTrackKeyBpm?: { key?: string | null; bpm?: number | null; camelot?: string | null } | null;
+  activeTrackKeyBpm: { key?: string | null; bpm?: number | null; camelot?: string | null } | null;
   dspAutoStartup: boolean;
   dspDefaultEngine: DspEngineType;
   dspBlockSize: number;
   dspCombination: DspCombinationInfo;
   bassBoost: number;
-  lastBassBoostRef?: React.RefObject<number>;
+  lastBassBoostRef: React.RefObject<number>;
   stereoWidenerActive: boolean;
   stereoWidenerAmount: number;
   limiterEnabled: boolean;
   crossfeedEnabled: boolean;
-  crossfeedPreset: "Default" | "ChuMoy" | "JanMeier" | "Custom";
+  crossfeedPreset: CrossfeedPreset;
   crossfeedFcut: number;
   crossfeedFeed: number;
   reverbEnabled: boolean;
@@ -79,7 +71,7 @@ export interface DspStudioViewProps {
   handleToggleLimiter: (enabled: boolean) => void | Promise<unknown>;
   handleSetCrossfeed: (
     enabled: boolean,
-    preset: "Default" | "ChuMoy" | "JanMeier" | "Custom",
+    preset: CrossfeedPreset,
     fcut?: number,
     feed?: number
   ) => void | Promise<unknown>;
@@ -127,13 +119,13 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
   const jumpSections = [
     { id: 'dsp-engine', label: loc.dsp.engine },
     { id: 'dsp-time-pitch', label: loc.dsp.timePitchTitle },
-    { id: 'dsp-presets', label: loc.dsp.eqPresets },
+    { id: 'dsp-presets', label: loc.dsp.presetsTitle },
     { id: 'dsp-eq', label: loc.dsp.equalizer },
     { id: 'dsp-mastering', label: loc.dsp.spatialMasteringTitle },
   ] as const;
 
   const scrollToSection = (id: string) => {
-    document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    document.getElementById(id)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   };
 
   return (
@@ -168,14 +160,11 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                         {DSP_ENGINE_NAMES[dspDefaultEngine]}
                       </strong>
                     </span>
-                    <ChevronDown className={cn('size-3.5 text-fg-muted transition-transform', startupOpen && 'rotate-180')} />
+                    <ChevronDown className={cn('text-fg-muted motion-safe:transition-transform', startupOpen && 'rotate-180')} />
                   </Chip>
                 }
               >
-                <div className="flex items-center justify-between gap-2 px-1 py-0.5 text-xs text-fg-secondary">
-                  <span className="truncate">{loc.dsp.defaultEngineStartup}</span>
-                  <Badge tone={dspDefaultEngine === 'Bypass' ? 'green' : 'cyan'}>{DSP_ENGINE_NAMES[dspDefaultEngine]}</Badge>
-                </div>
+                <h3 className="px-1 py-0.5 text-xs text-fg-secondary">{loc.dsp.defaultEngineStartup}</h3>
                 <Chip
                   size="md"
                   pressed={dspAutoStartup}
@@ -186,10 +175,9 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                   <Power /> {loc.dsp.dspAutostartShort}
                 </Chip>
                 <Button
-                  variant="secondary"
                   onClick={() => {
-                    void handleSaveDspStartupDefault();
                     setStartupOpen(false);
+                    void handleSaveDspStartupDefault();
                   }}
                   className="w-full justify-start"
                 >
@@ -205,39 +193,27 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
         />
 
         {/* In-view jump navigation */}
-        <nav
-          aria-label={loc.dsp.title}
-          className="flex items-center gap-1.5 overflow-x-auto border-t border-line/60 pt-3 scrollbar-none"
-        >
-          {jumpSections.map((sec) => (
-            <Button
-              key={sec.id}
-              variant="ghost"
-              size="sm"
-              onClick={() => scrollToSection(sec.id)}
-              className="h-7 shrink-0 rounded-full px-2.5 text-xs text-fg-secondary hover:bg-white/8 hover:text-fg"
-            >
-              {sec.label}
-            </Button>
-          ))}
+        <nav aria-label={loc.dsp.title} className="border-t border-line/60 pt-3">
+          <ScrollRow className="gap-1.5">
+            {jumpSections.map((sec) => (
+              <Button key={sec.id} variant="ghost" size="sm" onClick={() => scrollToSection(sec.id)} className="shrink-0">
+                {sec.label}
+              </Button>
+            ))}
+          </ScrollRow>
         </nav>
       </Card>
 
       {/* Engine choice (Bypass / Rubber Band / SoundTouch), block size and the Bypass notice */}
       <div id="dsp-engine" className="scroll-mt-4">
-        <DspEngineSelector {...props} status={status} />
+        <DspEngineSelector {...props} />
       </div>
 
       {/* Dedicated pitch, tempo and linked playback speed category */}
       <Card id="dsp-time-pitch" variant="panel" padding="md" className="scroll-mt-4">
-        <SectionHeader
-          icon={<Gauge />}
-          title={loc.dsp.timePitchTitle}
-        />
+        <SectionHeader icon={<Gauge />} title={loc.dsp.timePitchTitle} />
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:max-xl:[&>:last-child]:col-span-2 xl:grid-cols-3">
-          <DspPitchSlider {...props} status={status} />
-          <DspTempoSlider {...props} status={status} />
-          <DspRateSlider {...props} status={status} />
+          <DspSpeedSliders {...props} />
         </div>
       </Card>
 
@@ -249,30 +225,23 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       {/* Live FFT spectrum analyser paired directly with Preamp & 10-band graphic EQ */}
       <div id="dsp-eq" className="flex scroll-mt-4 flex-col gap-4">
         <Card variant="panel" padding="sm">
-          <SectionHeader
-            icon={<Activity />}
-            title={loc.dsp.spectrumTitle}
-            actions={<span className="font-mono text-xs text-fg-muted">{loc.dsp.spectrumMeta}</span>}
-          />
+          <SectionHeader icon={<Activity />} title={loc.dsp.spectrumTitle} />
           <SpectrumVisualizer
             isPlaying={status.state === 'Playing'}
-            currentLang={props.currentLang ?? props.language}
+            currentLang={props.language}
             className="mt-2.5 h-22 w-full"
           />
         </Card>
 
         <div className="flex flex-col gap-4 md:flex-row md:items-stretch" data-testid="dsp-preamp-eq-row">
-          <DspPreampRack {...props} status={status} />
-          <DspGraphicEqRack {...props} status={status} />
+          <DspPreampRack {...props} />
+          <DspGraphicEqRack {...props} />
         </div>
       </div>
 
       {/* Spatial acoustics & mastering effects (Bass boost, widener, limiter, crossfeed & Freeverb) */}
       <Card id="dsp-mastering" variant="panel" padding="md" className="flex scroll-mt-4 flex-col gap-4">
-        <SectionHeader
-          icon={<Sparkles />}
-          title={loc.dsp.spatialMasteringTitle}
-        />
+        <SectionHeader icon={<Sparkles />} title={loc.dsp.spatialMasteringTitle} />
         <DspMasteringRack {...props} />
         <DspReverbPanel {...props} />
       </Card>

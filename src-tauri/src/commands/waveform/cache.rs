@@ -150,8 +150,7 @@ pub(crate) async fn file_mtime_secs(path: &Path) -> i64 {
         .ok()
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 /// A stored waveform of `count` buckets for this file version, from the database (by track) or

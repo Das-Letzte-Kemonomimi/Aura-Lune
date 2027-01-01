@@ -3,8 +3,8 @@ import { cn } from '../../utils/cn';
 import { Bookmark } from '../ui/icons';
 import type { WaveformMarker } from './waveformMarkers';
 
-const LOOP_CLASS = 'z-1 rounded-sm bg-accent-cyan px-1 font-mono text-xxs leading-none font-bold text-ink';
-const MARK_CLASS = 'w-4 justify-center text-lit-amber';
+const LOOP_CLASS = 'z-1 rounded-md bg-accent-cyan px-1 font-mono text-xxs leading-none font-bold text-ink hover:bg-lit-cyan';
+const MARK_CLASS = 'w-4 justify-center text-lit-amber hover:text-fg';
 
 const MARKER_CLASS: Record<WaveformMarker['kind'], string> = {
   loopA: LOOP_CLASS,
@@ -25,7 +25,7 @@ function MarkerFace({ marker }: { marker: WaveformMarker }) {
   }
 }
 
-export interface WaveformMarkerLaneProps {
+interface WaveformMarkerLaneProps {
   markers: readonly WaveformMarker[];
   durationMs: number;
   onJump: (marker: WaveformMarker) => void;
@@ -43,6 +43,7 @@ export const WaveformMarkerLane: React.FC<WaveformMarkerLaneProps> = React.memo(
         <button
           key={marker.id}
           type="button"
+          data-stationary
           onClick={() => onJump(marker)}
           onDoubleClick={onEdit && (() => onEdit(marker))}
           aria-label={marker.label}

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { installCanvasMock, type CanvasMock } from '../../test/canvasMock';
-import { drawVuDynamic, renderVuFaceLayer } from './vuFace';
+import { drawVuNeedles, renderVuFace } from './vuFace';
 import { VU_THEMES } from './vuMeterMath';
 import { isStacked } from './vuStacked';
 
@@ -20,12 +20,13 @@ describe('stacked VU dials', () => {
   });
 
   it.each([[330, 330], [280, 460], [640, 240], [20, 20]])('draws a face and needles at %ix%i', (w, h) => {
-    const layer = renderVuFaceLayer(w * 2, h * 2, w, h, VU_THEMES.sakura);
-    expect(layer?.width).toBe(w * 2);
+    const canvas = document.createElement('canvas');
+    canvas.width = w * 2;
+    canvas.height = h * 2;
+    expect(renderVuFace(canvas, w, h, VU_THEMES.sakura).width).toBe(w * 2);
     expect(mock.calls).toContain('fillText');
     mock.calls.length = 0;
-    const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
-    drawVuDynamic(ctx, w, h, channel, channel, VU_THEMES.sakura);
+    drawVuNeedles(canvas.getContext('2d')!, w, h, [channel, channel], VU_THEMES.sakura);
     expect(mock.calls.filter((c) => c === 'save').length).toBe(mock.calls.filter((c) => c === 'restore').length);
     expect(mock.calls).toContain('stroke');
   });

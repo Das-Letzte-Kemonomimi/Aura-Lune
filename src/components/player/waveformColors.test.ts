@@ -27,13 +27,13 @@ describe('resolveWaveColors', () => {
     root.setProperty('--accent-pink', '#010203');
     root.setProperty('--accent-purple', '#040506');
     root.setProperty('--accent-cyan', '#070809');
-    const colors = resolveWaveColors('var(--accent-pink)', '#ffffff', undefined);
+    const colors = resolveWaveColors();
     expect(colors.bands).toEqual({ low: [1, 2, 3], mid: [4, 5, 6], high: [7, 8, 9] });
-    expect(colors.start).toBe('#010203');
-    expect(colors.end).toBe('#ffffff');
+    expect(colors.start).toBe('rgba(1, 2, 3, 1)');
+    expect(colors.end).toBe('rgba(4, 5, 6, 1)');
   });
 
   it('falls back to the default colours without a theme', () => {
-    expect(resolveWaveColors('var(--accent-pink)', undefined, undefined)).toEqual(DEFAULT_WAVE_COLORS);
+    expect(resolveWaveColors()).toEqual(DEFAULT_WAVE_COLORS);
   });
 });

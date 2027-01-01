@@ -1,6 +1,8 @@
 //! What happens when a track ends or fails.
 
 use super::*;
+use crate::pipeline::source::is_remote;
+use crate::pipeline::track_switch::MAX_LOAD_ATTEMPTS;
 
 impl AudioEngine {
     /// End of track: handled right here, or left to the host as `PlayerEvent::EosPending` when
@@ -12,21 +14,20 @@ impl AudioEngine {
             info!("End of track during a manual track switch; the switch owns the queue");
             // The switch may fail and leave this track in place, and it ends only once.
             let mut inner = self.inner.lock_safe();
-            inner.transport.deferred_eos =
-                Some((inner.transport.source_gen, inner.transport.seek_seq));
+            inner.transport.deferred_eos = Some(self.play_point(&inner));
             return;
         }
-        if !self.defer_eos.load(Ordering::Relaxed) {
-            self.holds.begin_move(self.state() == PlaybackState::Paused);
-            self.run_eos(events);
-            return;
-        }
-        if self.eos_pending.swap(true, Ordering::SeqCst) {
+        let deferred = self.defer_eos.load(Ordering::Relaxed);
+        if deferred && self.eos_pending.swap(true, Ordering::SeqCst) {
             info!("End of track while the one before it is still pending; ignoring it");
             return;
         }
         self.holds.begin_move(self.state() == PlaybackState::Paused);
-        events.push(PlayerEvent::EosPending(self.eos_ticket()));
+        if deferred {
+            events.push(PlayerEvent::EosPending(self.eos_ticket()));
+        } else {
+            self.run_eos(events);
+        }
     }
 
     /// Catches up with the end of a track that came during a track change. If the change went
@@ -41,7 +42,7 @@ impl AudioEngine {
             let Some(ended) = inner.transport.deferred_eos.take() else {
                 return;
             };
-            ended == (inner.transport.source_gen, inner.transport.seek_seq)
+            ended == self.play_point(&inner)
         };
         if is_still_ended {
             info!("The track change failed after the track had ended; moving on from it now");
@@ -50,11 +51,9 @@ impl AudioEngine {
     }
 
     fn eos_ticket(&self) -> EosTicket {
-        let inner = self.inner.lock_safe();
         EosTicket {
             load_generation: self.load_generation.load(Ordering::SeqCst),
-            source_gen: inner.transport.source_gen,
-            seek_seq: inner.transport.seek_seq,
+            ended: self.play_point(&self.inner.lock_safe()),
         }
     }
 
@@ -69,9 +68,8 @@ impl AudioEngine {
             info!("The end of track was overtaken by a newer load, switch or seek");
             // That load may fail and leave this track in place, and it ends only once.
             let mut inner = self.inner.lock_safe();
-            let ended = (ticket.source_gen, ticket.seek_seq);
-            if ended == (inner.transport.source_gen, inner.transport.seek_seq) {
-                inner.transport.deferred_eos = Some(ended);
+            if ticket.ended == self.play_point(&inner) {
+                inner.transport.deferred_eos = Some(ticket.ended);
             }
             return Vec::new();
         }
@@ -87,10 +85,10 @@ impl AudioEngine {
             info!(
                 "'Stop After Current Track' is active; stopping the audio pipeline instead of moving to the next track"
             );
-            let old_state = self.inner.lock_safe().transport.state;
+            let old = self.state();
             let _ = self.stop();
             events.push(PlayerEvent::StateChanged {
-                old: old_state,
+                old,
                 new: PlaybackState::Stopped,
             });
             return;
@@ -105,7 +103,7 @@ impl AudioEngine {
             LoopMode::Track => self.replay_current("LoopMode::Track", events),
             // A single track outside the queue with repeat-all on.
             LoopMode::Queue if queue_is_empty => {
-                self.replay_current("LoopMode::Queue (single track)", events)
+                self.replay_current("LoopMode::Queue (single track)", events);
             }
             _ => self.advance_after_eos(events),
         }
@@ -118,58 +116,43 @@ impl AudioEngine {
             info!("{reason}: starting the stem mix over");
             match self.seek(Duration::ZERO) {
                 Ok(()) => events.push(PlayerEvent::TrackLooped),
-                Err(e) => {
-                    let message = format!("Failed to repeat the stem mix: {e}");
-                    error!("{message}");
-                    self.mark_stopped();
-                    events.push(PlayerEvent::Error(message));
-                }
+                Err(e) => self.fail(&format!("Failed to repeat the stem mix: {e}"), events),
             }
             return;
         }
-        let Some(uri) = self.inner.lock_safe().source.current_uri.clone() else {
-            warn!("{} is active, but there is no URI to repeat", reason);
+        let Some(uri) = self.current_uri() else {
+            warn!("{reason} is active, but there is no URI to repeat");
             self.mark_stopped();
             return;
         };
         // A remote track resolves over the network: the host does that, and reports what went wrong
         // (see `finish_replay`).
-        if self.defer_eos.load(Ordering::Relaxed) && uri.starts_with("auralune-provider://") {
-            info!(
-                "{}: deferring the remote repeat to the background loader",
-                reason
-            );
+        if self.defer_eos.load(Ordering::Relaxed) && is_remote(&uri) {
+            info!("{reason}: deferring the remote repeat to the background loader");
             self.mark_waiting();
             events.push(PlayerEvent::ReplayPending(uri));
             return;
         }
-        info!(
-            "{}: reloading and replaying the track from the start: {}",
-            reason, uri
-        );
+        info!("{reason}: reloading and replaying the track from the start: {uri}");
         let own_load = self.load_generation.load(Ordering::SeqCst) + 1;
         let loaded = self.load_uri_checked(&uri);
         if matches!(loaded, Ok(false)) || self.is_load_superseded(own_load) {
             info!("{reason}: the repeat was superseded by a newer selection");
             return;
         }
-        if let Err(e) = loaded {
-            let message = redact_urls(&format!("Failed to repeat track: {e}"));
-            error!("{message}");
-            self.mark_stopped();
-            events.push(PlayerEvent::Error(message));
-            return;
-        }
-        match self.start_after_move(Duration::ZERO) {
+        match loaded.and_then(|_| self.start_after_move(Duration::ZERO)) {
             Ok(true) => events.push(PlayerEvent::TrackLooped),
             Ok(false) => {}
-            Err(e) => {
-                let message = redact_urls(&format!("Failed to play repeated track: {e}"));
-                error!("{message}");
-                self.mark_stopped();
-                events.push(PlayerEvent::Error(message));
-            }
+            Err(e) => self.fail(&format!("Failed to repeat track: {e}"), events),
         }
+    }
+
+    /// Playback ends here, and the listener is told why.
+    fn fail(&self, message: &str, events: &mut Vec<PlayerEvent>) {
+        let message = redact_urls(message);
+        error!("{message}");
+        self.mark_stopped();
+        events.push(PlayerEvent::Error(message));
     }
 
     /// Whether something else has loaded or is switching tracks since the load numbered
@@ -186,12 +169,11 @@ impl AudioEngine {
     /// a repeat (`PlayerEvent::TrackLooped`): the item stays the same, so nothing else tells the
     /// host that it started over.
     fn advance_after_eos(&self, events: &mut Vec<PlayerEvent>) {
-        const MAX_ATTEMPTS: u64 = 3;
         let defer_remote = self.defer_eos.load(Ordering::Relaxed);
         let loads_before = self.load_generation.load(Ordering::SeqCst);
         let ended_id = self.current_item().map(|item| item.id);
 
-        for attempt in 1..=MAX_ATTEMPTS {
+        for attempt in 1..=MAX_LOAD_ATTEMPTS {
             let next_item = {
                 let mut queue = self.queue.lock_safe();
                 // Checked under the queue lock, so a Next pressed just now is not added on top.
@@ -209,7 +191,7 @@ impl AudioEngine {
                 };
                 return;
             };
-            if defer_remote && item.uri.starts_with("auralune-provider://") {
+            if defer_remote && is_remote(&item.uri) {
                 info!(
                     "Queue: deferring remote EOS transition to background loader: {}",
                     item.title
@@ -218,7 +200,7 @@ impl AudioEngine {
                 events.push(PlayerEvent::AdvancePending(item));
                 return;
             }
-            match self.load_uri_checked(&item.uri) {
+            let error = match self.load_uri_checked(&item.uri) {
                 Ok(false) => return,
                 Ok(true) => {
                     let started = self.start_after_move(self.fade_in_after_move());
@@ -234,25 +216,22 @@ impl AudioEngine {
                     }
                     return;
                 }
-                Err(e) => {
-                    // Each attempt is one load. Anything beyond that is the listener's own pick.
-                    if self.is_load_superseded(loads_before + attempt) {
-                        info!("Queue: automatic transition superseded by a newer selection");
-                        return;
-                    }
-                    error!(
-                        "{}",
-                        redact_urls(&format!(
-                            "Failed to load the next track after EOS ({}): {e}",
-                            item.uri
-                        ))
-                    );
-                    events.push(PlayerEvent::Error(redact_urls(&format!(
-                        "Failed to load {}: {e}",
-                        item.title
-                    ))));
-                }
+                Err(error) => error,
+            };
+            // Each attempt is one load. Anything beyond that is the listener's own pick.
+            if self.is_load_superseded(loads_before + attempt) {
+                info!("Queue: automatic transition superseded by a newer selection");
+                return;
             }
+            let message = format!(
+                "Failed to load the next track after EOS ({}): {error}",
+                item.uri
+            );
+            error!("{}", redact_urls(&message));
+            events.push(PlayerEvent::Error(redact_urls(&format!(
+                "Failed to load {}: {error}",
+                item.title
+            ))));
         }
         let _ = self.stop_unloaded();
     }
@@ -280,22 +259,12 @@ impl AudioEngine {
             return false;
         }
         self.bump_fade_generation();
-        let pipeline = {
+        {
             let mut inner = self.inner.lock_safe();
-            inner.transport.state = PlaybackState::Stopped;
+            self.end_source(&mut inner);
             inner.source.current_uri = None;
-            inner.transport.cached_duration = None;
-            inner.transport.base_media_pos = Duration::ZERO;
-            inner.transport.base_sink_pts = Duration::ZERO;
-            inner.transport.pending_seek = None;
-            inner.transport.deferred_seek_muted = false;
-            inner.transport.deferred_seek_started_at = None;
-            inner.transport.source_gen = inner.transport.source_gen.wrapping_add(1);
-            self.source_gen
-                .store(inner.transport.source_gen, Ordering::SeqCst);
-            inner.pipeline.clone()
-        };
-        let _ = self.close_output(&pipeline);
+        }
+        let _ = self.close_output();
         true
     }
 }

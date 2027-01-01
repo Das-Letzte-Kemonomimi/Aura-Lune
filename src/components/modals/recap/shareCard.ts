@@ -27,7 +27,7 @@ export interface ShareCard {
 }
 
 export function buildShareCard(recap: Recap, loc: Translations, format: StatsFormat, title: string): ShareCard {
-  const persona = derivePersonas(recap)[0];
+  const persona = derivePersonas(recap).at(0);
   const { tops } = recap;
   return {
     title,
@@ -35,7 +35,7 @@ export function buildShareCard(recap: Recap, loc: Translations, format: StatsFor
     artists: tops.artists.slice(0, LIST_LENGTH).map((artist) => artist.name),
     tracks: tops.tracks.slice(0, LIST_LENGTH).map((track) => track.name),
     minutes: format.number(Math.round(recap.totals.listened_ms / 60_000)),
-    genre: tops.genres[0]?.name ?? null,
+    genre: tops.genres.at(0)?.name ?? null,
     persona: persona ? personaTitle(loc, persona.key) : null,
     labels: {
       artists: loc.recapModal.cardTopArtists,
@@ -207,7 +207,7 @@ export async function paintShareCard(
   width: number,
   wanted: () => boolean = () => true,
 ): Promise<HTMLImageElement | null> {
-  const [cover] = await Promise.all([firstImage(card.covers), document.fonts?.ready]);
+  const [cover] = await Promise.all([firstImage(card.covers), document.fonts.ready]);
   if (!wanted()) return null;
   canvas.width = width;
   canvas.height = Math.round((width * SHARE_CARD_HEIGHT) / SHARE_CARD_WIDTH);

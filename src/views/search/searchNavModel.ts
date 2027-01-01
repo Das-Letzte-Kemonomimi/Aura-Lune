@@ -1,5 +1,5 @@
 /** Which page of the Search tab is on screen, and how far it is from the first one. */
-export interface SearchPage {
+interface SearchPage {
   /** Changes whenever another page takes over the tab. */
   key: string;
   /** 0 for browsing and results, one more for each page opened on top of them. */

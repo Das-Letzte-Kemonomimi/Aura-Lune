@@ -20,7 +20,7 @@ interface CatalogTrackRowProps {
   index: number;
   isCurrent: boolean;
   /** Its stream is being prepared after a click. */
-  isStarting?: boolean;
+  isStarting: boolean;
   /** Artwork before the title; off where every track shares it (an album page). */
   showCover?: boolean;
   /** The album joins the artist under the title, gets a column of its own, or is left out. */
@@ -30,7 +30,7 @@ interface CatalogTrackRowProps {
   onPlay: (index: number) => void;
   onQueue: (track: CatalogItem, mode: QueueInsertMode) => void;
   /** Queues the track for download; only YouTube tracks offer it. */
-  onDownload?: (target: DownloadTarget) => void;
+  onDownload: (target: DownloadTarget) => void;
 }
 
 /** A streaming track in a list: clicking anywhere on the row plays it. */
@@ -40,7 +40,7 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
   track,
   index,
   isCurrent,
-  isStarting = false,
+  isStarting,
   showCover = true,
   album = 'subline',
   playlist,
@@ -104,12 +104,12 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
 
       <span className="relative z-2 flex items-center justify-end gap-0.5 opacity-60 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
         <TrackAction label={copy.playNext} tone="neutral" onClick={() => onQueue(track, 'play_next')}>
-          <Plus />
-        </TrackAction>
-        <TrackAction label={copy.addToQueue} tone="neutral" onClick={() => onQueue(track, 'append')}>
           <ListPlus />
         </TrackAction>
-        {track.provider_id === 'youtube' && onDownload && (
+        <TrackAction label={copy.addToQueue} tone="neutral" onClick={() => onQueue(track, 'append')}>
+          <Plus />
+        </TrackAction>
+        {track.provider_id === 'youtube' && (
           <TrackDownloadButton loc={loc} track={{ kind: 'track', id: track.id, title: track.title }} onDownload={onDownload} />
         )}
         {canSyncProvider(track.provider_id) && <ServerTrackMenu loc={loc} track={track} index={index} playlist={playlist} />}

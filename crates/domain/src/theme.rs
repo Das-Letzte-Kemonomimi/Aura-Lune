@@ -66,94 +66,57 @@ pub struct Theme {
 impl Theme {
     /// Validates the theme parameters for safety and UI ranges.
     pub fn validate(&self) -> Result<(), DomainError> {
-        if self.schema_version != 1 {
-            return Err(DomainError::Validation(format!(
-                "Unsupported schema version: {}",
-                self.schema_version
-            )));
-        }
-        if self.id.trim().is_empty() {
-            return Err(DomainError::Validation(
-                "Theme ID must not be empty".to_string(),
-            ));
-        }
-        if self.name.trim().is_empty() {
-            return Err(DomainError::Validation(
-                "Theme name must not be empty".to_string(),
-            ));
-        }
-        if self.id.len() > MAX_THEME_TEXT_LEN || self.name.len() > MAX_THEME_TEXT_LEN {
-            return Err(DomainError::Validation(
-                "Theme ID and name are too long".to_string(),
-            ));
-        }
-        if let Some(name) = self.tokens.first_unsafe() {
-            return Err(DomainError::Validation(format!(
-                "The theme token '{name}' is not a plain CSS colour or shadow"
-            )));
-        }
-        if !(0.0..=0.9).contains(&self.overlay_opacity) {
-            return Err(DomainError::Validation(
-                "overlay_opacity must be within 0.0 - 0.9".to_string(),
-            ));
-        }
-        if !(0.0..=30.0).contains(&self.blur_radius) {
-            return Err(DomainError::Validation(
-                "blur_radius must be within 0.0 - 30.0 px".to_string(),
-            ));
-        }
-        Ok(())
+        let problem = if self.schema_version != 1 {
+            format!("Unsupported schema version: {}", self.schema_version)
+        } else if self.id.trim().is_empty() {
+            "Theme ID must not be empty".to_string()
+        } else if self.name.trim().is_empty() {
+            "Theme name must not be empty".to_string()
+        } else if self.id.len() > MAX_THEME_TEXT_LEN || self.name.len() > MAX_THEME_TEXT_LEN {
+            "Theme ID and name are too long".to_string()
+        } else if let Some(name) = self.tokens.first_unsafe() {
+            format!("The theme token '{name}' is not a plain CSS colour or shadow")
+        } else if !(0.0..=0.9).contains(&self.overlay_opacity) {
+            "overlay_opacity must be within 0.0 - 0.9".to_string()
+        } else if !(0.0..=30.0).contains(&self.blur_radius) {
+            "blur_radius must be within 0.0 - 30.0 px".to_string()
+        } else {
+            return Ok(());
+        };
+        Err(DomainError::Validation(problem))
     }
 }
 
 impl ThemeTokens {
-    /// Name of the first token that is more than a colour or a shadow.
-    fn first_unsafe(&self) -> Option<&'static str> {
+    /// Every token with the name of its field.
+    fn named(&mut self) -> [(&'static str, &mut String); 17] {
         [
-            ("bg_deep", &self.bg_deep),
-            ("bg_surface", &self.bg_surface),
-            ("bg_surface_hover", &self.bg_surface_hover),
-            ("bg_card", &self.bg_card),
-            ("border_subtle", &self.border_subtle),
-            ("border_accent", &self.border_accent),
-            ("accent_pink", &self.accent_pink),
-            ("accent_purple", &self.accent_purple),
-            ("accent_cyan", &self.accent_cyan),
-            ("accent_green", &self.accent_green),
-            ("accent_amber", &self.accent_amber),
-            ("text_primary", &self.text_primary),
-            ("text_secondary", &self.text_secondary),
-            ("text_muted", &self.text_muted),
-            ("text_on_accent", &self.text_on_accent),
-            ("shadow_glow", &self.shadow_glow),
-            ("shadow_card", &self.shadow_card),
+            ("bg_deep", &mut self.bg_deep),
+            ("bg_surface", &mut self.bg_surface),
+            ("bg_surface_hover", &mut self.bg_surface_hover),
+            ("bg_card", &mut self.bg_card),
+            ("border_subtle", &mut self.border_subtle),
+            ("border_accent", &mut self.border_accent),
+            ("accent_pink", &mut self.accent_pink),
+            ("accent_purple", &mut self.accent_purple),
+            ("accent_cyan", &mut self.accent_cyan),
+            ("accent_green", &mut self.accent_green),
+            ("accent_amber", &mut self.accent_amber),
+            ("text_primary", &mut self.text_primary),
+            ("text_secondary", &mut self.text_secondary),
+            ("text_muted", &mut self.text_muted),
+            ("text_on_accent", &mut self.text_on_accent),
+            ("shadow_glow", &mut self.shadow_glow),
+            ("shadow_card", &mut self.shadow_card),
         ]
-        .into_iter()
-        .find_map(|(name, value)| (!is_plain_css_value(value)).then_some(name))
     }
 
-    /// The token named like its field (`"text_muted"`), for data-driven upgrades.
-    fn get_mut(&mut self, name: &str) -> Option<&mut String> {
-        Some(match name {
-            "bg_deep" => &mut self.bg_deep,
-            "bg_surface" => &mut self.bg_surface,
-            "bg_surface_hover" => &mut self.bg_surface_hover,
-            "bg_card" => &mut self.bg_card,
-            "border_subtle" => &mut self.border_subtle,
-            "border_accent" => &mut self.border_accent,
-            "accent_pink" => &mut self.accent_pink,
-            "accent_purple" => &mut self.accent_purple,
-            "accent_cyan" => &mut self.accent_cyan,
-            "accent_green" => &mut self.accent_green,
-            "accent_amber" => &mut self.accent_amber,
-            "text_primary" => &mut self.text_primary,
-            "text_secondary" => &mut self.text_secondary,
-            "text_muted" => &mut self.text_muted,
-            "text_on_accent" => &mut self.text_on_accent,
-            "shadow_glow" => &mut self.shadow_glow,
-            "shadow_card" => &mut self.shadow_card,
-            _ => return None,
-        })
+    /// Name of the first token that is more than a colour or a shadow.
+    fn first_unsafe(&self) -> Option<&'static str> {
+        self.clone()
+            .named()
+            .into_iter()
+            .find_map(|(name, value)| (!is_plain_css_value(value)).then_some(name))
     }
 }
 
@@ -193,16 +156,12 @@ pub fn upgrade_builtin_theme(theme: &mut Theme) -> bool {
         return false;
     };
     let mut changed = false;
-    for &(_, token, retired) in RETIRED_BUILTIN_TOKENS
-        .iter()
-        .filter(|(id, _, _)| *id == theme.id)
-    {
-        let (Some(stored), Some(fresh)) =
-            (theme.tokens.get_mut(token), current.tokens.get_mut(token))
-        else {
-            continue;
-        };
-        if stored.eq_ignore_ascii_case(retired) {
+    let tokens = theme.tokens.named().into_iter().zip(current.tokens.named());
+    for ((name, stored), (_, fresh)) in tokens {
+        let is_retired = RETIRED_BUILTIN_TOKENS.iter().any(|(id, token, retired)| {
+            *id == theme.id && *token == name && stored.eq_ignore_ascii_case(retired)
+        });
+        if is_retired {
             stored.clone_from(fresh);
             changed = true;
         }

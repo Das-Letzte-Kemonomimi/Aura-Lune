@@ -28,7 +28,7 @@ afterEach(cleanup);
 function renderStudio() {
   const applyLimiter = vi.fn(async () => {});
   render(
-    <DynamicsStudioModal isOpen onClose={() => {}} currentLang="en" limiterEnabled={false} applyLimiter={applyLimiter} />,
+    <DynamicsStudioModal onClose={() => {}} currentLang="en" limiterEnabled={false} applyLimiter={applyLimiter} />,
   );
   return applyLimiter;
 }
@@ -51,10 +51,19 @@ describe('DynamicsStudioModal', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Without limiter' }));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('set_dynamics_state', expect.anything()));
 
-    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
     invokeMock.mockRejectedValueOnce(new Error('engine down'));
     fireEvent.click(screen.getByRole('button', { name: 'With limiter' }));
-    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect((await screen.findByRole('alert')).textContent).toContain('engine down');
     expect(applyLimiter).not.toHaveBeenCalled();
+  });
+
+  it('no longer marks a preset once the sound was changed by hand', async () => {
+    renderStudio();
+    const chip = await screen.findByRole('button', { name: 'With limiter' });
+    fireEvent.click(chip);
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getAllByRole('switch')[0]);
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
   });
 });

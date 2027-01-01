@@ -7,12 +7,12 @@ import { ChartTable } from './ChartTable';
 import { defaultFormat, type ChartBaseProps } from './chartTypes';
 import { maxOf } from './scale';
 
-export interface ColumnDatum {
+interface ColumnDatum {
   label: string;
   value: number;
 }
 
-export interface ColumnChartProps extends ChartBaseProps {
+interface ColumnChartProps extends ChartBaseProps {
   data: readonly ColumnDatum[];
   /** Short value written above each bar when they all have room for it (a compact number); the tooltip keeps the full value. */
   formatBarLabel?: (value: number) => string;

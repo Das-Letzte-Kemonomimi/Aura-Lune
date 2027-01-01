@@ -34,7 +34,7 @@ const cardVariants = cva('border', {
   defaultVariants: { variant: 'card', padding: 'md', interactive: false },
 });
 
-export interface CardProps extends React.ComponentProps<'div'>, VariantProps<typeof cardVariants> {
+interface CardProps extends React.ComponentProps<'div'>, VariantProps<typeof cardVariants> {
   /** Tint the card while the feature it controls is on (`false` or unset: no tint). */
   highlight?: Tone | false;
 }
@@ -49,8 +49,10 @@ export function Card({ variant, padding, interactive, highlight, className, ...p
   );
 }
 
-export interface SectionHeaderProps {
+interface SectionHeaderProps {
   title: React.ReactNode;
+  /** How many items the section holds, shown after the title. */
+  count?: number | string;
   description?: React.ReactNode;
   /** Icon shown in a tile before the title. */
   icon?: React.ReactNode;
@@ -58,21 +60,17 @@ export interface SectionHeaderProps {
   tone?: ToneOrNeutral;
   /** Controls aligned to the right of the title (buttons, a switch). */
   actions?: React.ReactNode;
-  as?: 'h2' | 'h3';
-  /** Id for the heading, e.g. to label the section with `aria-labelledby`. */
-  id?: string;
   className?: string;
 }
 
 /** Icon + heading + description row at the top of a card or settings section. */
 export function SectionHeader({
   title,
+  count,
   description,
   icon,
   tone = 'neutral',
   actions,
-  as: Heading = 'h3',
-  id,
   className,
 }: SectionHeaderProps) {
   return (
@@ -84,9 +82,10 @@ export function SectionHeader({
           </IconTile>
         )}
         <div className="min-w-0">
-          <Heading id={id} className="text-md font-bold text-fg">
+          <h3 className="text-md font-bold text-fg">
             {title}
-          </Heading>
+            {count !== undefined && <span className="ml-2 font-semibold text-fg-muted tabular-nums">{count}</span>}
+          </h3>
           {description && <p className="mt-1 text-xs text-fg-muted">{description}</p>}
         </div>
       </div>
@@ -95,43 +94,34 @@ export function SectionHeader({
   );
 }
 
-const pageHeaderTitle = cva('font-bold text-fg', {
-  variants: { size: { md: 'text-lg', lg: 'text-xl' } },
-  defaultVariants: { size: 'md' },
-});
-
-export interface PageHeaderProps extends VariantProps<typeof pageHeaderTitle> {
+interface PageHeaderProps {
   title: React.ReactNode;
   description?: React.ReactNode;
   /** Icon shown in a tinted tile before the title. */
-  icon?: React.ReactNode;
-  tone?: ToneOrNeutral;
+  icon: React.ReactNode;
   /** Buttons aligned to the right of the heading; they wrap below it on narrow windows. */
-  actions?: React.ReactNode;
-  className?: string;
+  actions: React.ReactNode;
 }
 
 /** The h2 heading at the top of a view or settings tab. */
-export function PageHeader({ title, description, icon, tone = 'purple', size, actions, className }: PageHeaderProps) {
+export function PageHeader({ title, description, icon, actions }: PageHeaderProps) {
   return (
-    <div className={cn('flex flex-wrap items-center justify-between gap-3', className)}>
-      <div className="flex min-w-0 items-center gap-3">
-        {icon && (
-          <IconTile size={size === 'lg' ? 'lg' : 'md'} tone={tone} outlined className={iconSize.pageHeader}>
-            {icon}
-          </IconTile>
-        )}
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-1 basis-72 items-center gap-3">
+        <IconTile outlined className={iconSize.pageHeader}>
+          {icon}
+        </IconTile>
         <div className="min-w-0">
-          <h2 className={pageHeaderTitle({ size })}>{title}</h2>
+          <h2 className="text-lg font-bold text-fg">{title}</h2>
           {description && <p className="mt-0.5 text-ui text-fg-secondary">{description}</p>}
         </div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      <div className="flex flex-wrap items-center gap-2">{actions}</div>
     </div>
   );
 }
 
-export interface SettingRowProps {
+interface SettingRowProps {
   title: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ReactNode;

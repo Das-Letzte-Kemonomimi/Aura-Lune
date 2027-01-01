@@ -24,7 +24,6 @@ describe('AddRadioStationModal', () => {
     const onClose = vi.fn();
     render(
       <AddRadioStationModal
-        isOpen
         currentLang="en"
         onClose={onClose}
         onSave={onSave}
@@ -59,6 +58,18 @@ describe('AddRadioStationModal', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('marks an address that is not a web link and saves nothing', () => {
+    const onSave = vi.fn();
+    render(<AddRadioStationModal currentLang="en" onClose={vi.fn()} onSave={onSave} />);
+    fireEvent.change(screen.getByPlaceholderText(/Touhou Memories Radio/i), { target: { value: 'Touhou Wave' } });
+    const url = screen.getByPlaceholderText(/stream\.server\.org/i);
+    fireEvent.change(url, { target: { value: 'example.org/stream' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Stream' }));
+    expect(url.getAttribute('aria-invalid')).toBe('true');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('deletes staged uploaded cover if the modal is cancelled', async () => {
     const storedMediaUrl = 'auralune-media://localhost/radio-cover/cafe1234.jpg';
     invokeMock.mockImplementation(async (cmd) => {
@@ -70,7 +81,6 @@ describe('AddRadioStationModal', () => {
     const onClose = vi.fn();
     render(
       <AddRadioStationModal
-        isOpen
         currentLang="en"
         onClose={onClose}
         onSave={vi.fn()}

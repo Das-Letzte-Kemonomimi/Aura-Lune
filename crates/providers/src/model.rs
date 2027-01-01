@@ -46,6 +46,22 @@ pub struct ProviderCapabilities {
     pub auth_kinds: Vec<ProviderAuthKind>,
 }
 
+impl ProviderCapabilities {
+    /// A server of the user's own, which does everything once they signed in.
+    pub(crate) fn self_hosted() -> Self {
+        Self {
+            supports_guest: false,
+            supports_sign_in: true,
+            requires_account: true,
+            supports_browse: true,
+            supports_collections: true,
+            supports_user_library: true,
+            supports_seek: true,
+            auth_kinds: vec![ProviderAuthKind::ServerCredentials],
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ProviderAuthStatus {
@@ -119,6 +135,29 @@ pub struct CatalogItem {
     pub browse_params: Option<String>,
 }
 
+impl CatalogItem {
+    /// An item of which nothing but the title is known.
+    pub(crate) fn new(
+        provider_id: &str,
+        kind: CatalogItemKind,
+        id: impl Into<String>,
+        title: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            provider_id: provider_id.to_string(),
+            kind,
+            title: title.into(),
+            subtitle: None,
+            album: None,
+            duration_ms: None,
+            cover_url: None,
+            explicit: false,
+            browse_params: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrowseCategory {
     pub id: String,
@@ -132,11 +171,52 @@ pub struct BrowseCategory {
     pub accent_color: Option<String>,
 }
 
+impl BrowseCategory {
+    /// A shelf the app offers on every server, such as the recently added albums.
+    pub(crate) fn shelf(provider_id: &str, id: &str, title: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            provider_id: provider_id.to_string(),
+            title: title.to_string(),
+            params: None,
+            cover_url: None,
+            section: Some("Discover".to_string()),
+            accent_color: None,
+        }
+    }
+
+    /// A genre of a server; `id` is what the server calls it.
+    pub(crate) fn genre(provider_id: &str, id: &str, name: &str) -> Self {
+        Self {
+            id: format!("genre:{id}"),
+            params: Some(name.to_string()),
+            section: Some("Genres".to_string()),
+            ..Self::shelf(provider_id, id, name)
+        }
+    }
+}
+
+/// The name of the genre a category stands for. Its `params` hold it; an id from elsewhere has it
+/// after `genre:`.
+pub(crate) fn genre_of<'a>(category_id: &'a str, params: Option<&'a str>) -> &'a str {
+    params.unwrap_or_else(|| category_id.strip_prefix("genre:").unwrap_or(category_id))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrowseSection {
     pub id: String,
     pub title: String,
     pub items: Vec<CatalogItem>,
+}
+
+impl BrowseSection {
+    pub(crate) fn new(id: &str, title: &str, items: Vec<CatalogItem>) -> Self {
+        Self {
+            id: id.to_string(),
+            title: title.to_string(),
+            items,
+        }
+    }
 }
 
 /// The sections of a category or of the user's library.
@@ -182,6 +262,15 @@ pub struct CollectionDetail {
     pub subtitle: Option<String>,
     pub cover_url: Option<String>,
     pub tracks: Vec<CatalogItem>,
+}
+
+impl CollectionDetail {
+    pub(crate) fn first_song_id(self) -> Result<String, ProviderError> {
+        let first = self.tracks.into_iter().next();
+        first.map(|track| track.id).ok_or_else(|| {
+            ProviderError::NotFound("No playable tracks found in collection.".to_string())
+        })
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -253,51 +342,36 @@ pub fn format_provider_quality_label(
         "youtube" => "YT",
         "navidrome" => "ND",
         "jellyfin" => "JF",
-        other => {
-            if other.is_empty() {
-                "WEB"
-            } else {
-                other
-            }
-        }
+        "" => "WEB",
+        other => other,
     };
-    let clean_codec = codec
+    let codec = codec
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("none"))
-        .map(|s| s.to_ascii_uppercase());
-    let sr_part = sample_rate_hz.filter(|&sr| sr > 0).map(|sr| {
-        if sr % 1000 == 0 {
-            format!("{}kHz", sr / 1000)
+        .map(str::to_ascii_uppercase);
+    let bitrate = bitrate_kbps.filter(|&kbps| kbps > 0);
+    let sample_rate = sample_rate_hz.filter(|&hz| hz > 0).map(|hz| {
+        if hz % 1000 == 0 {
+            format!("{}kHz", hz / 1000)
         } else {
-            let khz = (sr as f64) / 1000.0;
-            format!("{khz:.1}kHz")
+            format!("{:.1}kHz", f64::from(hz) / 1000.0)
         }
     });
-    let br_part = bitrate_kbps
-        .filter(|&br| br > 0)
-        .map(|br| format!("{br}kbps"));
-
-    let mut details = Vec::new();
-    if let Some(c) = clean_codec {
-        details.push(c);
-    }
-    if let Some(b) = br_part {
-        details.push(b);
-    }
-    if let Some(s) = sr_part {
-        details.push(s);
-    }
+    let details: Vec<String> = [
+        codec,
+        bitrate.map(|kbps| format!("{kbps}kbps")),
+        sample_rate,
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     if details.is_empty() {
         return format!("{prefix} - STREAM");
     }
-    let premium =
-        lower == "youtube" && bitrate_kbps.is_some_and(|br| br >= YOUTUBE_PREMIUM_MIN_KBPS);
-    let label = format!("{prefix} - {}", details.join(" "));
-    if premium {
-        format!("{label} · Premium")
-    } else {
-        label
-    }
+    let is_premium =
+        lower == "youtube" && bitrate.is_some_and(|kbps| kbps >= YOUTUBE_PREMIUM_MIN_KBPS);
+    let suffix = if is_premium { " · Premium" } else { "" };
+    format!("{prefix} - {}{suffix}", details.join(" "))
 }
 
 /// Builds a logical queue URI (`auralune-provider://<provider_id>/<kind>/<external_id>`).

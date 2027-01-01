@@ -46,6 +46,25 @@ struct Delivered {
     note: Option<String>,
 }
 
+impl Delivered {
+    /// `note` is more important than why the library does not have the song.
+    fn new(
+        path: PathBuf,
+        in_library: Result<Option<TrackRecord>, CommandError>,
+        note: Option<String>,
+    ) -> Self {
+        let (track, problem) = match in_library {
+            Ok(track) => (track, None),
+            Err(e) => (None, Some(e.to_string())),
+        };
+        Self {
+            path,
+            track,
+            note: note.or(problem),
+        }
+    }
+}
+
 /// A file in an attempt's folder.
 pub(super) struct StagedFile {
     /// The folder of its video. A title made of dots can put a file outside of it, and it is then
@@ -94,17 +113,14 @@ async fn write_tags(
         return;
     }
     let mut tags = download_tags(info, from_youtube, address);
-    tags.cover = covers
-        .cover(info, from_youtube.then_some(&tags))
-        .await
-        .map(|cover| cover.to_vec());
+    let cover = covers.cover(info, from_youtube.then_some(&tags)).await;
+    tags.cover = cover.map(|cover| cover.to_vec());
     let path = staged.to_path_buf();
-    let written =
-        tokio::task::spawn_blocking(move || audio_engine::write_download_tags(&path, &tags)).await;
-    match written {
-        Ok(Ok(())) => {}
-        Ok(Err(e)) => warn!("Failed to tag the download {}: {e}", staged.display()),
-        Err(e) => warn!("Tagging the download {} failed: {e}", staged.display()),
+    let written = tokio::task::spawn_blocking(move || {
+        audio_engine::write_download_tags(&path, &tags).map_err(CommandError::from)
+    });
+    if let Err(e) = written.await.unwrap_or_else(|e| Err(e.into())) {
+        warn!("Failed to tag the download {}: {e}", staged.display());
     }
 }
 
@@ -134,18 +150,14 @@ impl YtDlpDownloadManager {
         // The song stays unfinished, so the end of the run fails it.
         if !is_expected_output(&delivery.audio_fmt, &staged) {
             warn!("yt-dlp job {job_id} left {} unconverted", staged.display());
-            let mut jobs = self.jobs.lock_safe();
-            if let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) {
+            self.with_job(job_id, |job| {
                 job.find_or_insert_item(song.video_id.as_deref(), song.title.as_deref());
                 job.apply_listed_entries(song.listed_entries);
-            }
+            });
             return;
         }
 
-        let from_youtube = song
-            .page_url
-            .as_deref()
-            .map_or_else(|| is_youtube_url(&delivery.url), is_youtube_url);
+        let from_youtube = is_youtube_url(song.page_url.as_ref().unwrap_or(&delivery.url));
         let youtube_id = song.video_id.as_deref().filter(|_| from_youtube);
         let source_url = match (&song.page_url, youtube_id) {
             (Some(page), _) => page.clone(),
@@ -153,10 +165,6 @@ impl YtDlpDownloadManager {
                 format!("https://music.youtube.com/watch?v={id}")
             }
             _ => delivery.url.clone(),
-        };
-        let origin = Origin {
-            youtube_id,
-            page_url: Some(&source_url),
         };
         // Some sites give two different songs one id, such as the name of their file.
         let id = song.video_id.clone();
@@ -166,69 +174,15 @@ impl YtDlpDownloadManager {
         // Before the song leaves staging, so that a repeat compares like with like and the library
         // reads the final tags.
         if let Some(info) = &song.info {
-            write_tags(
-                &staged,
-                info,
-                from_youtube,
-                &source_url,
-                &mut delivery.covers,
-            )
-            .await;
+            let covers = &mut delivery.covers;
+            write_tags(&staged, info, from_youtube, &source_url, covers).await;
         }
 
-        // One song at a time: another job may be placing this very song, under the same names.
-        let delivered = {
-            let _placing = self.placing.lock().await;
-            let placement = place(
-                &staged,
-                &delivery.dest_dir,
-                &relative,
-                &origin,
-                &mut delivery.claimed,
-                &key,
-            )
+        let delivered = self
+            .deliver(delivery, &staged, &relative, youtube_id, &source_url, &key)
             .await;
-            match placement {
-                Placement::Placed(path) => {
-                    delivery.library_grew = true;
-                    Ok(self.import(path, &source_url, None).await)
-                }
-                Placement::Kept(path) => {
-                    // The attempt's own copy, which nothing needs.
-                    if let Err(e) = tokio::fs::remove_file(&staged).await {
-                        warn!("Failed to remove {}: {e}", staged.display());
-                    }
-                    Ok(self.keep(path).await)
-                }
-                Placement::Unfinished(path) => {
-                    let note = format!(
-                        "This song could not be put in its place, so it was saved to {}",
-                        path.display()
-                    );
-                    delivery.library_grew = true;
-                    Ok(self.import(path, &source_url, Some(note)).await)
-                }
-                Placement::Stuck(e) => {
-                    delivery.keep_staging = true;
-                    // Now, not at the end of the job: the app may be closed before then.
-                    if let Err(e) = tokio::fs::remove_file(&delivery.lock_file).await
-                        && e.kind() != std::io::ErrorKind::NotFound
-                    {
-                        warn!("Failed to remove {}: {e}", delivery.lock_file.display());
-                    }
-                    Err(format!(
-                        "This song could not be moved ({e}). It was left in {}",
-                        staged.display()
-                    ))
-                }
-            }
-        };
-        if from_youtube
-            && let Ok(Delivered {
-                track: Some(ref track),
-                ..
-            }) = delivered
-        {
+        let track = delivered.as_ref().ok().and_then(|song| song.track.as_ref());
+        if let Some(track) = track.filter(|_| from_youtube) {
             self.record_origins(job_id, &delivery.url, youtube_id, track.id)
                 .await;
             if let Some(queue) = &self.queue
@@ -238,6 +192,64 @@ impl YtDlpDownloadManager {
             }
         }
         self.record_song(job_id, &delivery.audio_fmt, song, delivered);
+    }
+
+    /// Moves a song out of staging and into the library. The error is for the user.
+    async fn deliver(
+        &self,
+        delivery: &mut Delivery,
+        staged: &Path,
+        relative: &Path,
+        youtube_id: Option<&str>,
+        source_url: &str,
+        key: &str,
+    ) -> Result<Delivered, String> {
+        let origin = Origin {
+            youtube_id,
+            page_url: Some(source_url),
+        };
+        // One song at a time: another job may be placing this very song, under the same names.
+        let _placing = self.placing.lock().await;
+        let dest_dir = &delivery.dest_dir;
+        let claimed = &mut delivery.claimed;
+        match place(staged, dest_dir, relative, &origin, claimed, key).await {
+            Placement::Placed(path) => {
+                delivery.library_grew = true;
+                let track = self.index_and_mark(&path, source_url).await;
+                Ok(Delivered::new(path, track, None))
+            }
+            Placement::Kept(path) => {
+                // The attempt's own copy, which nothing needs.
+                if let Err(e) = tokio::fs::remove_file(staged).await {
+                    warn!("Failed to remove {}: {e}", staged.display());
+                }
+                // The file that was there already and its source stay as they are.
+                let track = self.find_or_scan(&path).await;
+                Ok(Delivered::new(path, track, None))
+            }
+            Placement::Unfinished(path) => {
+                delivery.library_grew = true;
+                let track = self.index_and_mark(&path, source_url).await;
+                let note = format!(
+                    "This song could not be put in its place, so it was saved to {}",
+                    path.display()
+                );
+                Ok(Delivered::new(path, track, Some(note)))
+            }
+            Placement::Stuck(e) => {
+                delivery.keep_staging = true;
+                // Now, not at the end of the job: the app may be closed before then.
+                if let Err(e) = tokio::fs::remove_file(&delivery.lock_file).await
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    warn!("Failed to remove {}: {e}", delivery.lock_file.display());
+                }
+                Err(format!(
+                    "This song could not be moved ({e}). It was left in {}",
+                    staged.display()
+                ))
+            }
+        }
     }
 
     /// Joins the songs of an album that came in one by one: each scan saw only its own song, and
@@ -272,10 +284,8 @@ impl YtDlpDownloadManager {
         track_id: i64,
     ) {
         let is_list = self
-            .jobs
-            .lock_safe()
-            .iter()
-            .any(|j| j.id == job_id && j.is_playlist);
+            .with_job(job_id, |job| job.dto.is_playlist)
+            .unwrap_or(false);
         let requested = video_id(job_url).filter(|_| !is_list);
         let ids: Vec<&str> = reported.into_iter().chain(requested).collect();
         if let Err(e) = self
@@ -284,34 +294,6 @@ impl YtDlpDownloadManager {
             .await
         {
             warn!("Failed to record where track {track_id} came from: {e}");
-        }
-    }
-
-    /// Indexes a placed file and marks it as downloaded from `source_url`.
-    async fn import(&self, path: PathBuf, source_url: &str, note: Option<String>) -> Delivered {
-        match self.index_and_mark(&path, source_url).await {
-            Ok(track) => Delivered { path, track, note },
-            Err(e) => Delivered {
-                path,
-                track: None,
-                note: Some(note.unwrap_or_else(|| e.to_string())),
-            },
-        }
-    }
-
-    /// The library track of a file that was there already. The file and its source stay as they are.
-    async fn keep(&self, path: PathBuf) -> Delivered {
-        match self.find_or_scan(&path).await {
-            Ok(track) => Delivered {
-                path,
-                track,
-                note: None,
-            },
-            Err(e) => Delivered {
-                path,
-                track: None,
-                note: Some(e.to_string()),
-            },
         }
     }
 
@@ -383,24 +365,16 @@ impl YtDlpDownloadManager {
     }
 
     fn count_repeat(&self, job_id: &str, song: &StagedSong) {
-        let dto = {
-            let mut jobs = self.jobs.lock_safe();
-            let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
-                return;
-            };
-            let delivered = song.video_id.as_deref().is_some_and(|id| {
-                job.items.iter().any(|i| {
-                    i.video_id.as_deref() == Some(id) && i.state == DownloadJobState::Completed
-                })
-            });
-            if !delivered {
-                return;
-            }
-            job.item_for_done(song.video_id.as_deref(), None, song.listed_entries);
-            job.recompute_progress();
-            job.to_dto()
+        let Some(id) = song.video_id.as_deref() else {
+            return;
         };
-        self.emit_progress(&dto);
+        if self.with_job(job_id, |job| job.has_delivered(id)) != Some(true) {
+            return;
+        }
+        self.update_job(job_id, |job| {
+            job.item_for_done(Some(id), None, song.listed_entries);
+            job.recompute_progress();
+        });
     }
 
     fn record_song(
@@ -411,23 +385,18 @@ impl YtDlpDownloadManager {
         delivered: Result<Delivered, String>,
     ) {
         let fallback_title = song.title.clone().unwrap_or_else(|| {
-            song.path
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "Downloaded track".to_string())
+            song.path.file_stem().map_or_else(
+                || "Downloaded track".to_string(),
+                |s| s.to_string_lossy().into_owned(),
+            )
         });
 
-        let (item_dto, job_dto) = {
-            let mut jobs = self.jobs.lock_safe();
-            let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
-                return;
-            };
-            let idx = job.item_for_done(
+        let recorded = self.with_job(job_id, |job| {
+            let item = job.item_for_done(
                 song.video_id.as_deref(),
                 Some(&fallback_title),
                 song.listed_entries,
             );
-            let item = &mut job.items[idx];
             item.speed_bytes_per_sec = None;
             item.eta_seconds = Some(0);
             if let Some(title) = song.title {
@@ -435,42 +404,36 @@ impl YtDlpDownloadManager {
             } else if item.title.is_empty() {
                 item.title = fallback_title;
             }
-            let delivered = match delivered {
+            let mut finished = None;
+            match delivered {
                 Ok(delivered) => {
                     item.state = DownloadJobState::Completed;
                     item.percent = 100.0;
                     item.format = Some(imported_format_label(audio_fmt, &delivered.path));
                     item.file_path = Some(delivered.path.to_string_lossy().into_owned());
-                    if let Some(ref track) = delivered.track {
-                        item.title = track.title.clone();
+                    if let Some(track) = &delivered.track {
+                        item.title.clone_from(&track.title);
                     }
                     item.track = delivered.track;
                     item.error = delivered.note;
-                    true
+                    finished = Some(item.clone());
                 }
                 // A second copy of a song that arrived already is no loss.
-                Err(_) if item.state == DownloadJobState::Completed => false,
+                Err(_) if item.state == DownloadJobState::Completed => {}
                 Err(reason) => {
                     item.state = DownloadJobState::Failed;
                     item.error = Some(reason);
-                    false
                 }
-            };
-            let item_dto = delivered.then(|| item.to_dto());
-
-            job.completed_items = job
-                .items
-                .iter()
-                .filter(|i| i.state == DownloadJobState::Completed)
-                .count();
-            job.total_items = job.total_items.max(job.items.len());
-            job.recompute_progress();
-            (item_dto, job.to_dto())
+            }
+            job.recount();
+            (finished, job.dto.clone())
+        });
+        let Some((finished, job)) = recorded else {
+            return;
         };
-
-        if let Some(item_dto) = item_dto {
-            self.emit_item_done(job_id, &item_dto);
+        if let Some(item) = finished {
+            self.emit_item_done(job_id, &item);
         }
-        self.emit_progress(&job_dto);
+        self.emit_progress(&job);
     }
 }

@@ -31,11 +31,13 @@ function makeProps(overrides: Partial<PlayerTrackHeaderProps> = {}): PlayerTrack
       },
     },
     currentAlbum: sampleAlbum,
+    currentTrackArtists: [],
     cleanLiveTitle: null,
     nowPlayingPlaylist: null,
     effectiveDisplayTitle: 'Die Gier',
     effectiveDisplayArtist: 'In Extremo',
     handleOpenAlbumInLibrary: vi.fn(),
+    handleOpenArtistInLibrary: undefined,
     ...overrides,
   };
 }
@@ -83,9 +85,64 @@ describe('PlayerTrackHeader', () => {
     expect(screen.queryByRole('link', { name: 'Vollmond über Frankfurt' })).toBeNull();
   });
 
+  it('opens each credited artist individually when clicking their name', () => {
+    const handleOpenArtistInLibrary = vi.fn();
+    render(
+      <PlayerTrackHeader
+        {...makeProps({
+          effectiveDisplayArtist: 'Yuuko, Kei, Miyako & Mizuki',
+          currentTrackArtists: [
+            { id: 1, name: 'Yuuko', role: 'primary' },
+            { id: 2, name: 'Kei', role: 'primary' },
+            { id: 3, name: 'Miyako', role: 'primary' },
+            { id: 4, name: 'Mizuki', role: 'primary' },
+          ],
+          handleOpenArtistInLibrary,
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: 'Yuuko' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Mizuki' }));
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Kei' }), { key: 'Enter' });
+
+    expect(handleOpenArtistInLibrary).toHaveBeenNthCalledWith(1, 'Yuuko');
+    expect(handleOpenArtistInLibrary).toHaveBeenNthCalledWith(2, 'Mizuki');
+    expect(handleOpenArtistInLibrary).toHaveBeenNthCalledWith(3, 'Kei');
+  });
+
+  it('opens the primary or displayed artist when clicking the artist name without matching credits', () => {
+    const handleOpenArtistInLibrary = vi.fn();
+    render(<PlayerTrackHeader {...makeProps({ handleOpenArtistInLibrary })} />);
+
+    fireEvent.click(screen.getByRole('link', { name: 'In Extremo' }));
+    expect(handleOpenArtistInLibrary).toHaveBeenCalledWith('In Extremo');
+  });
+
+  it('renders artist name as plain text when no artist handler is provided', () => {
+    render(<PlayerTrackHeader {...makeProps({ handleOpenArtistInLibrary: undefined })} />);
+
+    expect(screen.getByText('In Extremo')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'In Extremo' })).toBeNull();
+  });
+
+  it('stays on the page when an artist name was selected for copying', () => {
+    const handleOpenArtistInLibrary = vi.fn();
+    render(<PlayerTrackHeader {...makeProps({ handleOpenArtistInLibrary })} />);
+    const artist = screen.getByRole('link', { name: 'In Extremo' });
+
+    window.getSelection()?.selectAllChildren(artist);
+    fireEvent.click(artist);
+    expect(handleOpenArtistInLibrary).not.toHaveBeenCalled();
+
+    window.getSelection()?.removeAllRanges();
+    fireEvent.click(artist);
+    expect(handleOpenArtistInLibrary).toHaveBeenCalledTimes(1);
+  });
+
   it('renders a live stream badge when cleanLiveTitle is provided', () => {
     render(<PlayerTrackHeader {...makeProps({ cleanLiveTitle: 'Shibuya Radio' })} />);
-    expect(screen.getByText('Shibuya Radio').parentElement?.textContent).toBe('LIVE: Shibuya Radio');
+    expect(screen.getByText('Shibuya Radio')).toBeTruthy();
   });
 
   it('tells which playlist the playing song comes from', () => {

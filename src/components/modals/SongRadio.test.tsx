@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import en from '../../locales/en.json';
-import type { Translations } from '../../i18n';
+import { getTranslations } from '../../i18n';
 import type { SoundAnalysisStatus } from '../../types/discovery';
+import { TestAppContexts } from '../../test/appContexts';
 import { invokeMock } from '../../test/ipcMock';
 import { requestSongRadio } from '../../state/songActions';
 import { modelFocusStore } from '../../state/settingsData';
@@ -11,11 +11,15 @@ import { fmt } from '../../utils/fmt';
 import { SongActionsHost } from './SongActionsHost';
 import { SoundAnalysisCard } from './SoundAnalysisCard';
 
-const loc = en as unknown as Translations;
+const loc = getTranslations('en');
 
 function renderHost() {
   const showMessage = vi.fn();
-  render(<SongActionsHost loc={loc} onPlay={vi.fn()} showMessage={showMessage} />);
+  render(
+    <TestAppContexts preferences={{ showMessage }}>
+      <SongActionsHost />
+    </TestAppContexts>,
+  );
   return showMessage;
 }
 

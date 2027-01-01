@@ -23,4 +23,9 @@ describe('DetailHero', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.test/a.png');
     expect(screen.queryByText('no cover')).toBeNull();
   });
+
+  it('joins the facts it has and leaves the missing ones out', () => {
+    render(<DetailHero title="Night Garden" meta={['12 tracks', false, null, '48m 2s']} />);
+    expect(screen.getByText('12 tracks').parentElement?.textContent).toBe('12 tracks·48m 2s');
+  });
 });

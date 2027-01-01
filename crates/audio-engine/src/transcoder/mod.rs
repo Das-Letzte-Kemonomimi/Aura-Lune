@@ -9,14 +9,18 @@ mod encoder;
 mod output;
 mod run;
 
+use crate::elements::{
+    RunningPipeline, clock_time, connect_audio_pad, link_chain, make, make_f32_filter, make_with,
+    pad,
+};
 use crate::error::AudioEngineError;
-use domain::transcode::{DspExportSettings, ExportFormat, TimeRange, scale_by_speed};
-use effects::link_effects;
-use encoder::link_encoder;
+use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
+use effects::effect_chain;
+use encoder::encoder_chain;
 use gst::prelude::*;
 use gstreamer as gst;
 pub use output::WhenTaken;
-use run::{run_to_end, seek_to_range};
+use run::{Progress, run_to_end, seek_to_range};
 use std::path::{Path, PathBuf};
 use tracing::{debug, error, info, warn};
 
@@ -24,51 +28,13 @@ use tracing::{debug, error, info, warn};
 pub struct Transcoder;
 
 impl Transcoder {
-    /// Converts an input file to the chosen target format (no DSP changes, whole track).
-    ///
-    /// The source file (`input_path`) stays untouched on disk.
-    pub fn transcode(
-        input_path: impl AsRef<Path>,
-        output_path: impl AsRef<Path>,
-        format: ExportFormat,
-    ) -> Result<PathBuf, AudioEngineError> {
-        Self::transcode_with_dsp(input_path, output_path, format, None, None)
-    }
-
-    /// Converts a time slice (A-B markers) of an input file to the target format.
-    pub fn transcode_range(
-        input_path: impl AsRef<Path>,
-        output_path: impl AsRef<Path>,
-        format: ExportFormat,
-        time_range: &TimeRange,
-    ) -> Result<PathBuf, AudioEngineError> {
-        Self::transcode_with_dsp(input_path, output_path, format, None, Some(time_range))
-    }
-
     /// Converts an input file to the chosen target format, optionally applying DSP parameters
     /// (pitch shift, time stretch/tempo, rate/varispeed, equalizer, reverb) and optionally cutting
     /// a time slice (markers A and B).
     ///
     /// The source file (`input_path`) ALWAYS stays untouched on disk.
-    pub fn transcode_with_dsp(
-        input_path: impl AsRef<Path>,
-        output_path: impl AsRef<Path>,
-        format: ExportFormat,
-        dsp_settings: Option<&DspExportSettings>,
-        time_range: Option<&TimeRange>,
-    ) -> Result<PathBuf, AudioEngineError> {
-        Self::transcode_with_dsp_and_progress(
-            input_path,
-            output_path,
-            format,
-            dsp_settings,
-            time_range,
-            || WhenTaken::AddNumber,
-            None::<fn(f64, u64, u64)>,
-        )
-    }
-
-    /// Variant that reports transcoding progress in real time (callback every ~150 ms).
+    ///
+    /// `progress_cb` is called every ~150 ms.
     ///
     /// The output is written to a new `<target>.partial` and gets its final name only after EOS, so an
     /// interrupted or failed export never leaves a half-written file or destroys an existing one.
@@ -88,20 +54,17 @@ impl Transcoder {
     where
         F: Fn(f64, u64, u64) + Send + 'static,
     {
-        let input_raw = input_path.as_ref();
-        let input_buf = input_raw
+        let input = input_path.as_ref();
+        let input = &input
             .to_str()
-            .filter(|s| s.starts_with("file://"))
-            .map(crate::uri::local_path);
-        let input = input_buf.as_deref().unwrap_or(input_raw);
+            .filter(|uri| uri.starts_with("file://"))
+            .map_or_else(|| input.to_path_buf(), crate::uri::local_path);
         if !input.exists() {
             return Err(AudioEngineError::FileNotFound(input.display().to_string()));
         }
 
         let output = crate::uri::local_path(&output_path.as_ref().to_string_lossy());
-        let input_canonical = input.canonicalize()?;
-        let output_resolved = Self::resolve_with_ancestor(&output);
-        if input_canonical == output_resolved {
+        if input.canonicalize()? == resolve_with_ancestor(&output) {
             return Err(AudioEngineError::Validation(
                 "The output file path must not be the same as the input file".into(),
             ));
@@ -116,13 +79,13 @@ impl Transcoder {
         partial_name.push(".partial");
         // A file that already has this name is not ours to write to or to remove.
         let partial = output::reserve(&PathBuf::from(partial_name))?;
-        let result = Self::transcode_to(
+        let result = transcode_to(
             input,
             &partial,
             format,
-            dsp_settings,
-            time_range,
-            progress_cb,
+            dsp_settings.filter(|dsp| dsp.is_active()),
+            time_range.copied().filter(TimeRange::is_active),
+            progress_cb.as_ref().map(|report| report as Progress),
         )
         .and_then(|()| {
             output::move_into_place(&partial, &output, when_taken).map_err(AudioEngineError::Io)
@@ -132,129 +95,72 @@ impl Transcoder {
         }
         result
     }
+}
 
-    fn resolve_with_ancestor(path: &Path) -> PathBuf {
-        if let Ok(canon) = path.canonicalize() {
-            return canon;
-        }
-        let mut existing = path;
-        let mut rest = Vec::new();
-        while std::fs::symlink_metadata(existing).is_err() {
-            match (existing.parent(), existing.file_name()) {
-                (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
-                    rest.push(name.to_owned());
-                    existing = parent;
-                }
-                _ => return path.to_path_buf(),
-            }
-        }
-        let mut resolved = existing
-            .canonicalize()
-            .unwrap_or_else(|_| existing.to_path_buf());
-        for part in rest.into_iter().rev() {
-            resolved.push(part);
-        }
-        resolved
+/// The real path of a file that may not exist yet: links are resolved in the part that does.
+fn resolve_with_ancestor(path: &Path) -> PathBuf {
+    if let Ok(resolved) = path.canonicalize() {
+        return resolved;
     }
-
-    fn transcode_to<F>(
-        input: &Path,
-        output: &Path,
-        format: ExportFormat,
-        dsp_settings: Option<&DspExportSettings>,
-        time_range: Option<&TimeRange>,
-        progress_cb: Option<F>,
-    ) -> Result<(), AudioEngineError>
-    where
-        F: Fn(f64, u64, u64) + Send + 'static,
-    {
-        if let Some(range) = time_range
-            && let Some(end) = range.end_ms
-            && end <= range.start_ms
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name))
+            if !parent.as_os_str().is_empty() && std::fs::symlink_metadata(path).is_err() =>
         {
-            return Err(AudioEngineError::Validation(
-                "The end time (marker B) must be greater than the start time (marker A)".into(),
-            ));
+            resolve_with_ancestor(parent).join(name)
         }
-
-        gst::init()?;
-
-        let dsp_active = dsp_settings.is_some_and(|s| s.is_active());
-        let range_active = time_range.is_some_and(|r| r.is_active());
-        info!(
-            "Starting transcoding: {} -> {} ({}) [DSP active: {}, A-B range active: {}]",
-            input.display(),
-            output.display(),
-            format.display_name(),
-            dsp_active,
-            range_active
-        );
-
-        let pipeline = gst::Pipeline::with_name("auralune-transcoder-pipeline");
-        struct PipelineGuard(gst::Pipeline);
-        impl Drop for PipelineGuard {
-            fn drop(&mut self) {
-                let _ = self.0.set_state(gst::State::Null);
-            }
-        }
-        let _pipeline_guard = PipelineGuard(pipeline.clone());
-
-        let filesrc = gst::ElementFactory::make("filesrc")
-            .property("location", input.to_str().unwrap_or_default())
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("filesrc"))?;
-
-        let decodebin = gst::ElementFactory::make("decodebin")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("decodebin"))?;
-
-        let audioconvert = gst::ElementFactory::make("audioconvert")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("audioconvert"))?;
-
-        let audioresample = gst::ElementFactory::make("audioresample")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("audioresample"))?;
-
-        let filesink = gst::ElementFactory::make("filesink")
-            .property("location", output.to_str().unwrap_or_default())
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("filesink"))?;
-
-        pipeline.add_many([
-            &filesrc,
-            &decodebin,
-            &audioconvert,
-            &audioresample,
-            &filesink,
-        ])?;
-        filesrc.link(&decodebin)?;
-
-        // Link the decodebin output to audioconvert once an audio pad appears
-        let convert_sink_pad = audioconvert
-            .static_pad("sink")
-            .ok_or_else(|| AudioEngineError::MissingElement("audioconvert.sink"))?;
-
-        crate::pads::connect_audio_pad(&decodebin, convert_sink_pad);
-
-        audioconvert.link(&audioresample)?;
-
-        let source_for_encoder = match dsp_settings.filter(|s| s.is_active()) {
-            Some(dsp) => link_effects(&pipeline, &audioresample, dsp)?,
-            None => audioresample.clone(),
-        };
-
-        link_encoder(&pipeline, &source_for_encoder, &filesink, format)?;
-
-        if let Some(range) = time_range.filter(|r| r.is_active()) {
-            seek_to_range(&pipeline, &audioresample, range)?;
-        }
-
-        let speed_ratio = dsp_settings
-            .filter(|s| s.is_active())
-            .map_or(1.0, DspExportSettings::speed_ratio);
-        run_to_end(&pipeline, time_range, speed_ratio, progress_cb)?;
-        info!("File converted and saved: {}", output.display());
-        Ok(())
+        _ => path.to_path_buf(),
     }
+}
+
+fn transcode_to(
+    input: &Path,
+    output: &Path,
+    format: ExportFormat,
+    dsp: Option<&DspExportSettings>,
+    range: Option<TimeRange>,
+    progress: Option<Progress>,
+) -> Result<(), AudioEngineError> {
+    if let Some(range) = range
+        && range.end_ms.is_some_and(|end| end <= range.start_ms)
+    {
+        return Err(AudioEngineError::Validation(
+            "The end time (marker B) must be greater than the start time (marker A)".into(),
+        ));
+    }
+
+    gst::init()?;
+    info!(
+        "Starting transcoding: {} -> {} ({}) [DSP active: {}, A-B range active: {}]",
+        input.display(),
+        output.display(),
+        format.display_name(),
+        dsp.is_some(),
+        range.is_some()
+    );
+
+    let pipeline = RunningPipeline(gst::Pipeline::with_name("auralune-transcoder-pipeline"));
+    let source = make_with("filesrc", |e| e.property("location", input))?;
+    let decoder = make("decodebin")?;
+    pipeline.add_many([&source, &decoder])?;
+    source.link(&decoder)?;
+
+    let converter = make("audioconvert")?;
+    let resampler = make("audioresample")?;
+    let mut chain = vec![converter.clone(), resampler.clone()];
+    if let Some(dsp) = dsp {
+        chain.extend(effect_chain(dsp)?);
+    }
+    chain.extend(encoder_chain(format)?);
+    chain.push(make_with("filesink", |e| e.property("location", output))?);
+    pipeline.add_many(&chain)?;
+    link_chain(&chain, "the export chain")?;
+    connect_audio_pad(&decoder, pad(&converter, "sink")?);
+
+    if let Some(range) = range {
+        seek_to_range(&pipeline, &resampler, range)?;
+    }
+    let speed_ratio = dsp.map_or(1.0, DspExportSettings::speed_ratio);
+    run_to_end(&pipeline, range, speed_ratio, progress)?;
+    info!("File converted and saved: {}", output.display());
+    Ok(())
 }

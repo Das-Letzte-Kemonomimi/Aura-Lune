@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
-import { RadioView, CURATED_RADIO_COVERS_COMMIT, type RadioStation } from './RadioView';
+import { act, render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
+import { CURATED_RADIO_COVERS_COMMIT, type RadioStation } from '../../utils/radioStation';
+import { RadioView } from './RadioView';
 import { clearPreloadedCoverCache } from '../../hooks/usePreloadedCover';
 import { invokeMock } from '../../test/ipcMock';
 import { getTranslations } from '../../i18n';
@@ -16,9 +17,9 @@ describe('RadioView', () => {
     cleanup();
   });
 
-  it('uses a 3-card grid and opens featured station websites via open_external_url', () => {
+  it('opens featured station websites via open_external_url', () => {
     const onPlayStation = vi.fn();
-    const { container } = render(
+    render(
       <RadioView
         currentLang="en"
         currentStation={null}
@@ -31,10 +32,7 @@ describe('RadioView', () => {
       />,
     );
 
-    const featuredGrid = container.querySelector('.lg\\:grid-cols-3');
-    expect(featuredGrid).toBeTruthy();
-
-    const gensokyoImg = screen.getByRole('img', { name: 'Gensokyo Radio' }) as HTMLImageElement;
+    const gensokyoImg = screen.getByRole<HTMLImageElement>('img', { name: 'Gensokyo Radio' });
     expect(gensokyoImg.getAttribute('src')).toBe('/radio-covers/gensokyo-radio.jpg');
 
     const websiteButtons = screen.getAllByRole('button', { name: 'Website' });
@@ -56,6 +54,33 @@ describe('RadioView', () => {
     );
   });
 
+  it('plays a station with a click anywhere on its card, and stops it only with the button', () => {
+    const station: RadioStation = { id: 'mine', name: 'My Station', url: 'https://radio.example/stream', genre: 'Jazz' };
+    const onPlayStation = vi.fn();
+    const onStop = vi.fn();
+    const view = (currentStation: RadioStation | null) => (
+      <RadioView
+        currentLang="en"
+        currentStation={currentStation}
+        isPlaying={currentStation !== null}
+        customStations={[station]}
+        onPlayStation={onPlayStation}
+        onStop={onStop}
+        onOpenAddModal={vi.fn()}
+        onDeleteCustomStation={vi.fn()}
+      />
+    );
+    // The card is a target for the mouse only, so it is hidden from the accessibility tree.
+    const { rerender } = render(view(null));
+    fireEvent.click(screen.getByLabelText('Play: My Station'));
+    expect(onPlayStation).toHaveBeenCalledWith(station);
+
+    rerender(view(station));
+    expect(screen.queryByLabelText('Play: My Station')).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Stop' }).slice(-1)[0]);
+    expect(onStop).toHaveBeenCalledOnce();
+  });
+
   it('shows song cover in hero card after preloading, keeping station cover and loading indicator meanwhile', async () => {
     const station: RadioStation = {
       id: 'nightwave-plaza',
@@ -71,6 +96,7 @@ describe('RadioView', () => {
       src = '';
       onload: null | (() => void) = null;
       onerror: null | (() => void) = null;
+      decode = () => Promise.resolve();
       constructor() {
         loadedImages.push(this);
       }
@@ -162,7 +188,7 @@ describe('RadioView', () => {
     expect(onDeleteCustomStation).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: loc.common.remove }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: loc.radio.deleteStation }));
     expect(onDeleteCustomStation).toHaveBeenCalledWith('custom_1');
   });
 });

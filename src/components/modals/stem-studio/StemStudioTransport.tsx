@@ -1,4 +1,3 @@
-import React from 'react';
 import { Pause, Play } from '../../ui/icons';
 import type { Translations } from '../../../i18n';
 import { useLivePositionMs } from '../../../state/livePlayback';
@@ -11,23 +10,23 @@ interface StemStudioTransportProps {
   durationMs: number;
   isPlaying: boolean;
   onPlayPause: () => void;
-  onSeek?: (positionMs: number) => void;
+  onSeek: (positionMs: number) => void;
   t: Translations;
 }
 
 /** Play/pause, position and seek bar at the bottom of the stem studio. Only this part follows the live position. */
-export const StemStudioTransport: React.FC<StemStudioTransportProps> = ({
+export function StemStudioTransport({
   currentTimeMs: givenTimeMs,
   durationMs,
   isPlaying,
   onPlayPause,
   onSeek,
   t,
-}) => {
+}: StemStudioTransportProps) {
   const currentTimeMs = useLivePositionMs(givenTimeMs);
   const elapsed = `${formatTime(currentTimeMs)} / ${formatTime(durationMs)}`;
   return (
-    <Card padding="none" className="mt-3 flex items-center justify-between rounded-2xl px-5 py-3">
+    <Card padding="row" className="flex items-center justify-between">
       <div className="flex items-center gap-3.5">
         <IconButton
           size="lg"
@@ -49,15 +48,13 @@ export const StemStudioTransport: React.FC<StemStudioTransportProps> = ({
           min={0}
           max={durationMs || 100}
           value={currentTimeMs}
-          onChange={(v) => onSeek?.(v)}
+          onChange={onSeek}
           aria-label={t.stems.seekLabel}
           aria-valuetext={elapsed}
         />
       </div>
 
-      <div className="flex items-center gap-3 text-xs text-fg-secondary">
-        <span>{t.stems.shortcutsHint}</span>
-      </div>
+      <span className="text-xs text-fg-muted">{t.stems.shortcutsHint}</span>
     </Card>
   );
-};
+}

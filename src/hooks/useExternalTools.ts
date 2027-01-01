@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../api/ipc';
 import { setSetting } from '../api/settings';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../api/tools';
 import type { ExternalToolsStatus, ToolId, ToolInstallProgress } from '../types/tools';
 import { notifyProvidersChanged } from './useProvidersConfig';
+import { useShallowMemo } from './useShallowMemo';
 import { useTauriEvent } from './useTauriEvent';
 import { useToolsUpdated } from './useToolsUpdated';
 import { toolsStatusStore } from '../state/settingsData';
@@ -18,118 +19,89 @@ import { useSnapshot } from '../state/snapshotStore';
 /** Product names; not translated. */
 export const TOOL_LABELS: Record<ToolId, string> = { yt_dlp: 'yt-dlp', deno: 'Deno' };
 
-/** Token no `useProvidersConfig` instance owns, so every instance refreshes. */
-const TOOLS_SOURCE_TOKEN = 0;
-
-export interface UseExternalToolsOptions {
-  enabled?: boolean;
-  /** Called after a successful install or removal with the tool and its new status. */
-  onChanged?: (tool: ToolId, status: ExternalToolsStatus, change: 'installed' | 'removed') => void;
-}
-
 /**
  * State and actions for Settings → External tools: the yt-dlp and Deno copies in use,
  * one-click install/update/remove of the app-managed copies, download progress, the
  * daily auto-update toggle and a manual update check.
  */
-export function useExternalTools({ enabled = true, onChanged }: UseExternalToolsOptions = {}) {
+export function useExternalTools() {
   // The last known status shows at once; the refresh on mount only updates it.
   const status = useSnapshot(toolsStatusStore);
-  const [isLoading, setIsLoading] = useState(enabled);
+  const [isLoading, setIsLoading] = useState(true);
   const [busyTool, setBusyTool] = useState<ToolId | null>(null);
   const [progress, setProgress] = useState<ToolInstallProgress | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    setIsLoading(true);
+  /** Shows the status an action answers with, or its error. Resolves to whether it worked. */
+  const run = useCallback(async (action: () => Promise<ExternalToolsStatus>): Promise<boolean> => {
+    setError(null);
     try {
-      const next = await getToolsStatus();
-      if (next) toolsStatusStore.set(next);
+      toolsStatusStore.set(await action());
+      return true;
     } catch (e: unknown) {
       setError(errorMessage(e));
-    } finally {
-      setIsLoading(false);
+      return false;
     }
   }, []);
 
-  useEffect(() => {
-    if (!enabled) return;
-    void refresh();
-  }, [enabled, refresh]);
+  const refresh = useCallback(async () => {
+    setIsLoading(true);
+    await run(getToolsStatus);
+    setIsLoading(false);
+  }, [run]);
+  useEffect(() => void refresh(), [refresh]);
 
-  useTauriEvent<ToolInstallProgress>(
-    TOOL_INSTALL_PROGRESS_EVENT,
-    (payload) => setProgress(payload),
-    enabled,
-  );
-  useToolsUpdated(enabled);
+  useTauriEvent<ToolInstallProgress>(TOOL_INSTALL_PROGRESS_EVENT, setProgress);
+  useToolsUpdated();
 
-  const runChange = useCallback(
-    async (tool: ToolId, change: 'installed' | 'removed') => {
+  const change = useCallback(
+    async (tool: ToolId, action: (tool: ToolId) => Promise<ExternalToolsStatus>) => {
       setBusyTool(tool);
       setProgress(null);
-      setError(null);
-      try {
-        const next = change === 'installed' ? await installTool(tool) : await removeTool(tool);
-        toolsStatusStore.set(next);
-        // Provider limitations (the YouTube banner) depend on the tools in use.
-        notifyProvidersChanged(TOOLS_SOURCE_TOKEN);
-        onChanged?.(tool, next, change);
-        return true;
-      } catch (e: unknown) {
-        setError(errorMessage(e));
-        return false;
-      } finally {
-        setBusyTool(null);
-        setProgress(null);
-      }
+      const isDone = await run(() => action(tool));
+      // Provider limitations (the YouTube banner) depend on the tools in use.
+      if (isDone) notifyProvidersChanged();
+      setBusyTool(null);
+      setProgress(null);
+      return isDone;
     },
-    [onChanged],
+    [run],
   );
-
-  const install = useCallback((tool: ToolId) => runChange(tool, 'installed'), [runChange]);
-  const remove = useCallback((tool: ToolId) => runChange(tool, 'removed'), [runChange]);
+  const install = useCallback((tool: ToolId) => change(tool, installTool), [change]);
+  const remove = useCallback((tool: ToolId) => change(tool, removeTool), [change]);
 
   const checkUpdates = useCallback(async () => {
     setIsChecking(true);
-    setError(null);
-    try {
-      toolsStatusStore.set(await checkToolUpdates());
-    } catch (e: unknown) {
-      setError(errorMessage(e));
-    } finally {
-      setIsChecking(false);
-    }
-  }, []);
+    await run(checkToolUpdates);
+    setIsChecking(false);
+  }, [run]);
 
   const setAutoUpdate = useCallback(async (autoUpdate: boolean) => {
+    const show = (isOn: boolean) => toolsStatusStore.set((prev) => prev && { ...prev, auto_update: isOn });
     setError(null);
-    toolsStatusStore.set((prev) => prev && { ...prev, auto_update: autoUpdate });
+    show(autoUpdate);
     try {
       await setSetting('tools_auto_update', String(autoUpdate));
     } catch (e: unknown) {
-      toolsStatusStore.set((prev) => prev && { ...prev, auto_update: !autoUpdate });
+      show(!autoUpdate);
       setError(errorMessage(e));
     }
   }, []);
 
-  return useMemo(
-    () => ({
-      status,
-      isLoading,
-      busyTool,
-      progress,
-      isChecking,
-      error,
-      refresh,
-      install,
-      remove,
-      checkUpdates,
-      setAutoUpdate,
-    }),
-    [status, isLoading, busyTool, progress, isChecking, error, refresh, install, remove, checkUpdates, setAutoUpdate],
-  );
+  return useShallowMemo({
+    status,
+    isLoading,
+    busyTool,
+    progress,
+    isChecking,
+    error,
+    refresh,
+    install,
+    remove,
+    checkUpdates,
+    setAutoUpdate,
+  });
 }
 
 /** Download percentage for the tool being installed, or `null` when the size is unknown. */

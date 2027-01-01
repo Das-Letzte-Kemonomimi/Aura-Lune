@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
 import type { Playlist } from '../../types/playlist';
 import {
-  computeCollectionSummary,
   computePlaylistDetailStats,
   deduplicateTrackIds,
   deriveLivePlaylistCovers,
@@ -49,14 +48,6 @@ function makeTrack(overrides: Partial<TrackRecord> & { id: number; title: string
 }
 
 describe('playlistModel', () => {
-  it('computes collection summary totals across playlists', () => {
-    const summary = computeCollectionSummary([
-      makePlaylist({ id: 1, name: 'A', track_count: 4, total_duration_ms: 600_000 }),
-      makePlaylist({ id: 2, name: 'B', track_count: 6, total_duration_ms: 900_000 }),
-    ]);
-    expect(summary).toEqual({ playlistCount: 2, totalTracks: 10, totalDurationMs: 1_500_000 });
-  });
-
   it('filters by name/description/artists and sorts pinned playlists first', () => {
     const pls = [
       makePlaylist({ id: 1, name: 'Chill Beats', updated_at: 300, preview_artists: ['Nujabes'], pinned: false }),

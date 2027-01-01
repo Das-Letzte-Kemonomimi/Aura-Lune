@@ -1,10 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act, fireEvent, cleanup, screen, within } from '@testing-library/react';
-import { BigScreenView, type BigScreenViewProps } from './BigScreenView';
+import { NO_ZOOM_DATA } from '../../components/player/waveformDetail';
+import { BigScreenView } from './BigScreenView';
+import type { BigScreenViewProps } from './bigscreen/bigScreenTypes';
+import { getTranslations } from '../../i18n';
 import { installCanvasMock } from '../../test/canvasMock';
 import { invokeMock } from '../../test/ipcMock';
 import { resetLyricsStoreForTests } from '../../components/player/lyricsStore';
-import { DEFAULT_PLAYBACK_STATUS, type PlaybackStatus } from '../../types/player';
+import { DEFAULT_PLAYBACK_STATUS, type AlbumRecord, type PlaybackStatus, type TrackRecord } from '../../types/player';
 import type { PlaybackQueue } from '../../types/queue';
 
 const makeStatus = (overrides: Partial<PlaybackStatus> = {}): PlaybackStatus => ({
@@ -34,59 +37,91 @@ const EMPTY_QUEUE: PlaybackQueue = {
   shuffle_cursor: 0,
 };
 
-const makeProps = (overrides: Partial<BigScreenViewProps> = {}): BigScreenViewProps => ({
+const TRACK = {
+  id: 7,
   title: 'Test Track',
   artist: 'Test Artist',
-  album: 'Test Album',
-  trackPath: '/music/song.flac',
+  path: '/music/song.flac',
+  is_favorite: false,
+} as TrackRecord;
+
+const makeProps = (overrides: Partial<BigScreenViewProps> = {}): BigScreenViewProps => ({
+  loc: getTranslations('en'),
+  language: 'en',
+  effectiveDisplayTitle: 'Test Track',
+  effectiveDisplayArtist: 'Test Artist',
   status: makeStatus(),
+  filePath: '/music/song.flac',
   currentPlayingTrack: null,
   currentAlbum: null,
+  currentTrackArtists: [],
+  albums: [],
+  currentCover: null,
+  isCoverLoading: false,
+  cleanLiveTitle: null,
+  nowPlayingPlaylist: null,
   activeTrackKeyBpm: null,
   dspCombination: {
-    pitchSt: 0,
-    tempoRatio: 1,
-    rateRatio: 1,
     rateSemitones: 0,
     totalPitchSemitones: 0,
     totalSpeedRatio: 1,
     totalKey: null,
     totalBpm: null,
-    hasPitch: false,
-    hasTempo: false,
     hasRate: false,
-    isCombined: false,
-    engine: 'Bypass',
   },
+  dspBadgeTitle: '',
+  activeDspVibe: null,
+  trackWaveformPeaks: null,
+  trackWaveformBands: null,
+  trackWaveformZoom: NO_ZOOM_DATA,
+  isWaveformLoading: false,
+  loopPointA: null,
+  loopPointB: null,
+  currentBookmark: null,
+  currentTrackBookmarks: [],
   queue: EMPTY_QUEUE,
-  visualMode: 'cover',
-  onVisualModeChange: () => {},
+  nowPlayingVisualMode: 'cover',
   vinylRpm: 33,
-  onVinylRpmChange: () => {},
   tapeType: 'TYPE_II',
-  onTapeTypeChange: () => {},
   tapeSpeed: '7.5',
-  onTapeSpeedChange: () => {},
+  ambienceMode: 'off',
+  ambienceOpacity: 0.5,
+  volumeUnit: 'percent',
   sleepTimerRemainingSec: null,
   sleepTimerTargetMode: null,
-  setIsAudioPathModalOpen: () => {},
-  setIsLoopEditorOpen: () => {},
-  handleToggleStopAfterCurrent: () => {},
-  handleCancelSleepTimer: () => {},
-  handleOpenAlbumInLibrary: () => {},
-  showMessage: () => {},
-  onToggleVolumeUnit: () => {},
-  onToggleShuffle: () => {},
-  onCycleLoopMode: () => {},
-  onOpenLoFiModal: () => {},
-  onPlayPause: () => {},
-  onPrev: () => {},
-  onNext: () => {},
-  onSeek: () => {},
-  onVolumeChange: () => {},
-  onToggleMute: () => {},
   formatVolumeValue: (g: number) => `${Math.round(g * 100)}%`,
-  onClose: () => {},
+  handleSelectNowPlayingVisualMode: vi.fn(),
+  handleSelectVinylRpm: vi.fn(),
+  handleSelectTapeType: vi.fn(),
+  handleSelectTapeSpeed: vi.fn(),
+  handleApplyDspVibe: vi.fn(),
+  setIsAudioPathModalOpen: vi.fn(),
+  setIsLoFiModalOpen: vi.fn(),
+  setIsLoopEditorOpen: vi.fn(),
+  handleToggleStopAfterCurrent: vi.fn(),
+  handleCancelSleepTimer: vi.fn(),
+  handleOpenAlbumInLibrary: vi.fn(),
+  handleOpenArtistInLibrary: undefined,
+  handleOpenCoverPicker: vi.fn(),
+  handleUploadCustomCoverDirect: vi.fn(),
+  handleOpenCreateStemProject: vi.fn(),
+  showMessage: vi.fn(),
+  handleToggleVolumeUnit: vi.fn(),
+  handleToggleShuffle: vi.fn(),
+  handleCycleLoopMode: vi.fn(),
+  handlePlayQueueIndex: vi.fn(),
+  handleSaveBookmark: vi.fn(),
+  handleToggleFavorite: vi.fn(),
+  handlePlayPause: vi.fn(),
+  handlePrevious: vi.fn(),
+  handleNext: vi.fn(),
+  handleSeek: vi.fn(),
+  handleSeekPreview: vi.fn(),
+  handleSeekCommit: vi.fn(),
+  handleSeekCancel: vi.fn(),
+  handleVolumeChange: vi.fn(),
+  handleToggleMute: vi.fn(),
+  onClose: vi.fn(),
   ...overrides,
 });
 
@@ -110,7 +145,7 @@ describe('BigScreenView HUD visibility timer & guards', () => {
     const makeTickProps = (posMs: number) =>
       makeProps({
         status: makeStatus({ position_ms: posMs }),
-        onPlayPause: () => onPlayPause(),
+        handlePlayPause: () => onPlayPause(),
         onClose: () => onClose(),
       });
 
@@ -199,9 +234,9 @@ describe('BigScreenView HUD visibility timer & guards', () => {
       <BigScreenView
         {...makeProps({
           onClose,
-          onSeek,
-          onSeekCommit,
-          waveformPeaks: [0.2, 0.5, 0.8, 0.4, 0.6],
+          handleSeek: onSeek,
+          handleSeekCommit: onSeekCommit,
+          trackWaveformPeaks: [0.2, 0.5, 0.8, 0.4, 0.6],
         })}
       />,
     );
@@ -257,7 +292,7 @@ describe('BigScreenView showcase, queue & shortcuts', () => {
 
   it('cycles all 4 visual showcase modes (Cover, Vinyl, Tape, VU Meter) and invokes controlled handler', () => {
     const onVisualModeChange = vi.fn();
-    render(<BigScreenView {...makeProps({ visualMode: 'cover', onVisualModeChange })} />);
+    render(<BigScreenView {...makeProps({ nowPlayingVisualMode: 'cover', handleSelectNowPlayingVisualMode: onVisualModeChange })} />);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Vinyl' }));
     expect(onVisualModeChange).toHaveBeenCalledWith('turntable');
@@ -294,17 +329,49 @@ describe('BigScreenView showcase, queue & shortcuts', () => {
     expect(setIsAudioPathModalOpen).toHaveBeenCalledWith(true);
   });
 
-  it('offers cover actions in the More menu, but not for radio', () => {
-    const onMatchCover = vi.fn();
-    const props = makeProps({ onMatchCover, onUploadCover: vi.fn(), onCreateStemProject: vi.fn() });
+  const RADIO = {
+    id: 'radio-1',
+    track_id: null,
+    uri: 'https://radio.example/stream.mp3',
+    title: 'Radio Stream',
+    artist: 'Station',
+    album: null,
+    duration_ms: 0,
+  };
+  const ALBUM: AlbumRecord = { id: 4, title: 'Bonsai', album_artist: 'imase', year: null, cover_path: null, release_mbid: null };
+  const menuItems = () => screen.getAllByRole('menuitem').map((item) => item.textContent);
+
+  it('offers cover actions in the More menu, but not for radio or a song without an album', () => {
+    const handleOpenCoverPicker = vi.fn();
+    const props = makeProps({ handleOpenCoverPicker });
     const { rerender } = render(<BigScreenView {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Match Cover' }));
-    expect(onMatchCover).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull();
+    // A stand-in for an album the library does not have.
+    expect(handleOpenCoverPicker).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 0, title: 'Test Album', album_artist: 'Test Artist' }),
+    );
 
-    rerender(<BigScreenView {...props} isRadioStream />);
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Create Stem Project (Moises Studio)']);
+    rerender(<BigScreenView {...props} status={makeStatus({ current_track: RADIO })} />);
+    expect(menuItems()).toEqual(['Create Stem Project (Moises Studio)']);
+    rerender(<BigScreenView {...props} currentAlbum={{ ...ALBUM, is_placeholder: true }} />);
+    expect(menuItems()).toEqual(['Create Stem Project (Moises Studio)']);
+    rerender(<BigScreenView {...props} currentAlbum={ALBUM} />);
+    expect(menuItems()).toHaveLength(3);
+  });
+
+  it('marks the playing song as a favourite, but not a radio station', () => {
+    const handleToggleFavorite = vi.fn();
+    const props = makeProps({ currentPlayingTrack: TRACK, handleToggleFavorite });
+    const { rerender } = render(<BigScreenView {...props} />);
+    const favorite = getTranslations('en').player.favoriteAdd;
+    fireEvent.click(screen.getByRole('button', { name: favorite }));
+    expect(handleToggleFavorite).toHaveBeenCalledWith(7);
+
+    rerender(<BigScreenView {...props} status={makeStatus({ current_track: RADIO })} />);
+    expect(screen.queryByRole('button', { name: favorite })).toBeNull();
   });
 
   it('shows an open panel instead of the deck when there is no room for both', () => {
@@ -319,11 +386,11 @@ describe('BigScreenView showcase, queue & shortcuts', () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
     localStorage.setItem('auralune_bigscreen_side_panel', 'none');
 
-    render(<BigScreenView {...makeProps({ visualMode: 'turntable' })} />);
-    expect(screen.getByRole('button', { name: '33⅓' })).toBeTruthy();
+    render(<BigScreenView {...makeProps({ nowPlayingVisualMode: 'turntable' })} />);
+    expect(screen.getByRole('tab', { name: '33⅓' })).toBeTruthy();
     fireEvent.keyDown(window, { key: 'q' });
     expect(screen.getByText('Up Next Queue')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '33⅓' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: '33⅓' })).toBeNull();
 
     width.mockRestore();
     vi.unstubAllGlobals();
@@ -343,7 +410,7 @@ describe('BigScreenView showcase, queue & shortcuts', () => {
       shuffle_cursor: 0,
     };
 
-    render(<BigScreenView {...makeProps({ queue, onPlayQueueIndex })} />);
+    render(<BigScreenView {...makeProps({ queue, handlePlayQueueIndex: onPlayQueueIndex })} />);
 
     fireEvent.keyDown(window, { key: 'q' });
     expect(screen.getByText('Up Next Queue')).toBeTruthy();
@@ -379,7 +446,7 @@ describe('BigScreenView karaoke', () => {
     const onVisualModeChange = vi.fn();
     render(
       <>
-        <BigScreenView {...makeProps({ visualMode: 'cover', onVisualModeChange })} />
+        <BigScreenView {...makeProps({ nowPlayingVisualMode: 'cover', handleSelectNowPlayingVisualMode: onVisualModeChange })} />
         <input aria-label="search" />
       </>,
     );
@@ -427,9 +494,9 @@ describe('BigScreenView karaoke', () => {
     render(
       <BigScreenView
         {...makeProps({
-          onSeek,
+          handleSeek: onSeek,
           loopPointA: 30_000,
-          trackBookmarks: [{ id: 1, track_id: 7, name: 'Solo', position_ms: 90_000, created_at: 0 }],
+          currentTrackBookmarks: [{ id: 1, track_id: 7, name: 'Solo', position_ms: 90_000, created_at: 0 }],
         })}
       />,
     );

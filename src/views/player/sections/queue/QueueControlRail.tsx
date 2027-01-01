@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import {
-  Infinity as InfinityIcon,
+  InfinityIcon,
   Repeat,
   Repeat1,
   Search,
@@ -24,7 +24,7 @@ import { LibraryColumnPicker } from '../../../library/sections/LibraryColumnPick
 import type { LibraryColumnId } from '../../../library/sections/libraryColumnsModel';
 import { QUEUE_COLUMN_IDS } from './queueColumnsModel';
 
-export interface QueueControlRailProps {
+interface QueueControlRailProps {
   loc: Translations;
   loopMode: PlaybackQueue['loop_mode'];
   shuffle: boolean;
@@ -83,7 +83,6 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
     <ToolGroup className="flex flex-wrap items-center gap-2 p-1.5">
       <div role="group" aria-label={loc.shortcuts.loop} className="flex flex-wrap items-center gap-1">
         <Chip
-          className="rounded-xl"
           pressed={loopMode !== 'None'}
           onClick={onCycleLoopMode}
           title={`${loc.shortcuts.loop}: ${loopLabel}`}
@@ -92,7 +91,6 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
           {loopLabel}
         </Chip>
         <Chip
-          className="rounded-xl"
           pressed={shuffle}
           onClick={onToggleShuffle}
           title={`${loc.shortcuts.shuffle}: ${shuffle ? loc.queue.shuffleOn : loc.queue.shuffleOff}`}
@@ -101,7 +99,6 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
           {shuffle ? loc.queue.shuffleOn : loc.queue.shuffleOff}
         </Chip>
         <Chip
-          className="rounded-xl"
           pressed={infinityQueue}
           onClick={onToggleInfinityQueue}
           title={loc.queue.autoDjHint}
@@ -142,7 +139,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
                 />
               </div>
               {isSearchFiltering && (
-                <Badge tone="cyan" size="xs" mono>
+                <Badge size="xs" mono>
                   {fmt(loc.queue.matchCount, String(displayCount), String(totalCount))}
                 </Badge>
               )}
@@ -150,7 +147,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
           </>
         )}
 
-        <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} columnIds={QUEUE_COLUMN_IDS} />
+        <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} columnIds={QUEUE_COLUMN_IDS} size="sm" />
       </div>
     </ToolGroup>
   );

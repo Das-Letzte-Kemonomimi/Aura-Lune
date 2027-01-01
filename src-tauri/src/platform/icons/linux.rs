@@ -40,7 +40,7 @@ pub(crate) fn write_file_if_changed(path: &Path, expected: &[u8]) -> std::io::Re
     Ok(true)
 }
 
-pub(super) fn sync_os_desktop_identity(icon_bytes: &[u8]) {
+pub fn sync_os_desktop_identity(icon_bytes: &[u8]) {
     // The Flatpak ships its own icon and desktop entry, and cannot write the host's.
     if crate::platform::env::is_flatpak() {
         return;

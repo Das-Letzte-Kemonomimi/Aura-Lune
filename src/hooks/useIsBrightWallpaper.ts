@@ -25,5 +25,5 @@ export function useIsBrightWallpaper(url: string | null): boolean {
     };
   }, [url]);
 
-  return bright !== null && bright.url === url && bright.value;
+  return bright?.url === url && bright.value;
 }

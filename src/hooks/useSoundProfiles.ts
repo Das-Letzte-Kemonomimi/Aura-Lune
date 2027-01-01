@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
-import type { Translations } from '../i18n';
+import { useEffect, useState, type RefObject } from 'react';
+import { invoke, logFailure } from '../api/ipc';
 import type { AppliedSoundProfile, SoundProfilesOverview } from '../types/soundProfiles';
 import { fmt } from '../utils/fmt';
+import { useAttempt, type Messenger } from './useAttempt';
 import type { useAudioSettings } from './useAudioSettings';
 import type { useDspManager } from './useDspManager';
 import { useStableCallback } from './useStableCallback';
@@ -22,13 +22,11 @@ type AudioControls = Pick<
   | 'setReplaygainPreventClipping'
 >;
 
-export interface UseSoundProfilesOptions {
+export interface UseSoundProfilesOptions extends Messenger {
   audio: AudioControls;
   adoptEqualizer: ReturnType<typeof useDspManager>['adoptEqualizer'];
   /** Resolves once the saved sound settings have been sent to the engine. */
   settingsRestored: RefObject<Promise<unknown>>;
-  showMessage: (msg: string, isError?: boolean) => void;
-  loc: Translations;
 }
 
 /**
@@ -36,6 +34,7 @@ export interface UseSoundProfilesOptions {
  * (and the settings the UI saves itself) in step with it.
  */
 export function useSoundProfiles({ audio, adoptEqualizer, settingsRestored, showMessage, loc }: UseSoundProfilesOptions) {
+  const attempt = useAttempt({ showMessage, loc });
   const [soundProfiles, setSoundProfiles] = useState<SoundProfilesOverview | null>(null);
 
   const adopt = useStableCallback(({ profile }: AppliedSoundProfile) => {
@@ -50,13 +49,11 @@ export function useSoundProfiles({ audio, adoptEqualizer, settingsRestored, show
     adoptEqualizer(profile.equalizer_bands, profile.equalizer_preamp_db, profile.auto_eq_name);
   });
 
-  const refreshSoundProfiles = useCallback(async () => {
-    try {
-      setSoundProfiles((await invoke<SoundProfilesOverview | null>('get_sound_profiles')) ?? null);
-    } catch (e: unknown) {
-      console.warn('Failed to read the sound profiles:', errorMessage(e));
-    }
-  }, []);
+  const refreshSoundProfiles = useStableCallback(() =>
+    invoke<SoundProfilesOverview>('get_sound_profiles')
+      .then(setSoundProfiles)
+      .catch(logFailure('Failed to read the sound profiles')),
+  );
 
   useTauriEvent<AppliedSoundProfile>(SOUND_PROFILE_EVENT, (applied) => {
     adopt(applied);
@@ -72,27 +69,17 @@ export function useSoundProfiles({ audio, adoptEqualizer, settingsRestored, show
   useEffect(() => {
     settingsRestored.current
       .then(() => invoke<AppliedSoundProfile | null>('start_sound_profiles'))
-      .then((applied) => {
-        if (applied) adopt(applied);
-      })
-      .catch((e: unknown) => console.warn('Failed to start the sound profiles:', errorMessage(e)));
+      .then((applied) => applied && adopt(applied))
+      .catch(logFailure('Failed to start the sound profiles'));
   }, [adopt, settingsRestored]);
 
-  const rememberSoundProfile = useCallback(async () => {
-    try {
-      setSoundProfiles(await invoke<SoundProfilesOverview>('remember_sound_profile'));
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
-  }, [loc.common.errorPrefix, showMessage]);
+  const rememberSoundProfile = useStableCallback(async () => {
+    await attempt(async () => setSoundProfiles(await invoke<SoundProfilesOverview>('remember_sound_profile')));
+  });
 
-  const forgetSoundProfile = useCallback(async (device: string) => {
-    try {
-      setSoundProfiles(await invoke<SoundProfilesOverview>('forget_sound_profile', { device }));
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
-  }, [loc.common.errorPrefix, showMessage]);
+  const forgetSoundProfile = useStableCallback(async (device: string) => {
+    await attempt(async () => setSoundProfiles(await invoke<SoundProfilesOverview>('forget_sound_profile', { device })));
+  });
 
   return { soundProfiles, refreshSoundProfiles, rememberSoundProfile, forgetSoundProfile };
 }

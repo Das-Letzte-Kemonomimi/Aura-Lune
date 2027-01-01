@@ -322,13 +322,13 @@ fn parse_stdout_line_reads_progress_lines() {
 #[test]
 fn parse_stdout_line_reads_done_lines() {
     let done_of = |filepath: &str, info: Option<YtDlpItemInfo>, listed_entries| {
-        Some(YtDlpStdoutLine::ItemDone {
+        Some(YtDlpStdoutLine::ItemDone(YtDlpDoneLine {
             video_id: Some("vid1".to_string()),
             source_url: Some("https://music.youtube.com/watch?v=vid1".to_string()),
             filepath: PathBuf::from(filepath),
             info: info.map(Box::new),
             listed_entries,
-        })
+        }))
     };
     let done = |filepath: &str, info| done_of(filepath, info, None);
     let head = "AURALUNE_DONE\tvid1\thttps://music.youtube.com/watch?v=vid1";
@@ -366,33 +366,33 @@ fn parse_stdout_line_reads_done_lines() {
 #[test]
 fn youtube_provider_item_url_maps_tracks_albums_and_playlists() {
     assert_eq!(
-        youtube_provider_item_url("track", "dQw4w9WgXcQ").unwrap(),
+        youtube_provider_item_url(CatalogItemKind::Track, "dQw4w9WgXcQ").unwrap(),
         (
             "https://music.youtube.com/watch?v=dQw4w9WgXcQ".to_string(),
             false
         )
     );
     assert_eq!(
-        youtube_provider_item_url("playlist", "VLPL123").unwrap(),
+        youtube_provider_item_url(CatalogItemKind::Playlist, "VLPL123").unwrap(),
         (
             "https://music.youtube.com/playlist?list=PL123".to_string(),
             true
         )
     );
     assert_eq!(
-        youtube_provider_item_url("album", "MPREb_abc").unwrap(),
+        youtube_provider_item_url(CatalogItemKind::Album, "MPREb_abc").unwrap(),
         (
             "https://music.youtube.com/browse/MPREb_abc".to_string(),
             true
         )
     );
     assert_eq!(
-        youtube_provider_item_url("album", "OLAK5uy_xyz").unwrap(),
+        youtube_provider_item_url(CatalogItemKind::Album, "OLAK5uy_xyz").unwrap(),
         (
             "https://music.youtube.com/playlist?list=OLAK5uy_xyz".to_string(),
             true
         )
     );
-    assert!(youtube_provider_item_url("track", "   ").is_err());
-    assert!(youtube_provider_item_url("artist", "UC123").is_err());
+    assert!(youtube_provider_item_url(CatalogItemKind::Track, "   ").is_err());
+    assert!(youtube_provider_item_url(CatalogItemKind::Artist, "UC123").is_err());
 }

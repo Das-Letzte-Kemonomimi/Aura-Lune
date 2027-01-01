@@ -1,22 +1,5 @@
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
 
-/** Marker for an album whose tracks are in more than one file format. */
-export const MIXED_FORMAT = 'MIXED';
-
-export interface AlbumStats {
-  trackCount: number;
-  durationMs: number;
-  /** Upper-case format shared by every track, or `MIXED_FORMAT`. */
-  format: string;
-  hiRes: boolean;
-  /** Sum of the play counts of all tracks. */
-  playCount: number;
-  /** Tracks played at least once. */
-  heardCount: number;
-  /** Distinct positive release years across the album's tracks, sorted ascending. */
-  years: number[];
-}
-
 const isValidYear = (year: number | null | undefined): year is number =>
   typeof year === 'number' && Number.isInteger(year) && year > 0;
 

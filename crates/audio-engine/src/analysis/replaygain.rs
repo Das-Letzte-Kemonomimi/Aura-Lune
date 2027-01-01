@@ -1,11 +1,17 @@
 //! ReplayGain 2.0 loudness analysis (`rganalysis`) and tag writing.
 
-use crate::AnalysisError;
+use crate::elements::{RunningPipeline, connect_audio_pad, link_chain, make, make_with, pad};
+use crate::{AnalysisError, TagError, tag_file};
 use gst::prelude::*;
 use gstreamer as gst;
 use gstreamer_audio as gst_audio;
 use lofty::file::TaggedFileExt;
+use lofty::tag::{ItemKey, ItemValue, TagItem};
 use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+const MAX_ANALYSIS: Duration = Duration::from_secs(60);
 
 /// EBU R128 / ReplayGain 2.0 loudness analysis result for a track.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -29,134 +35,78 @@ pub fn analyze_track_replaygain(
 ) -> Result<ReplayGainAnalysisResult, AnalysisError> {
     let _ = gst::init();
     let uri = crate::uri::media_uri_checked(uri_or_path)?;
-
-    let pipeline = gst::Pipeline::new();
-
-    let uridecodebin = gst::ElementFactory::make("uridecodebin")
-        .property("uri", &uri)
-        .build()
-        .map_err(|e| format!("Missing uridecodebin: {e}"))?;
-
-    let audioconvert = gst::ElementFactory::make("audioconvert")
-        .build()
-        .map_err(|e| format!("Missing audioconvert: {e}"))?;
-
-    let audioresample = gst::ElementFactory::make("audioresample")
-        .build()
-        .map_err(|e| format!("Missing audioresample: {e}"))?;
-
     let caps = gst_audio::AudioCapsBuilder::new()
         .format(gst_audio::AudioFormat::F32le)
         .rate(44100)
         .channels(2)
         .build();
+    let mut result = ReplayGainAnalysisResult {
+        track_gain_db: 0.0,
+        track_peak: 1.0,
+        reference_level_db: 89.0,
+        album_gain_db: None,
+        album_peak: None,
+    };
 
-    let capsfilter = gst::ElementFactory::make("capsfilter")
-        .property("caps", &caps)
-        .build()
-        .map_err(|e| format!("Missing capsfilter: {e}"))?;
-
-    let rganalysis = gst::ElementFactory::make("rganalysis")
-        .property("forced", true)
-        .property("reference-level", 89.0f64)
-        .build()
-        .map_err(|e| format!("Missing rganalysis: {e}"))?;
-
-    let fakesink = gst::ElementFactory::make("fakesink")
-        .property("sync", false)
-        .build()
-        .map_err(|e| format!("Missing fakesink: {e}"))?;
-
+    let pipeline = RunningPipeline(gst::Pipeline::new());
+    let decoder = make_with("uridecodebin", |e| e.property("uri", &uri))?;
+    let chain = [
+        make("audioconvert")?,
+        make("audioresample")?,
+        make_with("capsfilter", |e| e.property("caps", &caps))?,
+        make_with("rganalysis", |e| {
+            e.property("forced", true)
+                .property("reference-level", result.reference_level_db)
+        })?,
+        make_with("fakesink", |e| e.property("sync", false))?,
+    ];
     pipeline
-        .add_many([
-            &uridecodebin,
-            &audioconvert,
-            &audioresample,
-            &capsfilter,
-            &rganalysis,
-            &fakesink,
-        ])
+        .add(&decoder)
+        .and_then(|()| pipeline.add_many(&chain))
         .map_err(|e| format!("Failed to add elements: {e}"))?;
-
-    gst::Element::link_many([
-        &audioconvert,
-        &audioresample,
-        &capsfilter,
-        &rganalysis,
-        &fakesink,
-    ])
-    .map_err(|e| format!("Failed to link elements: {e}"))?;
-
-    let convert_sink_pad = audioconvert
-        .static_pad("sink")
-        .ok_or_else(|| "audioconvert has no sink pad".to_string())?;
-
-    crate::pads::connect_audio_pad(&uridecodebin, convert_sink_pad);
-
+    link_chain(&chain, "the ReplayGain analysis")?;
+    connect_audio_pad(&decoder, pad(&chain[0], "sink")?);
     pipeline
         .set_state(gst::State::Playing)
         .map_err(|e| format!("Failed to start the pipeline: {e:?}"))?;
 
     let bus = pipeline.bus().ok_or("The pipeline has no bus")?;
-    let mut track_gain = None;
-    let mut track_peak = None;
-    let mut ref_level = 89.0;
-    let mut album_gain = None;
-    let mut album_peak = None;
-
-    let start_time = std::time::Instant::now();
+    let started = Instant::now();
     loop {
-        if start_time.elapsed() > std::time::Duration::from_secs(60) {
-            let _ = pipeline.set_state(gst::State::Null);
+        if started.elapsed() > MAX_ANALYSIS {
             return Err(AnalysisError::Timeout(
                 "ReplayGain analysis timed out (60s)".to_string(),
             ));
         }
-
-        if let Some(msg) = bus.timed_pop(gst::ClockTime::from_mseconds(100)) {
-            match msg.view() {
-                gst::MessageView::Tag(tag_msg) => {
-                    let tags = tag_msg.tags();
-                    if let Some(g) = tags.get::<gst::tags::TrackGain>() {
-                        track_gain = Some(g.get());
-                    }
-                    if let Some(p) = tags.get::<gst::tags::TrackPeak>() {
-                        track_peak = Some(p.get());
-                    }
-                    if let Some(r) = tags.get::<gst::tags::ReferenceLevel>() {
-                        ref_level = r.get();
-                    }
-                    if let Some(ag) = tags.get::<gst::tags::AlbumGain>() {
-                        album_gain = Some(ag.get());
-                    }
-                    if let Some(ap) = tags.get::<gst::tags::AlbumPeak>() {
-                        album_peak = Some(ap.get());
-                    }
+        let Some(message) = bus.timed_pop(gst::ClockTime::from_mseconds(100)) else {
+            continue;
+        };
+        match message.view() {
+            gst::MessageView::Tag(tag) => {
+                let tags = tag.tags();
+                if let Some(gain) = tags.get::<gst::tags::TrackGain>() {
+                    result.track_gain_db = gain.get();
                 }
-                gst::MessageView::Eos(..) => {
-                    break;
+                if let Some(peak) = tags.get::<gst::tags::TrackPeak>() {
+                    result.track_peak = peak.get();
                 }
-                gst::MessageView::Error(err) => {
-                    let _ = pipeline.set_state(gst::State::Null);
-                    return Err(format!("Audio pipeline analysis error: {}", err.error()).into());
+                if let Some(level) = tags.get::<gst::tags::ReferenceLevel>() {
+                    result.reference_level_db = level.get();
                 }
-                _ => {}
+                if let Some(gain) = tags.get::<gst::tags::AlbumGain>() {
+                    result.album_gain_db = Some(gain.get());
+                }
+                if let Some(peak) = tags.get::<gst::tags::AlbumPeak>() {
+                    result.album_peak = Some(peak.get());
+                }
             }
+            gst::MessageView::Eos(..) => return Ok(result),
+            gst::MessageView::Error(err) => {
+                return Err(format!("Audio pipeline analysis error: {}", err.error()).into());
+            }
+            _ => {}
         }
     }
-
-    let _ = pipeline.set_state(gst::State::Null);
-
-    let gain = track_gain.unwrap_or(0.0);
-    let peak = track_peak.unwrap_or(1.0);
-
-    Ok(ReplayGainAnalysisResult {
-        track_gain_db: gain,
-        track_peak: peak,
-        reference_level_db: ref_level,
-        album_gain_db: album_gain,
-        album_peak,
-    })
 }
 
 /// Writes the computed ReplayGain tags (track gain and track peak) to the audio file.
@@ -165,36 +115,20 @@ pub fn write_replaygain_tags_to_file(
     gain: f64,
     peak: f64,
 ) -> Result<(), AnalysisError> {
-    use lofty::probe::Probe;
-    use lofty::tag::{ItemKey, ItemValue, TagItem};
-
-    let mut tagged_file = Probe::open(path)
-        .map_err(|e| AnalysisError::Tags(format!("Failed to open the file: {e}")))?
-        .read()
-        .map_err(|e| AnalysisError::Tags(format!("Failed to read tags: {e}")))?;
-
-    let tag = match tagged_file.primary_tag_mut() {
-        Some(primary) => primary,
-        None => {
-            if let Some(first) = tagged_file.first_tag_mut() {
-                first
-            } else {
-                return Err(AnalysisError::Tags(
-                    "The audio file has no supported tag container".into(),
-                ));
-            }
-        }
+    let path = Path::new(path);
+    let mut file = tag_file::open(path)?;
+    let has_primary = file.primary_tag().is_some();
+    let tag = if has_primary {
+        file.primary_tag_mut()
+    } else {
+        file.first_tag_mut()
     };
-
-    tag.insert(TagItem::new(
-        ItemKey::ReplayGainTrackGain,
-        ItemValue::Text(format!("{gain:.2} dB")),
-    ));
-    tag.insert(TagItem::new(
-        ItemKey::ReplayGainTrackPeak,
-        ItemValue::Text(format!("{peak:.6}")),
-    ));
-
-    crate::tag_file::save_tags(&tagged_file, std::path::Path::new(path))
-        .map_err(|e| AnalysisError::Tags(format!("Failed to write tags to {path}: {e}")))
+    let tag = tag.ok_or(TagError::NoTagContainer)?;
+    for (key, text) in [
+        (ItemKey::ReplayGainTrackGain, format!("{gain:.2} dB")),
+        (ItemKey::ReplayGainTrackPeak, format!("{peak:.6}")),
+    ] {
+        tag.insert(TagItem::new(key, ItemValue::Text(text)));
+    }
+    Ok(tag_file::save_tags(&file, path)?)
 }

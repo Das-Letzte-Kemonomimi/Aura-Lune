@@ -7,8 +7,7 @@ use std::collections::{HashMap, HashSet};
 impl AudioEngine {
     /// Runs `f` on a borrowed reference to the queue without cloning it.
     pub fn with_queue<R>(&self, f: impl FnOnce(&PlaybackQueue) -> R) -> R {
-        let q = self.queue.lock_safe();
-        f(&q)
+        f(&self.queue.lock_safe())
     }
 
     /// Returns a compact acknowledgment of the current queue revision and cursor.
@@ -49,8 +48,7 @@ impl AudioEngine {
 
     /// Restores the queue items and index without loading or playing anything in GStreamer (safe app start).
     pub fn restore_queue(&self, items: Vec<QueueItem>, current_index: Option<usize>) {
-        let mut q = self.queue.lock_safe();
-        q.set_items(items, current_index);
+        self.queue.lock_safe().set_items(items, current_index);
     }
 
     /// Restores the "queue was cleared by the user" flag, so Autoplay stays off after a restart
@@ -62,8 +60,7 @@ impl AudioEngine {
     /// Restores the place a removed playing track left in the queue. Call it after the shuffle
     /// mode is restored and before the session reactivates the track.
     pub fn restore_vacated_slot(&self, slot: Option<usize>) {
-        let mut q = self.queue.lock_safe();
-        q.restore_vacated_slot(slot);
+        self.queue.lock_safe().restore_vacated_slot(slot);
     }
 
     /// Updates missing/placeholder metadata (`title`, `artist`, `album`, `duration_ms`) on queue items matching `uri`.
@@ -75,8 +72,9 @@ impl AudioEngine {
         album: Option<&str>,
         duration_ms: Option<u64>,
     ) -> bool {
-        let mut q = self.queue.lock_safe();
-        q.update_item_metadata_by_uri(uri, title, artist, album, duration_ms)
+        self.queue
+            .lock_safe()
+            .update_item_metadata_by_uri(uri, title, artist, album, duration_ms)
     }
 
     /// Puts other items in place of the waiting ones with the addresses in `by_uri`, see
@@ -87,52 +85,46 @@ impl AudioEngine {
 
     /// Sets or adds the current active track to the queue.
     pub fn set_active_item(&self, item: QueueItem) {
-        let mut q = self.queue.lock_safe();
-        q.set_active_item(item);
+        self.queue.lock_safe().set_active_item(item);
+    }
+
+    /// Changes the queue and returns its new revision and cursor.
+    fn edit_queue<R>(&self, edit: impl FnOnce(&mut PlaybackQueue) -> R) -> QueueMutationAck {
+        let mut queue = self.queue.lock_safe();
+        edit(&mut queue);
+        queue.ack()
     }
 
     /// Appends a track to the end of the current queue.
     pub fn add_to_queue(&self, item: QueueItem) -> QueueMutationAck {
-        let mut q = self.queue.lock_safe();
-        q.add_item(item);
-        q.ack()
+        self.edit_queue(|q| q.add_item(item))
     }
 
     /// Appends multiple tracks to the end of the current queue, rebuilding shuffle order once.
     pub fn extend_queue(&self, items: Vec<QueueItem>) {
-        if items.is_empty() {
-            return;
+        if !items.is_empty() {
+            self.queue.lock_safe().extend(items);
         }
-        let mut q = self.queue.lock_safe();
-        q.extend(items);
     }
 
     /// Inserts a track to play next, after the current one.
     pub fn add_next_to_queue(&self, item: QueueItem) -> QueueMutationAck {
-        let mut q = self.queue.lock_safe();
-        q.add_next(item);
-        q.ack()
+        self.edit_queue(|q| q.add_next(item))
     }
 
     /// Removes a track by ID and returns the resulting compact queue acknowledgment.
     pub fn remove_from_queue_ack(&self, id: &str) -> QueueMutationAck {
-        let mut q = self.queue.lock_safe();
-        q.remove_item(id);
-        q.ack()
+        self.edit_queue(|q| q.remove_item(id))
     }
 
     /// Removes multiple tracks by ID in a single pass.
     pub fn remove_items_from_queue(&self, ids: &HashSet<String>) -> QueueMutationAck {
-        let mut q = self.queue.lock_safe();
-        q.remove_items(ids);
-        q.ack()
+        self.edit_queue(|q| q.remove_items(ids))
     }
 
     /// Moves a track within the queue and returns the compact acknowledgment.
     pub fn move_in_queue_ack(&self, from: usize, to: usize) -> QueueMutationAck {
-        let mut q = self.queue.lock_safe();
-        q.move_item(from, to);
-        q.ack()
+        self.edit_queue(|q| q.move_item(from, to))
     }
 
     /// Moves a batch of indices to `insert_slot` (`0..=len`) and returns the compact acknowledgment.
@@ -141,9 +133,7 @@ impl AudioEngine {
         from_indices: &[usize],
         insert_slot: usize,
     ) -> QueueMutationAck {
-        let mut q = self.queue.lock_safe();
-        q.move_items(from_indices, insert_slot);
-        q.ack()
+        self.edit_queue(|q| q.move_items(from_indices, insert_slot))
     }
 
     /// Reorders positions inside `shuffle_order` (`0..=len`) and returns the compact acknowledgment.
@@ -152,31 +142,23 @@ impl AudioEngine {
         from_positions: &[usize],
         insert_slot: usize,
     ) -> QueueMutationAck {
-        let mut q = self.queue.lock_safe();
-        q.move_shuffle_items(from_positions, insert_slot);
-        q.ack()
+        self.edit_queue(|q| q.move_shuffle_items(from_positions, insert_slot))
     }
 
     /// Runs a bulk queue cleanup operation and returns the compact acknowledgment.
     pub fn cleanup_queue(&self, action: QueueCleanupAction) -> QueueMutationAck {
-        let mut q = self.queue.lock_safe();
-        q.cleanup(action);
-        q.ack()
+        self.edit_queue(|q| q.cleanup(action))
     }
 
     /// Puts `items` back as the queue without loading anything; the song playing now keeps playing
     /// (see [`PlaybackQueue::restore_items`]). Undo for clear and remove.
     pub fn restore_queue_items(&self, items: Vec<QueueItem>) -> QueueMutationAck {
-        let mut q = self.queue.lock_safe();
-        q.restore_items(items);
-        q.ack()
+        self.edit_queue(|q| q.restore_items(items))
     }
 
     /// Clears the whole playback queue.
     pub fn clear_queue(&self) -> QueueMutationAck {
-        let mut q = self.queue.lock_safe();
-        q.clear();
-        q.ack()
+        self.edit_queue(PlaybackQueue::clear)
     }
 
     /// Sets the callback [`Self::play_next`] runs first, so the host can extend an ended queue
@@ -193,26 +175,22 @@ impl AudioEngine {
 
     /// Sets the repeat mode (None, Track, Queue).
     pub fn set_loop_mode(&self, mode: LoopMode) {
-        let mut q = self.queue.lock_safe();
-        q.set_loop_mode(mode);
+        self.queue.lock_safe().set_loop_mode(mode);
     }
 
     /// Returns the current repeat mode.
     pub fn loop_mode(&self) -> LoopMode {
-        let q = self.queue.lock_safe();
-        q.loop_mode
+        self.queue.lock_safe().loop_mode
     }
 
     /// Enables or disables shuffle.
     pub fn set_shuffle(&self, enabled: bool) {
-        let mut q = self.queue.lock_safe();
-        q.set_shuffle(enabled);
+        self.queue.lock_safe().set_shuffle(enabled);
     }
 
     /// Returns the shuffle state.
     pub fn shuffle(&self) -> bool {
-        let q = self.queue.lock_safe();
-        q.shuffle
+        self.queue.lock_safe().shuffle
     }
 
     /// Enables or disables "Stop After Current Track" (stop when the current track ends).

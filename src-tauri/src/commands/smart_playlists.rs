@@ -10,11 +10,7 @@ use tracing::info;
 pub async fn list_smart_playlists(
     state: State<'_, AppState>,
 ) -> Result<Vec<SmartPlaylist>, CommandError> {
-    state
-        .db
-        .list_smart_playlists()
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.list_smart_playlists().await?)
 }
 
 /// Creates a smart playlist (no `id`) or replaces one. Returns its id.
@@ -26,11 +22,7 @@ pub async fn save_smart_playlist(
     state: State<'_, AppState>,
 ) -> Result<i64, CommandError> {
     info!("Tauri command: save_smart_playlist('{name}')");
-    state
-        .db
-        .save_smart_playlist(id, &name, &rules)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.save_smart_playlist(id, &name, &rules).await?)
 }
 
 #[tauri::command]
@@ -39,11 +31,7 @@ pub async fn delete_smart_playlist(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     info!("Tauri command: delete_smart_playlist({id})");
-    state
-        .db
-        .delete_smart_playlist(id)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.delete_smart_playlist(id).await?)
 }
 
 /// Counts the library tracks the rules pick right now, for the preview in the editor. The rules need not be saved.

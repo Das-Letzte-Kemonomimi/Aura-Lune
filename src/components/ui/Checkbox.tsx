@@ -1,7 +1,7 @@
 import type React from 'react';
 import { cn } from '../../utils/cn';
 
-export interface CheckboxProps extends Omit<React.ComponentProps<'input'>, 'type' | 'size'> {
+interface CheckboxProps extends Omit<React.ComponentProps<'input'>, 'type' | 'size'> {
   /** Renders a full-width option row (text left, box right). Without it, pass `aria-label`. */
   label?: React.ReactNode;
 }

@@ -95,9 +95,10 @@ impl AutoplayFiller {
         wanted
     }
 
-    /// Says that the fill [`Self::should_fill`] asked for last did not happen.
-    pub fn fill_failed(&self) {
-        self.retry.store(true, Ordering::Release);
+    /// The call that says that the fill [`Self::should_fill`] asked for last did not happen.
+    pub fn on_failure(&self) -> impl FnOnce() + Send + 'static {
+        let retry = Arc::clone(&self.retry);
+        move || retry.store(true, Ordering::Release)
     }
 
     pub fn on_tick(
@@ -117,14 +118,14 @@ impl AutoplayFiller {
         let engine = state.engine.clone();
         let db = state.db.clone();
         let saver = state.queue_saver.clone();
-        let retry = Arc::clone(&self.retry);
+        let try_again = self.on_failure();
         state.rt.spawn(async move {
             match try_pick_now(&db, &end).await {
                 Ok(picked) => append(&engine, &saver, &end.current_id, picked),
                 Err(e) => {
                     warn!("Autoplay failed to pick tracks, trying again: {e}");
                     tokio::time::sleep(FILL_RETRY_DELAY).await;
-                    retry.store(true, Ordering::Release);
+                    try_again();
                 }
             }
         });

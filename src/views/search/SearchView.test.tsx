@@ -4,7 +4,8 @@ import { invokeMock } from '../../test/ipcMock';
 import { getTranslations } from '../../i18n';
 import { downloadJobsStore } from '../../state/volatileStores';
 import { downloadJob } from '../../test/downloadJobs';
-import { SearchView } from './SearchView';
+import { useSearchIntegrations } from '../../hooks/useSearchIntegrations';
+import { SearchView, type SearchViewProps } from './SearchView';
 import type { ProviderStatus } from '../../types/integrations';
 
 const PROVIDERS: ProviderStatus[] = [
@@ -70,8 +71,28 @@ const PROVIDERS: ProviderStatus[] = [
   },
 ];
 
+const loc = getTranslations('en');
+
+/** The tab with its own search manager, which the app keeps in the library context. */
+function SearchTab({
+  showMessage = vi.fn(),
+  onOpenDownloads = vi.fn(),
+  onOpenProvidersSettings = vi.fn(),
+  refreshQueue,
+}: Partial<Omit<SearchViewProps, 'searchManager'>> & { refreshQueue?: () => Promise<void> }) {
+  return (
+    <SearchView
+      loc={loc}
+      playingUris={[]}
+      showMessage={showMessage}
+      onOpenDownloads={onOpenDownloads}
+      onOpenProvidersSettings={onOpenProvidersSettings}
+      searchManager={useSearchIntegrations({ refreshQueue, showMessage })}
+    />
+  );
+}
+
 describe('SearchView', () => {
-  const loc = getTranslations('en');
 
   beforeEach(() => {
     invokeMock.mockReset();
@@ -175,14 +196,13 @@ describe('SearchView', () => {
   });
 
   it('renders Browse all categories under section headlines with covers and drills down', async () => {
-    render(<SearchView loc={loc} />);
+    const { container } = render(<SearchTab />);
 
     expect(await screen.findByText('Genres')).toBeTruthy();
     expect(screen.getByText('Moods & moments')).toBeTruthy();
-    const jpopImg = await screen.findByAltText('J-Pop');
-    expect(jpopImg.getAttribute('src')).toBe('https://img.example/jpop-playlist.jpg');
+    await waitFor(() => expect(container.querySelector('img')?.getAttribute('src')).toBe('https://img.example/jpop-playlist.jpg'));
 
-    fireEvent.click(screen.getByText('J-Pop'));
+    fireEvent.click(screen.getByRole('button', { name: 'J-Pop' }));
 
     expect(await screen.findByText('Featured playlists')).toBeTruthy();
     expect(screen.getByText('JAPANIQUE')).toBeTruthy();
@@ -209,7 +229,7 @@ describe('SearchView', () => {
       });
       return { provider_id: 'youtube', query: 'kira', items: [song('Second')], next_cursor: null };
     });
-    render(<SearchView loc={loc} />);
+    render(<SearchTab />);
 
     const input = await screen.findByPlaceholderText('What do you want to listen to?');
     fireEvent.change(input, { target: { value: 'kira' } });
@@ -221,7 +241,7 @@ describe('SearchView', () => {
     expect(await screen.findByText(loc.searchView.loadMoreFailed)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: loc.searchView.retryBtn }));
-    expect(await screen.findByRole('button', { name: loc.searchView.loadingMore })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: loc.searchView.loadMoreBtn, busy: true })).toBeTruthy();
 
     answer();
     expect(await screen.findByRole('button', { name: 'Play: Second' })).toBeTruthy();
@@ -230,7 +250,7 @@ describe('SearchView', () => {
 
   it('searches the picked row, not what the field held before it', async () => {
     localStorage.setItem('auralune_recent_searches', JSON.stringify(['kira']));
-    render(<SearchView loc={loc} />);
+    render(<SearchTab />);
     expect(await screen.findByText('J-Pop')).toBeTruthy();
 
     const input = screen.getByRole<HTMLInputElement>('combobox', { name: loc.searchView.searchPlaceholder });
@@ -247,7 +267,7 @@ describe('SearchView', () => {
 
   it('searches and plays a track', async () => {
     const refreshQueue = vi.fn().mockResolvedValue(undefined);
-    render(<SearchView loc={loc} refreshQueue={refreshQueue} />);
+    render(<SearchTab refreshQueue={refreshQueue} />);
 
     const input = await screen.findByPlaceholderText('What do you want to listen to?');
     fireEvent.change(input, { target: { value: 'kira' } });
@@ -271,7 +291,7 @@ describe('SearchView', () => {
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) =>
       cmd === 'ytdlp_enqueue_provider_items' ? downloadJob({ url: 'https://music.youtube.com/watch?v=vid-kira' }) : base(cmd, args),
     );
-    render(<SearchView loc={loc} showMessage={showMessage} onOpenDownloads={onOpenDownloads} />);
+    render(<SearchTab showMessage={showMessage} onOpenDownloads={onOpenDownloads} />);
 
     const input = await screen.findByPlaceholderText('What do you want to listen to?');
     fireEvent.change(input, { target: { value: 'kira' } });
@@ -294,7 +314,7 @@ describe('SearchView', () => {
   });
 
   it('returns to browsing when the search is cleared and switches source from the tabs', async () => {
-    render(<SearchView loc={loc} />);
+    render(<SearchTab />);
     expect(await screen.findByText('J-Pop')).toBeTruthy();
 
     const input = screen.getByPlaceholderText('What do you want to listen to?');
@@ -321,12 +341,12 @@ describe('SearchView', () => {
   it('returns to the same place in a category after a playlist is closed', async () => {
     render(
       <main>
-        <SearchView loc={loc} />
+        <SearchTab />
       </main>,
     );
     const page = screen.getByRole('main');
 
-    fireEvent.click(await screen.findByText('J-Pop'));
+    fireEvent.click(await screen.findByRole('button', { name: 'J-Pop' }));
     await screen.findByText('Featured playlists');
     page.scrollTop = 420;
     fireEvent.scroll(page);
@@ -340,13 +360,12 @@ describe('SearchView', () => {
     expect(page.scrollTop).toBe(420);
   });
 
-  it('opens ProvidersModal with Guest mode active', async () => {
-    render(<SearchView loc={loc} />);
+  it('opens the provider settings', async () => {
+    const onOpenProvidersSettings = vi.fn();
+    render(<SearchTab onOpenProvidersSettings={onOpenProvidersSettings} />);
     await screen.findByText('J-Pop');
 
     fireEvent.click(screen.getByRole('button', { name: 'Providers' }));
-    expect(await screen.findByText('Streaming services')).toBeTruthy();
-    expect(screen.getByText('Guest mode')).toBeTruthy();
-    expect(screen.getByRole('switch', { name: 'Enable YouTube Music' })).toBeTruthy();
+    expect(onOpenProvidersSettings).toHaveBeenCalled();
   });
 });

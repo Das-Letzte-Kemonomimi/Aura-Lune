@@ -1,8 +1,9 @@
 //! Media controls that can be used before their backend has connected.
 
 use super::{MediaControls, MediaTrackInfo};
+use audio_engine::sync::LockExt;
 use domain::PlaybackState;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 /// Stands in for a backend that is still connecting (the D-Bus session bus can take a while).
 ///
@@ -23,11 +24,18 @@ struct Pending {
     position_ms: Option<u64>,
 }
 
+/// Where an update goes.
+enum Route<'a> {
+    Backend(&'a dyn MediaControls),
+    /// There is no backend yet, and none is put in place while this is held.
+    Waiting(MutexGuard<'a, Pending>),
+}
+
 impl LateMediaControls {
     /// Hands over to `backend`. Only the first call counts.
     pub fn attach(&self, backend: Arc<dyn MediaControls>) {
         // Held until the backend is in place, so that no newer update can overtake these.
-        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut pending = self.pending.lock_safe();
         if self.backend.get().is_some() {
             return;
         }
@@ -47,62 +55,55 @@ impl LateMediaControls {
         let _ = self.backend.set(backend);
     }
 
-    /// Calls `send` with the backend, or `keep` while there is none.
-    fn deliver(&self, send: impl FnOnce(&dyn MediaControls), keep: impl FnOnce(&mut Pending)) {
+    fn route(&self) -> Route<'_> {
         if let Some(backend) = self.backend.get() {
-            return send(backend.as_ref());
+            return Route::Backend(backend.as_ref());
         }
-        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        let pending = self.pending.lock_safe();
+        // The backend may have arrived while this waited for the lock.
         match self.backend.get() {
-            Some(backend) => send(backend.as_ref()),
-            None => keep(&mut pending),
+            Some(backend) => Route::Backend(backend.as_ref()),
+            None => Route::Waiting(pending),
         }
     }
 }
 
 impl MediaControls for LateMediaControls {
     fn update_track(&self, info: MediaTrackInfo) {
-        // Only one of the two closures runs, so the track is moved, never cloned.
-        let info = std::cell::Cell::new(Some(info));
-        self.deliver(
-            |backend| {
-                if let Some(info) = info.take() {
-                    backend.update_track(info);
-                }
-            },
-            |pending| {
-                let info = info.take();
-                let is_same = match (&pending.track, &info) {
-                    (Some(old), Some(new)) => old.is_same_song(new),
-                    _ => false,
-                };
+        match self.route() {
+            Route::Backend(backend) => backend.update_track(info),
+            Route::Waiting(mut pending) => {
+                let is_same = pending
+                    .track
+                    .as_ref()
+                    .is_some_and(|old| old.is_same_song(&info));
                 if !is_same {
                     pending.position_ms = None;
                 }
-                pending.track = info;
-            },
-        );
+                pending.track = Some(info);
+            }
+        }
     }
 
     fn update_playback_status(&self, state: PlaybackState) {
-        self.deliver(
-            |backend| backend.update_playback_status(state),
-            |pending| pending.state = Some(state),
-        );
+        match self.route() {
+            Route::Backend(backend) => backend.update_playback_status(state),
+            Route::Waiting(mut pending) => pending.state = Some(state),
+        }
     }
 
     fn update_volume(&self, volume: f64) {
-        self.deliver(
-            |backend| backend.update_volume(volume),
-            |pending| pending.volume = Some(volume),
-        );
+        match self.route() {
+            Route::Backend(backend) => backend.update_volume(volume),
+            Route::Waiting(mut pending) => pending.volume = Some(volume),
+        }
     }
 
     fn emit_seeked(&self, position_ms: u64) {
-        self.deliver(
-            |backend| backend.emit_seeked(position_ms),
-            |pending| pending.position_ms = Some(position_ms),
-        );
+        match self.route() {
+            Route::Backend(backend) => backend.emit_seeked(position_ms),
+            Route::Waiting(mut pending) => pending.position_ms = Some(position_ms),
+        }
     }
 
     /// `true` while connecting: what is sent then is kept for the backend.

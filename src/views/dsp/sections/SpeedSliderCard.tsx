@@ -4,18 +4,17 @@ import { Card, Chip, NudgeButtons, RangeSlider, TextField } from '../../../compo
 import { cn } from '../../../utils/cn';
 import { SPEED_NUDGES, clamp, parseSpeedEntry, round2 } from './speedSliderModel';
 
-export interface SpeedSliderCardProps {
+interface SpeedSliderCardProps {
   label: string;
   value: number;
   /** The value that leaves the music unchanged; any other value lights the readout. */
   neutral: number;
   onChange: (value: number) => void;
-  /** Range of the slider itself. */
-  sliderMin: number;
-  sliderMax: number;
-  /** Limits for typed values and nudges; wider than the slider so odd values can still be typed. */
   min: number;
   max: number;
+  /** Range of the slider itself, where typed values and nudges may go further. */
+  sliderMin?: number;
+  sliderMax?: number;
   formatStep?: (step: number) => string;
   /** Text shown in the value field when it is not being edited. */
   formatEntry: (value: number) => string;
@@ -38,10 +37,10 @@ export function SpeedSliderCard({
   value,
   neutral,
   onChange,
-  sliderMin,
-  sliderMax,
   min,
   max,
+  sliderMin = min,
+  sliderMax = max,
   formatStep,
   formatEntry,
   placeholder,
@@ -65,8 +64,7 @@ export function SpeedSliderCard({
   };
 
   const commit = () => {
-    if (draft === null) return;
-    const typed = parseSpeedEntry(draft);
+    const typed = parseSpeedEntry(draft ?? '');
     if (!cancelled.current && !Number.isNaN(typed)) onChange(clamp(round2(typed), min, max));
     cancelled.current = false;
     setDraft(null);
@@ -97,10 +95,7 @@ export function SpeedSliderCard({
               size="sm"
               mono
               value={draft ?? formatEntry(value)}
-              onFocus={(e) => {
-                setDraft(formatEntry(value));
-                e.target.select();
-              }}
+              onFocus={(e) => e.target.select()}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -120,7 +115,7 @@ export function SpeedSliderCard({
             />
             <span className={cn('font-mono text-ui font-semibold', active ? 'text-accent-cyan' : 'text-fg-secondary')}>{unit}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-fg-secondary">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-fg-secondary tabular-nums">
             {info}
           </div>
         </div>

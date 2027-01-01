@@ -2,7 +2,7 @@ use providers::model::{CatalogItemKind, ProviderAuthStatus};
 use providers::provider::MusicProvider;
 use providers::subsonic::client::compute_auth_token;
 use providers::subsonic::parser::{
-    parse_album_detail, parse_genres_to_categories, parse_search3, unwrap_subsonic_response,
+    parse_collection, parse_genres_to_categories, parse_search3, subsonic_response,
 };
 use providers::{NavidromeConfig, NavidromeProvider, ProviderError};
 use serde_json::json;
@@ -25,7 +25,7 @@ fn subsonic_error_codes_map_to_auth_and_not_found() {
         }
     });
     assert!(matches!(
-        unwrap_subsonic_response(&auth_err),
+        subsonic_response(auth_err),
         Err(ProviderError::Auth(_))
     ));
 
@@ -36,7 +36,7 @@ fn subsonic_error_codes_map_to_auth_and_not_found() {
         }
     });
     assert!(matches!(
-        unwrap_subsonic_response(&missing_err),
+        subsonic_response(missing_err),
         Err(ProviderError::NotFound(_))
     ));
 }
@@ -65,7 +65,8 @@ fn parses_search3_genres_and_album_detail() {
         }
     });
 
-    let tracks_only = parse_search3(&search_json, Some(CatalogItemKind::Track)).unwrap();
+    let mut tracks_only = parse_search3(&subsonic_response(search_json).unwrap());
+    tracks_only.retain(|item| item.kind == CatalogItemKind::Track);
     assert_eq!(tracks_only.len(), 1);
     assert_eq!(tracks_only[0].duration_ms, Some(215_000));
     let expected = format!("{}/navidrome/al-1", providers::PROVIDER_COVER_URL_PREFIX);
@@ -82,7 +83,7 @@ fn parses_search3_genres_and_album_detail() {
             }
         }
     });
-    let cats = parse_genres_to_categories(&genres_json).unwrap();
+    let cats = parse_genres_to_categories(&subsonic_response(genres_json).unwrap());
     assert!(cats.iter().any(|c| c.id == "__shelf:newest"));
     assert!(cats.iter().any(|c| c.title == "J-Pop"));
 
@@ -98,7 +99,9 @@ fn parses_search3_genres_and_album_detail() {
             }
         }
     });
-    let detail = parse_album_detail(&album_json).unwrap();
+    let root = subsonic_response(album_json).unwrap();
+    let album = &root["album"];
+    let detail = parse_collection(CatalogItemKind::Album, album, &album["song"]).unwrap();
     assert_eq!(detail.tracks.len(), 1);
     assert_eq!(detail.tracks[0].id, "tr-1");
 }

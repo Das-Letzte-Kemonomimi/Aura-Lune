@@ -24,13 +24,13 @@ fn test_bass_boost_leaves_equalizer_untouched() {
 
     engine.set_bass_boost(9.0);
     assert_eq!(engine.get_bass_boost(), 9.0);
-    assert_eq!(engine.get_equalizer_bands(), bands);
-    assert!(engine.is_equalizer_enabled());
+    assert_eq!(engine.sound_profile().equalizer_bands, bands);
+    assert!(engine.sound_profile().equalizer_enabled);
 
     engine.set_bass_boost(0.0);
     assert_eq!(engine.get_bass_boost(), 0.0);
-    assert_eq!(engine.get_equalizer_bands(), bands);
-    assert!(engine.is_equalizer_enabled());
+    assert_eq!(engine.sound_profile().equalizer_bands, bands);
+    assert!(engine.sound_profile().equalizer_enabled);
 }
 
 #[test]
@@ -40,6 +40,6 @@ fn test_bass_boost_clamps_and_does_not_enable_equalizer() {
     };
     engine.set_bass_boost(50.0);
     assert_eq!(engine.get_bass_boost(), BASS_BOOST_MAX_DB);
-    assert!(!engine.is_equalizer_enabled());
-    assert_eq!(engine.get_equalizer_bands(), [0.0; 10]);
+    assert!(!engine.sound_profile().equalizer_enabled);
+    assert_eq!(engine.sound_profile().equalizer_bands, [0.0; 10]);
 }

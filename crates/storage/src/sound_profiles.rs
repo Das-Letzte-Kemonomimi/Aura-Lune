@@ -2,7 +2,6 @@
 
 use crate::{Database, StorageError};
 use domain::SoundProfile;
-use sqlx::Row;
 
 /// The saved sound of one output device.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,17 +41,17 @@ impl Database {
         &self,
         device: &str,
     ) -> Result<Option<DeviceSoundProfile>, StorageError> {
-        let row = sqlx::query(
+        let row: Option<(String, String, String)> = sqlx::query_as(
             "SELECT device, label, profile_json FROM device_sound_profiles WHERE device = ?1;",
         )
         .bind(device)
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|r| {
+        row.map(|(device, label, profile)| {
             Ok(DeviceSoundProfile {
-                device: r.get("device"),
-                label: r.get("label"),
-                profile: serde_json::from_str(r.get("profile_json"))?,
+                device,
+                label,
+                profile: serde_json::from_str(&profile)?,
             })
         })
         .transpose()
@@ -60,15 +59,11 @@ impl Database {
 
     /// Every device with a saved sound, as `(device, label)`, ordered by label.
     pub async fn list_device_sound_profiles(&self) -> Result<Vec<(String, String)>, StorageError> {
-        let rows = sqlx::query(
+        Ok(sqlx::query_as(
             "SELECT device, label FROM device_sound_profiles ORDER BY label COLLATE NOCASE, device;",
         )
         .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
-            .iter()
-            .map(|r| (r.get("device"), r.get("label")))
-            .collect())
+        .await?)
     }
 
     /// Forgets a device's sound. Returns whether there was one.

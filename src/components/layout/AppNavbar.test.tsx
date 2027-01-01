@@ -16,7 +16,6 @@ const props: AppNavbarProps = {
   onSelectTab: vi.fn(),
   trackCount: 10,
   playlistCount: 2,
-  language: 'en',
   loc,
 };
 

@@ -11,7 +11,7 @@ function pinkBlock(): Uint8ClampedArray {
   for (let y = 12; y < 18; y += 1) for (let x = 16; x < 24; x += 1) data.set([240, 110, 180, 255], (y * WIDTH + x) * 4);
   return data;
 }
-const pixel = (data: Uint8ClampedArray, x: number, y: number) => [...data.slice((y * WIDTH + x) * 4, (y * WIDTH + x) * 4 + 4)];
+const pixel = (data: Uint8ClampedArray, x: number, y: number) => Array.from(data.subarray((y * WIDTH + x) * 4, (y * WIDTH + x) * 4 + 4));
 const alphaSum = (data: Uint8ClampedArray) => data.reduce((sum, value, i) => (i % 4 === 3 ? sum + value : sum), 0);
 
 describe('blurPixels', () => {
@@ -42,9 +42,9 @@ describe('bakeSprite', () => {
     const canvas = installCanvasMock();
     const seen: number[] = [];
     const sharp = bakeSprite(100, 50, 2, (_, resolution) => seen.push(resolution));
-    const soft = bakeSprite(100, 50, 2, (_, resolution) => seen.push(resolution), { blur: 2 });
-    expect([sharp?.width, sharp?.height]).toEqual([200, 100]);
-    expect([soft?.width, soft?.height]).toEqual([100, 50]);
+    const soft = bakeSprite(100, 50, 2, (_, resolution) => seen.push(resolution), 2);
+    expect([sharp.width, sharp.height]).toEqual([200, 100]);
+    expect([soft.width, soft.height]).toEqual([100, 50]);
     expect(seen).toEqual([2, 1]);
     canvas.restore();
   });

@@ -59,7 +59,6 @@ function setup(matchEngine = false) {
     onApplyPreampChange: vi.fn(),
     matchEngine,
     onMatchEngineChange: vi.fn(),
-    appliedId: null,
     onApply: vi.fn(),
     onResetFlat: vi.fn(),
   };

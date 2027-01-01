@@ -7,7 +7,7 @@
  * `src-tauri/src/commands/ui_settings.rs` and a class in `crates/storage/src/backup/setting_class.rs`.
  * Values are text (the backend stores `TEXT`); parsing stays with the caller.
  */
-import { invoke } from './ipc';
+import { invoke, logFailure } from './ipc';
 
 export const SETTING_KEYS = [
   'album_playback_mode',
@@ -124,4 +124,14 @@ export async function setSetting(key: SettingKey, value: string): Promise<void> 
     expireSnapshot();
     throw e;
   }
+}
+
+/** Reads a setting at start-up and hands it over; when that fails, the default stays in use. */
+export async function restoreSetting(key: ReadableSettingKey, apply: (value: string | null) => unknown): Promise<void> {
+  await getSetting(key).then(apply).catch(logFailure(`Failed to read ${key}`));
+}
+
+/** Saves a setting; a failure is only logged. */
+export async function saveSetting(key: SettingKey, value: string): Promise<void> {
+  await setSetting(key, value).catch(logFailure(`Failed to save ${key}`));
 }

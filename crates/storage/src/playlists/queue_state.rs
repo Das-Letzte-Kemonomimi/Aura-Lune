@@ -49,27 +49,22 @@ impl Database {
 
     /// Loads the stored playback queue state, overlaying any newer cursor-only update.
     pub async fn load_queue_state(&self) -> Result<Option<domain::PlaybackQueue>, StorageError> {
-        let row =
-            sqlx::query("SELECT queue_json, cursor_json FROM queue_state WHERE id = 1 LIMIT 1;")
+        let saved: Option<(String, Option<String>)> =
+            sqlx::query_as("SELECT queue_json, cursor_json FROM queue_state WHERE id = 1;")
                 .fetch_optional(&self.pool)
                 .await?;
-
-        if let Some(r) = row {
-            let json_str: String = r.get("queue_json");
-            let mut q: domain::PlaybackQueue = serde_json::from_str(&json_str)?;
-            if let Ok(Some(cursor_str)) = r.try_get::<Option<String>, _>("cursor_json")
-                && !cursor_str.is_empty()
-            {
-                let cursor: QueueCursorState = serde_json::from_str(&cursor_str)?;
-                q.current_index = cursor.current_index;
-                q.loop_mode = cursor.loop_mode;
-                q.shuffle = cursor.shuffle;
-                q.shuffle_cursor = cursor.shuffle_cursor;
-                q.vacated_slot = cursor.vacated_slot;
-            }
-            Ok(Some(q))
-        } else {
-            Ok(None)
+        let Some((queue_json, cursor_json)) = saved else {
+            return Ok(None);
+        };
+        let mut queue: domain::PlaybackQueue = serde_json::from_str(&queue_json)?;
+        if let Some(cursor_json) = cursor_json.filter(|json| !json.is_empty()) {
+            let cursor: QueueCursorState = serde_json::from_str(&cursor_json)?;
+            queue.current_index = cursor.current_index;
+            queue.loop_mode = cursor.loop_mode;
+            queue.shuffle = cursor.shuffle;
+            queue.shuffle_cursor = cursor.shuffle_cursor;
+            queue.vacated_slot = cursor.vacated_slot;
         }
+        Ok(Some(queue))
     }
 }

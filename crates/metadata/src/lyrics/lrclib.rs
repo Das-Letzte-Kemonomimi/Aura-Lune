@@ -5,7 +5,7 @@ use super::lyricsfile::parse_lyricsfile;
 use super::matching::{same_artist, same_title, similarity};
 use super::{LyricLineDto, LyricsDto, parse_lrc_content};
 use crate::error::MetadataError;
-use crate::http::{BodyError, LazyClient, read_bounded_body, send_with_retry};
+use crate::http::{LazyClient, read_bounded_body, send_with_retry};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::time::Duration;
@@ -203,12 +203,7 @@ impl LrclibClient {
         }
         let body = read_bounded_body(response.error_for_status()?, MAX_ANSWER_BYTES)
             .await
-            .map_err(|e| match e {
-                BodyError::TooLarge => {
-                    MetadataError::Query("The lyrics answer is too large".into())
-                }
-                BodyError::Network(e) => e.into(),
-            })?;
+            .map_err(|e| e.or_too_large("The lyrics answer is too large"))?;
         Ok(Some(serde_json::from_slice(&body)?))
     }
 }

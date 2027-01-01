@@ -1,10 +1,11 @@
 import type React from 'react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, use, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { getDocumentZoom } from '../../utils/canvasDraw';
 import { cn } from '../../utils/cn';
 import { isComposingKey } from '../../utils/isComposingKey';
 import { Check } from './icons';
+import { iconSize } from './iconSize';
 
 // `overscroll-contain`: a long, scrolling panel never hands the wheel on to the view behind it.
 const PANEL_BASE =
@@ -25,28 +26,31 @@ const panelVariants = cva(`absolute ${PANEL_BASE}`, {
   defaultVariants: { align: 'start', side: 'bottom' },
 });
 
+/** Closes the menu around a `MenuItem`, when that menu closes on a choice. */
+const CloseOnSelectContext = createContext<(() => void) | null>(null);
+
 const MENU_ITEM_SELECTOR = '[role^="menuitem"]:not(:disabled), [role="option"]:not(:disabled)';
 const SELECTED_ITEM_SELECTOR = '[aria-checked="true"], [aria-selected="true"]';
 /** Typed letters older than this start a new type-to-jump search. */
 const TYPEAHEAD_RESET_MS = 500;
 
+const menuItems = (panel: HTMLElement) => Array.from(panel.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR));
+const focusedIndex = (items: readonly HTMLElement[]) => items.findIndex((item) => item === document.activeElement);
+
 /** Focuses the next item whose text starts with `query`, like typing in a native select. */
 function focusByPrefix(panel: HTMLElement, query: string) {
-  const items = Array.from(panel.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR));
-  const current = items.indexOf(document.activeElement as HTMLElement);
+  const items = menuItems(panel);
+  const current = focusedIndex(items);
   // A longer query may still match the focused item; a first letter moves on to the next one.
   const from = query.length > 1 ? Math.max(current, 0) : current + 1;
-  const match = [...items.slice(from), ...items.slice(0, from)].find((item) =>
-    item.textContent?.trim().toLowerCase().startsWith(query),
-  );
-  match?.focus();
+  [...items.slice(from), ...items.slice(0, from)].find((item) => item.textContent.trim().toLowerCase().startsWith(query))?.focus();
 }
 
 /** Arrow keys, Home and End move focus between the items of a menu, wrapping at the ends. */
 function moveMenuFocus(panel: HTMLElement, key: string): boolean {
-  const items = Array.from(panel.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR));
+  const items = menuItems(panel);
   if (items.length === 0) return false;
-  const current = items.indexOf(document.activeElement as HTMLElement);
+  const current = focusedIndex(items);
   const last = items.length - 1;
   const next =
     key === 'ArrowDown' ? (current + 1) % items.length
@@ -89,6 +93,17 @@ function rectScale(el: HTMLElement): number {
   return Math.abs(ratio - zoom) <= Math.abs(ratio - 1) ? zoom : 1;
 }
 
+interface FixedPlace {
+  /** The corner next to the trigger, where the entrance grows from. */
+  transformOrigin: string;
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+  minWidth?: number;
+  maxHeight: number;
+}
+
 /**
  * Viewport coordinates of a `fixed` panel, measured from the trigger when it opens. A panel above
  * its trigger ends at `topEdge`, the lower edge of whatever covers the top of the window.
@@ -99,7 +114,7 @@ function fixedPanelPosition(
   width?: number,
   maxHeightPx = FIXED_MAX_HEIGHT_PX,
   topEdge = 0,
-): React.CSSProperties {
+): FixedPlace {
   const viewport = viewportSize();
   const below = viewport.height - anchor.bottom;
   // A panel taller than the default flips as soon as the other side has more of the room it wants.
@@ -110,6 +125,7 @@ function fixedPanelPosition(
   const horizontal = align === 'end' ? { right: viewport.width - anchor.right } : { left: anchor.left };
   const room = (flip ? anchor.top - topEdge : below) - FIXED_GAP_PX * 2;
   return {
+    transformOrigin: `${flip ? 'bottom' : 'top'} ${align === 'end' ? 'right' : 'left'}`,
     ...vertical,
     ...horizontal,
     maxHeight: Math.max(0, Math.min(room, maxHeightPx)),
@@ -128,7 +144,7 @@ function anchoredTop(anchor: PopoverAnchor, height: number): number {
   return Math.max(FIXED_GAP_PX, viewportHeight - FIXED_GAP_PX - height);
 }
 
-export interface PopoverProps extends VariantProps<typeof panelVariants> {
+interface PopoverProps extends VariantProps<typeof panelVariants> {
   open: boolean;
   onClose: () => void;
   /** The element that opens the popover; it stays inside the outside-click boundary. */
@@ -156,6 +172,8 @@ export interface PopoverProps extends VariantProps<typeof panelVariants> {
   matchWidth?: boolean;
   /** Tallest a `fixed` panel gets before it scrolls (default 320). */
   maxHeightPx?: number;
+  /** Closes the menu when one of its `MenuItem`s is chosen. */
+  closeOnSelect?: boolean;
   /** Classes for the wrapper around the trigger (`w-full` for a trigger that stretches). */
   rootClassName?: string;
   /** Classes for the panel. */
@@ -182,6 +200,7 @@ export function Popover({
   isOwnTrigger,
   matchWidth = false,
   maxHeightPx,
+  closeOnSelect = false,
   rootClassName,
   className,
   children,
@@ -190,7 +209,7 @@ export function Popover({
   const typeahead = useRef({ query: '', at: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [fixedStyle, setFixedStyle] = useState<React.CSSProperties | null>(null);
+  const [fixedStyle, setFixedStyle] = useState<FixedPlace | null>(null);
 
   // Measure before paint so a fixed panel never flashes at the wrong place.
   useLayoutEffect(() => {
@@ -201,7 +220,7 @@ export function Popover({
     if (anchor) {
       const point = scaleRect(anchor, getDocumentZoom());
       const { left, right } = fixedPanelPosition(point, align ?? 'start');
-      setFixedStyle({ left, right, top: point.bottom + FIXED_GAP_PX, maxHeight: viewportSize().height - FIXED_GAP_PX * 2 });
+      setFixedStyle({ transformOrigin: 'top left', left, right, top: point.bottom + FIXED_GAP_PX, maxHeight: viewportSize().height - FIXED_GAP_PX * 2 });
       return;
     }
     const scale = rectScale(rootRef.current);
@@ -215,28 +234,17 @@ export function Popover({
   // and clamped inside the viewport horizontally so right-edge context menus never clip off-screen.
   useLayoutEffect(() => {
     if (!fixedStyle || !panelRef.current) return;
-    const viewport = viewportSize();
-    const panelWidth = panelRef.current.offsetWidth;
-    let nextTop = fixedStyle.top;
-    let nextLeft = fixedStyle.left;
-    let nextRight = fixedStyle.right;
-    let changed = false;
-
-    if (anchor) {
-      const top = anchoredTop(scaleRect(anchor, getDocumentZoom()), panelRef.current.offsetHeight);
-      if (top !== nextTop) {
-        nextTop = top;
-        changed = true;
-      }
+    const { offsetWidth, offsetHeight } = panelRef.current;
+    const farthest = Math.max(FIXED_GAP_PX, viewportSize().width - FIXED_GAP_PX - offsetWidth);
+    const inside = (edge: number | undefined) => (edge === undefined || offsetWidth === 0 ? edge : Math.min(edge, farthest));
+    const left = inside(fixedStyle.left);
+    const right = inside(fixedStyle.right);
+    const top = anchor ? anchoredTop(scaleRect(anchor, getDocumentZoom()), offsetHeight) : fixedStyle.top;
+    const above = anchor && top !== undefined && top < scaleRect(anchor, getDocumentZoom()).top;
+    const transformOrigin = above ? 'bottom left' : fixedStyle.transformOrigin;
+    if (top !== fixedStyle.top || left !== fixedStyle.left || right !== fixedStyle.right) {
+      setFixedStyle({ ...fixedStyle, transformOrigin, top, left, right });
     }
-    if (typeof nextLeft === 'number' && panelWidth > 0 && nextLeft + panelWidth > viewport.width - FIXED_GAP_PX) {
-      nextLeft = Math.max(FIXED_GAP_PX, viewport.width - FIXED_GAP_PX - panelWidth);
-      changed = true;
-    } else if (typeof nextRight === 'number' && panelWidth > 0 && viewport.width - nextRight - panelWidth < FIXED_GAP_PX) {
-      nextRight = Math.max(FIXED_GAP_PX, viewport.width - FIXED_GAP_PX - panelWidth);
-      changed = true;
-    }
-    if (changed) setFixedStyle({ ...fixedStyle, top: nextTop, left: nextLeft, right: nextRight });
   }, [anchor, fixedStyle]);
 
   // Without a trigger of its own, an anchored panel remembers where focus came from.
@@ -269,16 +277,14 @@ export function Popover({
       returnFocusRef.current?.focus();
       return;
     }
-    const trigger = rootRef.current?.firstElementChild;
-    const target = trigger?.matches('button, [tabindex]') ? trigger : trigger?.querySelector('button, [tabindex]');
-    (target as HTMLElement | null | undefined)?.focus();
+    rootRef.current?.querySelector<HTMLElement>('button, [tabindex]')?.focus();
   }, [anchored]);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (rootRef.current?.contains(e.target as Node)) return;
-      if (e.target instanceof Element && isOwnTrigger?.(e.target)) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target && (rootRef.current?.contains(target) || isOwnTrigger?.(target))) return;
       onClose();
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -301,9 +307,8 @@ export function Popover({
   const panelShown = open && (!fixed || fixedStyle !== null);
   useEffect(() => {
     if (!panelShown || !isList || !panelRef.current) return;
-    const panel = panelRef.current;
-    const items = Array.from(panel.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR));
-    (items.find((item) => item.matches(SELECTED_ITEM_SELECTOR)) ?? items[0])?.focus();
+    const items = menuItems(panelRef.current);
+    (items.find((item) => item.matches(SELECTED_ITEM_SELECTOR)) ?? items.at(0))?.focus();
   }, [panelShown, isList]);
 
   const onPanelKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -343,17 +348,17 @@ export function Popover({
           role={role}
           aria-label={label}
           onKeyDown={onPanelKeyDown}
-          className={cn(fixed ? cn('fixed origin-top overflow-y-auto', PANEL_BASE) : panelVariants({ align, side }), className)}
+          className={cn(fixed ? cn('fixed overflow-y-auto', PANEL_BASE) : panelVariants({ align, side }), className)}
           style={fixed ? (fixedStyle ?? undefined) : undefined}
         >
-          {children}
+          <CloseOnSelectContext value={closeOnSelect ? onClose : null}>{children}</CloseOnSelectContext>
         </div>
       )}
     </div>
   );
 }
 
-export interface MenuItemProps extends Omit<React.ComponentProps<'button'>, 'role'> {
+interface MenuItemProps extends Omit<React.ComponentProps<'button'>, 'role'> {
   icon?: React.ReactNode;
   /** Makes the item a radio choice: it gets `aria-checked` and a check mark when selected. */
   selected?: boolean;
@@ -364,7 +369,8 @@ export interface MenuItemProps extends Omit<React.ComponentProps<'button'>, 'rol
 }
 
 /** One row of a `Popover` menu. */
-export function MenuItem({ icon, selected, danger, option, type = 'button', className, children, ...props }: MenuItemProps) {
+export function MenuItem({ icon, selected, danger, option, type = 'button', className, onClick, children, ...props }: MenuItemProps) {
+  const closeMenu = use(CloseOnSelectContext);
   const isChoice = !option && selected !== undefined;
   return (
     <button
@@ -377,9 +383,14 @@ export function MenuItem({ icon, selected, danger, option, type = 'button', clas
         danger && 'text-accent-red hover:bg-accent-red/15 hover:text-accent-red',
         className,
       )}
+      // Both in this one handler: closing in a capture handler would remove the item before its own click runs.
+      onClick={(e) => {
+        closeMenu?.();
+        onClick?.(e);
+      }}
       {...props}
     >
-      {icon && <span className="flex shrink-0">{icon}</span>}
+      {icon && <span className={cn('flex shrink-0', iconSize.menuItem)}>{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {selected && <Check size={14} className="shrink-0" aria-hidden="true" />}
     </button>
@@ -387,6 +398,6 @@ export function MenuItem({ icon, selected, danger, option, type = 'button', clas
 }
 
 /** Hairline between groups of menu items. */
-export function MenuDivider({ className }: { className?: string }) {
-  return <div role="separator" className={cn('my-1 border-t border-line', className)} />;
+export function MenuDivider() {
+  return <div role="separator" className="my-1 border-t border-line" />;
 }

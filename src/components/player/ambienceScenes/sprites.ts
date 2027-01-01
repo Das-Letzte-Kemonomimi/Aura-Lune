@@ -1,12 +1,6 @@
 /** Artwork that is drawn once and then only copied with `drawImage`. */
+import { createLayer, rgba, type Rgb } from '../canvasArt';
 import type { AmbienceStage } from './stage';
-
-export type Rgb = readonly [red: number, green: number, blue: number];
-
-interface SpriteOptions {
-  /** Soft focus in units. Leave this much empty room around the artwork. */
-  blur?: number;
-}
 
 /** One direction of `blurPixels`; `step` is the distance between neighbours, `length` the pixels in a line. */
 function blurLines(source: Float32Array, weights: number[], step: number, length: number): Float32Array {
@@ -55,22 +49,20 @@ const SOFT_SIGMA = 2;
 /**
  * Draws a sprite of `width` × `height` units at `resolution` canvas pixels per unit. `draw` works in
  * units with the origin in the middle, and gets the resolution for sizes that ignore the scale
- * (`shadowBlur`). It is lower for a soft sprite, because blurring many pixels takes long. Bake at the size the sprite is shown: one that is shrunk a lot
- * shimmers. Returns `null` where there is no canvas (jsdom).
+ * (`shadowBlur`). It is lower for a soft sprite, because blurring many pixels takes long. `blur` is the
+ * soft focus in units; leave this much empty room around the artwork. Bake at the size the sprite is
+ * shown: one that is shrunk a lot shimmers.
  */
 export function bakeSprite(
   width: number,
   height: number,
   resolution: number,
   draw: (ctx: CanvasRenderingContext2D, resolution: number) => void,
-  { blur = 0 }: SpriteOptions = {},
-): HTMLCanvasElement | null {
+  blur = 0,
+): HTMLCanvasElement {
   const baked = blur > 0 ? Math.min(resolution, SOFT_SIGMA / blur) : resolution;
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.ceil(width * baked));
-  canvas.height = Math.max(1, Math.ceil(height * baked));
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  const ctx = createLayer(Math.ceil(width * baked), Math.ceil(height * baked));
+  const { canvas } = ctx;
   ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, canvas.width / 2, canvas.height / 2);
   draw(ctx, baked);
 
@@ -101,26 +93,22 @@ export function createSprites<T>(stage: Pick<AmbienceStage, 'resolution'>, bake:
   };
 }
 
-const GLOW_STOPS = 10;
-
-/** Fills a round light that is strongest in the middle and fades out without a visible edge. */
-function fillGlow(ctx: CanvasRenderingContext2D, [red, green, blue]: Rgb, radius: number, strength: number) {
-  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-  for (let i = 0; i <= GLOW_STOPS; i += 1) {
-    const distance = i / GLOW_STOPS;
+/** A gradient that is strongest at its start and fades out without a visible edge. */
+export function withFade(gradient: CanvasGradient, color: Rgb, strength: number): CanvasGradient {
+  const steps = 10;
+  for (let i = 0; i <= steps; i += 1) {
     // The colour stays the same down to alpha 0: fading to transparent black leaves a grey ring.
-    const alpha = strength * (1 - distance) ** 2;
-    gradient.addColorStop(distance, `rgba(${red}, ${green}, ${blue}, ${alpha.toFixed(4)})`);
+    gradient.addColorStop(i / steps, rgba(color, (strength * (1 - i / steps) ** 2).toFixed(4)));
   }
-  ctx.fillStyle = gradient;
-  ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+  return gradient;
 }
 
 /** A light with a wide coloured glow and a small bright core, `radius` units to the edge of the glow. */
-export function bakeLight(core: Rgb, glow: Rgb, radius: number, resolution: number): HTMLCanvasElement | null {
+export function bakeLight(core: Rgb, glow: Rgb, radius: number, resolution: number): HTMLCanvasElement {
   return bakeSprite(radius * 2, radius * 2, resolution, (ctx) => {
-    fillGlow(ctx, glow, radius, 0.75);
-    fillGlow(ctx, core, radius * 0.4, 1);
-    fillGlow(ctx, core, radius * 0.24, 1);
+    for (const [color, reach, strength] of [[glow, radius, 0.75], [core, radius * 0.4, 1], [core, radius * 0.24, 1]] as const) {
+      ctx.fillStyle = withFade(ctx.createRadialGradient(0, 0, 0, 0, 0, reach), color, strength);
+      ctx.fillRect(-reach, -reach, reach * 2, reach * 2);
+    }
   });
 }

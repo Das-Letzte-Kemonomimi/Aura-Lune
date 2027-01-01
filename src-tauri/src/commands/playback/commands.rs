@@ -17,30 +17,23 @@ pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<bool,
 
 #[tauri::command]
 pub async fn play(state: State<'_, AppState>) -> Result<(), CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> { play_internal(&state) })
-        .await?
+    state.try_blocking(play_internal).await
 }
 
 #[tauri::command]
 pub async fn pause(state: State<'_, AppState>) -> Result<(), CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> { pause_internal(&state) })
-        .await?
+    state.try_blocking(pause_internal).await
 }
 
 /// Plays or pauses, as the play/pause key of a keyboard does. Returns the state it asked for.
 #[tauri::command]
 pub async fn play_pause(state: State<'_, AppState>) -> Result<PlaybackState, CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || play_pause_internal(&state)).await?
+    state.try_blocking(play_pause_internal).await
 }
 
 #[tauri::command]
 pub async fn stop(state: State<'_, AppState>) -> Result<(), CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> { stop_internal(&state) })
-        .await?
+    state.try_blocking(stop_internal).await
 }
 
 #[tauri::command]
@@ -49,11 +42,9 @@ pub async fn seek(
     fade: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        seek_internal(&state, position_ms, fade)
-    })
-    .await?
+    state
+        .try_blocking(move |state| seek_internal(state, position_ms, fade.unwrap_or(true)))
+        .await
 }
 
 /// Tells the engine that an A-B loop is set on the current track, so it does not move on to the

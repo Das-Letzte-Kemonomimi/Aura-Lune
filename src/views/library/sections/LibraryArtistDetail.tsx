@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { errorMessage } from '../../../api/ipc';
 import { AlbumCard, albumGridClass } from '../../../components/library/AlbumCard';
-import { Badge, Button, Card, DetailHero } from '../../../components/ui';
-import { Clock, Disc, Flame, Mic2, Play, Plus, Shuffle, Users } from '../../../components/ui/icons';
+import { Button, Card, DetailHero, SectionHeader } from '../../../components/ui';
+import { Disc, Mic2, Play, Plus, Shuffle, Users } from '../../../components/ui/icons';
 import { isMergeableArtist, useArtistMerges } from '../../../hooks/useArtistMerges';
 import type { ArtistLibraryItem } from '../../../hooks/useArtistsIndex';
 import { playableTracks, useArtistTracks } from '../../../hooks/useArtistTracks';
@@ -11,60 +11,36 @@ import { fmt } from '../../../utils/fmt';
 import type { LibraryViewProps } from '../LibraryView';
 import { ArtistMergeModal } from './ArtistMergeModal';
 import { ArtistTrackTable } from './ArtistTrackTable';
+import type { DetailTrackRowActions } from './DetailTrackTable';
+import { formatAlbumDuration } from '../../../utils/timeFormat';
 
-export type LibraryArtistDetailProps = Pick<
-  LibraryViewProps,
-  | 'activeTrackId'
-  | 'albums'
-  | 'currentPlayingTrack'
-  | 'formatTime'
-  | 'handleAddTrackToQueue'
-  | 'handleOpenAlbumDetail'
-  | 'handlePlayLibraryTrack'
-  | 'handleShuffleAll'
-  | 'handleToggleFavorite'
-  | 'libraryArtists'
-  | 'libraryVersion'
-  | 'loadLibrary'
-  | 'loc'
-  | 'setLibrarySubView'
-  | 'setSelectedArtistName'
-  | 'showMessage'
-  | 'status'
-> & {
-  artist: ArtistLibraryItem;
-  onQueueTracks: (tracks: TrackRecord[]) => void;
-};
+export type LibraryArtistDetailProps = DetailTrackRowActions &
+  Pick<
+    LibraryViewProps,
+    | 'albumById'
+    | 'albums'
+    | 'handleOpenAlbumDetail'
+    | 'handleShuffleAll'
+    | 'libraryArtists'
+    | 'libraryVersion'
+    | 'loadLibrary'
+    | 'setLibrarySubView'
+    | 'setSelectedArtistName'
+    | 'showMessage'
+  > & {
+    artist: ArtistLibraryItem;
+    onQueueTracks: (tracks: TrackRecord[]) => void;
+  };
 
 const NO_TRACKS: TrackRecord[] = [];
 
 /** One artist: totals, albums, own tracks and guest tracks. The tracks are read when it opens. */
-export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = ({
-  activeTrackId,
-  albums,
-  artist,
-  currentPlayingTrack,
-  formatTime,
-  handleAddTrackToQueue,
-  handleOpenAlbumDetail,
-  handlePlayLibraryTrack,
-  handleShuffleAll,
-  handleToggleFavorite,
-  libraryArtists,
-  libraryVersion,
-  loadLibrary,
-  loc,
-  onQueueTracks,
-  setLibrarySubView,
-  setSelectedArtistName,
-  showMessage,
-  status,
-}) => {
+export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = (props) => {
+  const { albumById, albums, artist, handlePlayLibraryTrack, libraryArtists, libraryVersion, loadLibrary, loc, setSelectedArtistName, showMessage } = props;
   const tracks = useArtistTracks(artist.key, libraryVersion, (e) => showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true));
   const artistTracks = tracks?.own ?? NO_TRACKS;
   const otherTracks = tracks?.guest ?? NO_TRACKS;
   const playTracks = tracks ? playableTracks(tracks) : NO_TRACKS;
-  const albumById = useMemo(() => new Map(albums.map((album) => [album.id, album])), [albums]);
   const artistAlbums = useMemo(() => {
     const ids = new Set(artistTracks.map((track) => track.album_id));
     return albums.filter((album) => ids.has(album.id));
@@ -78,7 +54,15 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = ({
     setIsMergeOpen(false);
     setSelectedArtistName(into);
   };
-  const tableProps = { activeTrackId, albumById, currentPlayingTrack, formatTime, handleAddTrackToQueue, handlePlayLibraryTrack, handleToggleFavorite, loc, status };
+  const tableProps: DetailTrackRowActions & Pick<LibraryViewProps, 'albumById'> = {
+    activeTrackId: props.activeTrackId,
+    albumById,
+    currentPlayingTrack: props.currentPlayingTrack,
+    handleAddTrackToQueue: props.handleAddTrackToQueue,
+    handlePlayLibraryTrack,
+    handleToggleFavorite: props.handleToggleFavorite,
+    loc,
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -89,41 +73,22 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = ({
         coverShape="round"
         coverUrl={artist.sampleCover}
         fallbackIcon={<Mic2 />}
-        eyebrow={
-          <>
-            <Badge className="tracking-wider uppercase">{loc.library.artists}</Badge>
-            {artist.totalPlays > 0 && (
-              <Badge mono>
-                <Flame size={11} /> {artist.totalPlays}
-              </Badge>
-            )}
-          </>
-        }
         title={artist.name}
-        meta={
-          <>
-            <span>{fmt(loc.library.artistTracksCount, String(artist.trackCount + artist.guestCount))}</span>
-            {artist.albumCount > 0 && (
-              <>
-                <span aria-hidden="true">•</span>
-                <span>{fmt(loc.library.artistAlbumsCount, String(artist.albumCount))}</span>
-              </>
-            )}
-            <span aria-hidden="true">•</span>
-            <span className="flex items-center gap-1 font-mono tabular-nums">
-              <Clock size={14} /> {formatTime(artist.totalDurationMs)}
-            </span>
-          </>
-        }
+        meta={[
+          fmt(loc.library.artistTracksCount, String(artist.trackCount + artist.guestCount)),
+          artist.albumCount > 0 && fmt(loc.library.artistAlbumsCount, String(artist.albumCount)),
+          formatAlbumDuration(artist.totalDurationMs),
+          artist.totalPlays > 0 && `${artist.totalPlays} ${loc.stats.playsUnit}`,
+        ]}
         actions={
           <>
             <Button variant="primary" disabled={playTracks.length === 0} onClick={() => handlePlayLibraryTrack(playTracks[0], playTracks)}>
               <Play fill="currentColor" /> {loc.player.play}
             </Button>
-            <Button variant="secondary" disabled={playTracks.length === 0} onClick={() => handleShuffleAll(playTracks)}>
+            <Button variant="secondary" disabled={playTracks.length === 0} onClick={() => props.handleShuffleAll(playTracks)}>
               <Shuffle /> {loc.library.shuffleAll}
             </Button>
-            <Button variant="secondary" disabled={playTracks.length === 0} onClick={() => onQueueTracks(playTracks)}>
+            <Button variant="secondary" disabled={playTracks.length === 0} onClick={() => props.onQueueTracks(playTracks)}>
               <Plus /> {loc.library.addToQueue}
             </Button>
             {artist.key !== '' && isMergeableArtist(artist.name) && (
@@ -173,9 +138,7 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = ({
 
       {artistAlbums.length > 0 && (
         <Card variant="panel" padding="md">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-fg">
-            <Disc size={16} /> {loc.library.albums} ({artistAlbums.length})
-          </h3>
+          <SectionHeader className="mb-4" icon={<Disc />} title={loc.library.albums} count={artistAlbums.length} />
           <div className={albumGridClass}>
             {artistAlbums.map((album) => (
               <AlbumCard
@@ -185,8 +148,8 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = ({
                 coverUrl={album.cover_path}
                 fallbackIcon={<Disc />}
                 onOpen={() => {
-                  setLibrarySubView('albums');
-                  handleOpenAlbumDetail(album);
+                  props.setLibrarySubView('albums');
+                  props.handleOpenAlbumDetail(album);
                 }}
               />
             ))}
@@ -200,10 +163,8 @@ export const LibraryArtistDetail: React.FC<LibraryArtistDetailProps> = ({
         <ArtistTrackTable
           {...tableProps}
           tracks={otherTracks}
-          title={
-            <>
-              <Users size={16} /> {loc.library.alsoAppearsOn} ({otherTracks.length})
-            </>
+          heading={
+            <SectionHeader className="mb-4" icon={<Users />} title={loc.library.alsoAppearsOn} count={otherTracks.length} />
           }
         />
       )}

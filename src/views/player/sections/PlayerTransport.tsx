@@ -2,15 +2,12 @@ import React from 'react';
 import { Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from '../../../components/ui/icons';
 import { Chip, IconButton } from '../../../components/ui';
 import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
-import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 
 export type PlayerTransportProps = Pick<
   PlayerViewProps,
-  'loc' | 'queue' | 'handleToggleShuffle' | 'handlePrevious' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode'
-> & {
-  status: PlaybackStatus;
-};
+  'loc' | 'status' | 'queue' | 'handleToggleShuffle' | 'handlePrevious' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode'
+>;
 
 /** Shuffle, previous, play/pause, next and repeat on the faceplate. */
 export const PlayerTransport: React.FC<PlayerTransportProps> = React.memo(({
@@ -40,7 +37,7 @@ export const PlayerTransport: React.FC<PlayerTransportProps> = React.memo(({
       >
         <Shuffle className="size-4.5" />
       </Chip>
-      <IconButton size="lg" label={loc.player.previous} onClick={handlePrevious} className="rounded-full text-fg">
+      <IconButton size="lg" variant="transport" label={loc.player.previous} onClick={handlePrevious}>
         <SkipBack />
       </IconButton>
       <IconButton
@@ -50,9 +47,9 @@ export const PlayerTransport: React.FC<PlayerTransportProps> = React.memo(({
         label={playing ? loc.player.pause : loc.player.play}
         className="mx-1 short:size-12"
       >
-        {playing ? <Pause /> : <Play />}
+        {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
       </IconButton>
-      <IconButton size="lg" label={loc.player.next} onClick={handleNext} className="rounded-full text-fg">
+      <IconButton size="lg" variant="transport" label={loc.player.next} onClick={handleNext}>
         <SkipForward />
       </IconButton>
       <Chip
@@ -67,5 +64,3 @@ export const PlayerTransport: React.FC<PlayerTransportProps> = React.memo(({
     </div>
   );
 });
-
-PlayerTransport.displayName = 'PlayerTransport';

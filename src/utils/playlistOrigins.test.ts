@@ -8,13 +8,11 @@ import {
   withPlaylistReordered,
   withoutPlaylistEntries,
   buildPlaylistOrigins,
-  buildShuffledPlaylistOrigins,
   mergePlaylistOrigins,
   parsePlaylistOrigins,
   playlistOriginOf,
   serializePlaylistOrigins,
   withoutPlaylist,
-  withoutPlaylistEntry,
 } from './playlistOrigins';
 
 const roadTrip = { id: 3, name: 'Road trip' };
@@ -92,7 +90,7 @@ describe('playlistOriginOf', () => {
   });
 });
 
-describe('withoutPlaylistEntry', () => {
+describe('withoutPlaylistEntries', () => {
   const dupes = [
     { id: 'q-a', track_id: 10 },
     { id: 'q-b', track_id: 11 },
@@ -101,13 +99,13 @@ describe('withoutPlaylistEntry', () => {
 
   it('forgets only the removed copy of a song that is in the playlist twice', () => {
     const origins = buildPlaylistOrigins(roadTrip, dupes);
-    const next = withoutPlaylistEntry(origins, 3, 2);
+    const next = withoutPlaylistEntries(origins, 3, [2]);
     expect([...next.keys()]).toEqual(['q-a', 'q-b']);
   });
 
   it('moves the later entries of the same playlist down by one', () => {
     const origins = buildPlaylistOrigins(roadTrip, dupes);
-    const next = withoutPlaylistEntry(origins, 3, 0);
+    const next = withoutPlaylistEntries(origins, 3, [0]);
     expect([...next.keys()]).toEqual(['q-b', 'q-a2']);
     expect(next.get('q-b')?.playlistIndex).toBe(0);
     expect(next.get('q-a2')?.playlistIndex).toBe(1);
@@ -119,15 +117,15 @@ describe('withoutPlaylistEntry', () => {
       buildPlaylistOrigins({ id: 4, name: 'Focus' }, [{ id: 'q-z', track_id: 10 }]),
       false,
     );
-    const next = withoutPlaylistEntry(merged, 3, 0);
+    const next = withoutPlaylistEntries(merged, 3, [0]);
     expect([...next.keys()]).toEqual(['q-z']);
     expect(next.get('q-z')?.playlistIndex).toBe(0);
   });
 
   it('returns the same map when no entry of that playlist is at or after the index', () => {
     const origins = buildPlaylistOrigins(roadTrip, items);
-    expect(withoutPlaylistEntry(origins, 3, 99)).toBe(origins);
-    expect(withoutPlaylistEntry(origins, 8, 0)).toBe(origins);
+    expect(withoutPlaylistEntries(origins, 3, [99])).toBe(origins);
+    expect(withoutPlaylistEntries(origins, 8, [0])).toBe(origins);
   });
 });
 
@@ -164,7 +162,7 @@ describe('undoing the removal of a playlist entry', () => {
   it('puts the removed entry back and moves the later entries up again', () => {
     const origins = buildPlaylistOrigins(roadTrip, dupes);
     const removed = originsAtPlaylistEntry(origins, 3, 0);
-    const afterRemoval = withoutPlaylistEntry(origins, 3, 0);
+    const afterRemoval = withoutPlaylistEntries(origins, 3, [0]);
 
     const restored = withPlaylistEntryRestored(afterRemoval, 3, 0, removed);
 
@@ -228,10 +226,11 @@ describe('rename, reorder, bulk remove, and shuffled origins', () => {
   });
 
   it('preserves original playlistIndex for shuffled queue items', () => {
-    const shuffled = buildShuffledPlaylistOrigins(roadTrip, [
-      { id: 's-1', trackId: 12, originalIndex: 2 },
-      { id: 's-2', trackId: 10, originalIndex: 0 },
-    ]);
+    const shuffled = buildPlaylistOrigins(
+      roadTrip,
+      [{ id: 's-1', track_id: 12 }, { id: 's-2', track_id: 10 }],
+      [2, 0],
+    );
     expect(shuffled.get('s-1')?.playlistIndex).toBe(2);
     expect(shuffled.get('s-2')?.playlistIndex).toBe(0);
   });

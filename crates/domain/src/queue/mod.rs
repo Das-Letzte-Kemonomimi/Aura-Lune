@@ -90,6 +90,10 @@ pub struct PlaybackQueue {
     pub shuffle: bool,
     pub shuffle_order: Vec<usize>,
     pub shuffle_cursor: usize,
+    /// The entry at `shuffle_cursor` has played, although no row is current: a stream or a song
+    /// outside the queue was started after it.
+    #[serde(skip)]
+    pub shuffle_started: bool,
     #[serde(default)]
     pub active_stream: Option<QueueItem>,
     /// Monotonically incremented whenever `items` (content or order) changes.
@@ -215,9 +219,10 @@ impl PlaybackQueue {
                 .active_stream
                 .as_ref()
                 .is_none_or(|a| a.id == item.id || a.uri == item.uri);
-            if !(self.vacated_slot.is_some() && same_track) {
+            if !same_track {
                 self.vacated_slot = None;
             }
+            self.shuffle_started |= self.current_index.is_some();
             self.current_index = None;
             self.active_stream = Some(item);
         }
@@ -254,10 +259,7 @@ impl PlaybackQueue {
         self.current_index = Some(index);
         self.vacated_slot = None;
         self.active_stream = None;
-        if self.shuffle
-            && !self.shuffle_order.is_empty()
-            && let Some(pos) = self.shuffle_order.iter().position(|&x| x == index)
-        {
+        if let Some(pos) = self.shuffle_order.iter().position(|&x| x == index) {
             self.shuffle_cursor = pos;
         }
         self.current_item()
@@ -303,6 +305,7 @@ impl PlaybackQueue {
         self.vacated_slot = None;
         self.shuffle_order.clear();
         self.shuffle_cursor = 0;
+        self.shuffle_started = false;
         self.bump_items_revision();
     }
 

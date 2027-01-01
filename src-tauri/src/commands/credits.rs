@@ -1,6 +1,7 @@
 //! Song credits and connections (writers, producers, covers, samples).
 
 use super::error::CommandError;
+use super::library::require_track;
 use crate::AppState;
 use domain::credits::{LinkedCredits, link_to_library};
 use serde::Serialize;
@@ -24,36 +25,30 @@ pub async fn get_song_credits(
     refresh: bool,
     state: State<'_, AppState>,
 ) -> Result<SongCreditsDto, CommandError> {
-    let track = state
-        .db
-        .get_track_by_id(track_id)
-        .await?
-        .ok_or_else(|| CommandError::not_found(format!("Track {track_id} not found")))?;
-    let cached = match refresh {
-        true => None,
-        false => {
-            state
-                .db
-                .track_credits(track_id, &track.title, &track.artist)
-                .await?
-        }
+    let track = require_track(&state.db, track_id).await?;
+    let cached = if refresh {
+        None
+    } else {
+        state
+            .db
+            .track_credits(track_id, &track.title, &track.artist)
+            .await?
     };
-    let (credits, fetched_at) = match cached {
-        Some(cached) => cached,
-        None => {
-            info!("Looking up credits for track {track_id} on MusicBrainz");
-            let duration_ms = u64::try_from(track.duration_ms).ok().filter(|ms| *ms > 0);
-            let credits = state
-                .mb
-                .song_credits(&track.title, &track.artist, duration_ms)
-                .await?;
-            let now = crate::clock::unix_secs();
-            state
-                .db
-                .save_track_credits(track_id, &track.title, &track.artist, &credits, now)
-                .await?;
-            (credits, now)
-        }
+    let (credits, fetched_at) = if let Some(cached) = cached {
+        cached
+    } else {
+        info!("Looking up credits for track {track_id} on MusicBrainz");
+        let duration_ms = u64::try_from(track.duration_ms).ok().filter(|ms| *ms > 0);
+        let credits = state
+            .mb
+            .song_credits(&track.title, &track.artist, duration_ms)
+            .await?;
+        let now = crate::clock::unix_secs();
+        state
+            .db
+            .save_track_credits(track_id, &track.title, &track.artist, &credits, now)
+            .await?;
+        (credits, now)
     };
     let library = if credits.people.is_empty() && credits.connections.is_empty() {
         Vec::new()

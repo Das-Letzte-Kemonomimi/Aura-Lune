@@ -1,10 +1,8 @@
 //! The tags and the cover of a song that was just downloaded.
 
-use crate::TagError;
-use crate::tag_file::save_tags;
+use crate::{TagError, tag_file};
 use lofty::file::TaggedFileExt;
 use lofty::picture::{Picture, PictureType};
-use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey, ItemValue, Tag, TagItem};
 use std::path::Path;
 
@@ -30,14 +28,7 @@ pub struct DownloadTags {
 
 /// Writes `tags` to the song at `path`. Blocking.
 pub fn write_download_tags(path: &Path, tags: &DownloadTags) -> Result<(), TagError> {
-    let mut file = Probe::open(path)
-        .map_err(|e| TagError::Open {
-            path: path.display().to_string(),
-            message: e.to_string(),
-        })?
-        .read()
-        .map_err(|e| TagError::Read(e.to_string()))?;
-
+    let mut file = tag_file::open(path)?;
     let kind = file.primary_tag_type();
     if file.primary_tag().is_none() {
         let mut primary = file.first_tag().cloned().unwrap_or_else(|| Tag::new(kind));
@@ -47,10 +38,7 @@ pub fn write_download_tags(path: &Path, tags: &DownloadTags) -> Result<(), TagEr
     let tag = file.primary_tag_mut().ok_or(TagError::NoTagContainer)?;
     apply(tag, tags)?;
 
-    save_tags(&file, path).map_err(|e| TagError::Write {
-        path: path.display().to_string(),
-        message: e.to_string(),
-    })
+    tag_file::save_tags(&file, path)
 }
 
 fn apply(tag: &mut Tag, tags: &DownloadTags) -> Result<(), TagError> {

@@ -1,7 +1,8 @@
 //! YouTube Music InnerTube HTTP client (`VisitorData` guest bootstrap + `SAPISIDHASH` auth).
 
 use crate::ProviderError;
-use crate::shared::{ProviderHttp, now_epoch_ms};
+use crate::shared::{ProviderHttp, now_epoch_ms, read_json};
+use reqwest::StatusCode;
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 use std::sync::RwLock;
@@ -102,14 +103,10 @@ impl InnerTubeClient {
     }
 
     async fn fetch_bootstrap(&self) -> Result<BootstrapState, ProviderError> {
+        let request = self.http.client()?.get(&self.music_url);
         let resp = self
             .http
-            .send(
-                self.http
-                    .client()?
-                    .get(&self.music_url)
-                    .header("Accept-Language", "en-US,en;q=0.9"),
-            )
+            .send(request.header("Accept-Language", "en-US,en;q=0.9"))
             .await?;
         let html = resp.text().await.map_err(|e| {
             ProviderError::Network(format!("Failed reading YouTube Music page: {e}"))
@@ -117,15 +114,13 @@ impl InnerTubeClient {
 
         let visitor_data = extract_ytcfg_str(&html, "VISITOR_DATA");
         let api_key = extract_ytcfg_str(&html, "INNERTUBE_API_KEY");
-        let is_fallback = visitor_data.is_none() && api_key.is_none();
-
         Ok(BootstrapState {
-            visitor_data,
-            api_key,
+            is_fallback: visitor_data.is_none() && api_key.is_none(),
             client_version: extract_ytcfg_str(&html, "INNERTUBE_CLIENT_VERSION")
                 .unwrap_or_else(|| DEFAULT_CLIENT_VERSION.to_string()),
+            visitor_data,
+            api_key,
             fetched_at_ms: now_epoch_ms(),
-            is_fallback,
         })
     }
 
@@ -136,23 +131,19 @@ impl InnerTubeClient {
         cookie: Option<&str>,
     ) -> Result<Value, ProviderError> {
         let boot = self.ensure_bootstrap().await;
-        let base = &self.music_url;
-        let url = match boot.api_key.as_deref() {
-            Some(key) => format!("{base}/youtubei/v1/{endpoint}?key={key}&prettyPrint=false"),
-            None => format!("{base}/youtubei/v1/{endpoint}?prettyPrint=false"),
-        };
-
-        if let Some(obj) = payload.as_object_mut() {
-            let mut client = json!({
-                "clientName": "WEB_REMIX",
-                "clientVersion": boot.client_version,
-                "hl": "en",
-                "gl": "US",
-            });
-            if let Some(vd) = boot.visitor_data.as_deref() {
-                client["visitorData"] = Value::String(vd.to_string());
-            }
-            obj.insert("context".to_string(), json!({ "client": client }));
+        let key = boot.api_key.map_or_default(|key| format!("key={key}&"));
+        let url = format!(
+            "{}/youtubei/v1/{endpoint}?{key}prettyPrint=false",
+            self.music_url
+        );
+        payload["context"] = json!({ "client": {
+            "clientName": "WEB_REMIX",
+            "clientVersion": boot.client_version,
+            "hl": "en",
+            "gl": "US",
+        } });
+        if let Some(visitor) = &boot.visitor_data {
+            payload["context"]["client"]["visitorData"] = visitor.as_str().into();
         }
 
         let mut req = self
@@ -164,37 +155,26 @@ impl InnerTubeClient {
             .header("X-YouTube-Client-Name", "67")
             .header("X-YouTube-Client-Version", &boot.client_version)
             .json(&payload);
-
-        if let Some(vd) = boot.visitor_data.as_deref() {
-            req = req.header("X-Goog-Visitor-Id", vd);
+        if let Some(visitor) = &boot.visitor_data {
+            req = req.header("X-Goog-Visitor-Id", visitor);
         }
-        if let Some(raw_cookie) = cookie.map(str::trim).filter(|c| !c.is_empty()) {
-            let header_cookie = to_cookie_header(raw_cookie);
-            if !header_cookie.is_empty() {
-                if let Some(auth_hdr) = build_sapisidhash_header(&header_cookie, YTM_ORIGIN) {
-                    req = req
-                        .header("Authorization", auth_hdr)
-                        .header("X-Origin", YTM_ORIGIN);
-                }
-                req = req.header("Cookie", header_cookie);
+        if let Some(cookie) = sent_cookie(cookie) {
+            if let Some(signature) = build_sapisidhash_header(&cookie, YTM_ORIGIN) {
+                req = req
+                    .header("Authorization", signature)
+                    .header("X-Origin", YTM_ORIGIN);
             }
+            req = req.header("Cookie", cookie);
         }
 
         let resp = self.http.send(req).await?;
         let status = resp.status();
-        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+        if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
             return Err(ProviderError::Auth(format!(
                 "YouTube Music rejected the request (HTTP {status})."
             )));
         }
-        if !status.is_success() {
-            return Err(ProviderError::Network(format!(
-                "YouTube Music returned HTTP {status}."
-            )));
-        }
-        resp.json::<Value>()
-            .await
-            .map_err(|e| ProviderError::Network(format!("Invalid YouTube Music JSON: {e}")))
+        read_json(resp, "YouTube Music").await
     }
 
     /// Fallback search via standard `WEB` client when `WEB_REMIX` rejects an anonymous query.
@@ -214,34 +194,23 @@ impl InnerTubeClient {
             },
             "query": query
         });
+        let url = format!("{}/youtubei/v1/search?prettyPrint=false", self.web_url);
         let mut req = self
             .http
             .client()?
-            .post(format!(
-                "{}/youtubei/v1/search?prettyPrint=false",
-                self.web_url
-            ))
+            .post(url)
             .header("Origin", YT_ORIGIN)
             .json(&payload);
-
-        if let Some(raw_cookie) = cookie.map(str::trim).filter(|c| !c.is_empty()) {
-            let header_cookie = to_cookie_header(raw_cookie);
-            if !header_cookie.is_empty() {
-                req = req.header("Cookie", header_cookie);
-            }
+        if let Some(cookie) = sent_cookie(cookie) {
+            req = req.header("Cookie", cookie);
         }
-
-        let resp = self.http.send(req).await?;
-        let status = resp.status();
-        if !status.is_success() {
-            return Err(ProviderError::Network(format!(
-                "YouTube fallback search returned HTTP {status}."
-            )));
-        }
-        resp.json::<Value>()
-            .await
-            .map_err(|e| ProviderError::Network(format!("Invalid YouTube JSON: {e}")))
+        read_json(self.http.send(req).await?, "YouTube fallback search").await
     }
+}
+
+/// The `Cookie` header for a stored cookie, if there is one.
+fn sent_cookie(cookie: Option<&str>) -> Option<String> {
+    cookie.map(to_cookie_header).filter(|c| !c.is_empty())
 }
 
 impl Default for InnerTubeClient {
@@ -274,66 +243,63 @@ pub fn to_cookie_header(raw: &str) -> String {
             .to_string();
     }
 
-    // Netscape exports often contain both `.google.com` and `.youtube.com` rows with the same
-    // cookie name (`SAPISID`, `SID`, …). Sending `.google.com` values to `music.youtube.com` can
-    // break `SAPISIDHASH`, so prefer `music.youtube.com` / `youtube.com` rows when present.
-    let mut netscape_rows: Vec<(u8, String, String)> = Vec::new();
-    let mut fallback_pairs: Vec<String> = Vec::new();
-    let mut has_youtube_domain = false;
-
-    for line in trimmed.lines() {
-        let line = line.trim();
+    let mut rows: Vec<(CookieDomain, &str, &str)> = Vec::new();
+    let mut plain_pairs: Vec<String> = Vec::new();
+    for line in trimmed.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let cols: Vec<&str> = line.split('\t').collect();
-        if cols.len() >= 7 {
-            let domain = cols[0].trim().trim_start_matches('.').to_ascii_lowercase();
-            let name = cols[5].trim();
-            let value = cols[6].trim();
-            if name.is_empty() {
-                continue;
+        let columns: Vec<&str> = line.split('\t').map(str::trim).collect();
+        if let [domain, _, _, _, _, name, value, ..] = columns[..] {
+            if !name.is_empty() {
+                rows.push((CookieDomain::of(domain), name, value));
             }
-            let priority = if domain == "music.youtube.com" {
-                3
-            } else if domain == "youtube.com" || domain.ends_with(".youtube.com") {
-                2
-            } else {
-                1
-            };
-            if priority >= 2 {
-                has_youtube_domain = true;
-            }
-            netscape_rows.push((priority, name.to_string(), value.to_string()));
         } else if line.contains('=') {
-            fallback_pairs.push(line.to_string());
+            plain_pairs.push(line.to_string());
         }
     }
 
-    if netscape_rows.is_empty() {
-        return fallback_pairs.join("; ");
+    // Netscape exports often contain both `.google.com` and `.youtube.com` rows with the same
+    // cookie name (`SAPISID`, `SID`, …). Sending `.google.com` values to `music.youtube.com` can
+    // break `SAPISIDHASH`, so prefer `music.youtube.com` / `youtube.com` rows when present.
+    if rows.iter().any(|row| row.0 != CookieDomain::Other) {
+        rows.retain(|row| row.0 != CookieDomain::Other);
     }
-
-    let mut chosen: Vec<(u8, String, String)> = Vec::new();
-    for (priority, name, value) in netscape_rows {
-        if has_youtube_domain && priority < 2 {
-            continue;
-        }
-        if let Some(existing) = chosen.iter_mut().find(|(_, n, _)| *n == name) {
-            if priority >= existing.0 {
-                *existing = (priority, name, value);
-            }
-        } else {
-            chosen.push((priority, name, value));
+    let mut chosen: Vec<(CookieDomain, &str, &str)> = Vec::new();
+    for row in rows {
+        match chosen.iter_mut().find(|(_, name, _)| *name == row.1) {
+            Some(existing) if row.0 >= existing.0 => *existing = row,
+            Some(_) => {}
+            None => chosen.push(row),
         }
     }
-
     let mut pairs: Vec<String> = chosen
         .into_iter()
         .map(|(_, name, value)| format!("{name}={value}"))
         .collect();
-    pairs.extend(fallback_pairs);
+    pairs.extend(plain_pairs);
     pairs.join("; ")
+}
+
+/// Where a cookie was set, the least useful first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum CookieDomain {
+    Other,
+    YouTube,
+    YouTubeMusic,
+}
+
+impl CookieDomain {
+    fn of(raw: &str) -> Self {
+        let domain = raw.trim_start_matches('.').to_ascii_lowercase();
+        if domain == "music.youtube.com" {
+            Self::YouTubeMusic
+        } else if domain == "youtube.com" || domain.ends_with(".youtube.com") {
+            Self::YouTube
+        } else {
+            Self::Other
+        }
+    }
 }
 
 /// Converts a raw cookie string (or Netscape text) into a Netscape `cookies.txt` payload for `yt-dlp`.
@@ -345,52 +311,43 @@ pub fn to_netscape_cookies_txt(raw: &str) -> String {
         }
         return format!("# Netscape HTTP Cookie File\n{trimmed}\n");
     }
-    let header = to_cookie_header(trimmed);
-    let mut lines = vec!["# Netscape HTTP Cookie File".to_string()];
-    for pair in header.split(';') {
-        let Some((k, v)) = pair.trim().split_once('=') else {
+    let mut file = "# Netscape HTTP Cookie File\n".to_string();
+    for pair in to_cookie_header(trimmed).split(';') {
+        let Some((name, value)) = pair.split_once('=') else {
             continue;
         };
-        let key = k.trim();
-        let val = v.trim();
-        if key.is_empty() {
+        let (name, value) = (name.trim(), value.trim());
+        if name.is_empty() {
             continue;
         }
-        let secure = if key.starts_with("__Secure-") || key.starts_with("__Host-") {
+        let secure = if name.starts_with("__Secure-") || name.starts_with("__Host-") {
             "TRUE"
         } else {
             "FALSE"
         };
-        lines.push(format!(
-            ".youtube.com\tTRUE\t/\t{secure}\t2147483647\t{key}\t{val}"
-        ));
+        file += &format!(".youtube.com\tTRUE\t/\t{secure}\t2147483647\t{name}\t{value}\n");
     }
-    lines.join("\n") + "\n"
+    file
 }
 
 /// Extracts `SAPISID` / `__Secure-3PAPISID` from a normalized `Cookie` header.
 pub fn extract_sapisid(cookie_header: &str) -> Option<String> {
-    for target in ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"] {
-        for part in cookie_header.split(';') {
-            if let Some((k, v)) = part.trim().split_once('=')
-                && k.trim() == target
-            {
-                let val = v.trim();
-                if !val.is_empty() {
-                    return Some(val.to_string());
-                }
-            }
-        }
-    }
-    None
+    ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"]
+        .into_iter()
+        .find_map(|wanted| {
+            cookie_header
+                .split(';')
+                .filter_map(|pair| pair.split_once('='))
+                .filter(|(name, _)| name.trim() == wanted)
+                .map(|(_, value)| value.trim().to_string())
+                .find(|value| !value.is_empty())
+        })
 }
 
 /// Computes `SAPISIDHASH <ts>_<sha1_hex>` authorization header expected by InnerTube.
 pub fn build_sapisidhash_header(cookie_header: &str, origin: &str) -> Option<String> {
     let sapisid = extract_sapisid(cookie_header)?;
     let ts_secs = now_epoch_ms() / 1000;
-    let mut hasher = Sha1::new();
-    hasher.update(format!("{ts_secs} {sapisid} {origin}").as_bytes());
-    let digest = hex::encode(hasher.finalize());
+    let digest = hex::encode(Sha1::digest(format!("{ts_secs} {sapisid} {origin}")));
     Some(format!("SAPISIDHASH {ts_secs}_{digest}"))
 }

@@ -1,6 +1,5 @@
 //! Scan options and throttled progress reporting.
 
-use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -22,14 +21,12 @@ pub type ScanProgressFn = Arc<dyn Fn(ScanProgress) + Send + Sync>;
 /// Progress callback reporting the number of audio files discovered while walking directories.
 pub type WalkProgressFn = Arc<dyn Fn(usize) + Send + Sync>;
 
-/// How a scan treats unchanged and vanished files.
-#[derive(Clone)]
+/// How a scan treats unchanged files, and whom it tells. The default is an incremental scan
+/// without progress reports.
+#[derive(Clone, Default)]
 pub struct ScanOptions {
     /// Re-read tags of files whose size and modification time did not change.
     pub force: bool,
-    /// Delete rows of files that vanished from a fully walked root, without looking for a renamed
-    /// or moved file: its plays, rating and playlists are lost. `scan_into_library` finds them.
-    pub remove_stale: bool,
     pub progress: Option<ScanProgressFn>,
     /// Optional cooperative cancellation flag checked during walk and tag reads.
     pub cancel: Option<Arc<AtomicBool>>,
@@ -39,42 +36,19 @@ pub struct ScanOptions {
 
 impl ScanOptions {
     pub(crate) fn is_cancelled(&self) -> bool {
-        self.cancel
-            .as_ref()
-            .is_some_and(|c| c.load(Ordering::Acquire))
+        is_set(self.cancel.as_deref())
     }
 }
 
-impl Default for ScanOptions {
-    /// An incremental scan that removes vanished files, without progress reports.
-    fn default() -> Self {
-        Self {
-            force: false,
-            remove_stale: true,
-            progress: None,
-            cancel: None,
-            on_walk_progress: None,
-        }
-    }
-}
-
-impl fmt::Debug for ScanOptions {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ScanOptions")
-            .field("force", &self.force)
-            .field("remove_stale", &self.remove_stale)
-            .field("progress", &self.progress.is_some())
-            .field("cancel", &self.cancel.is_some())
-            .field("on_walk_progress", &self.on_walk_progress.is_some())
-            .finish()
-    }
+pub(crate) fn is_set(cancel: Option<&AtomicBool>) -> bool {
+    cancel.is_some_and(|flag| flag.load(Ordering::Acquire))
 }
 
 /// Sends progress at most every [`PROGRESS_INTERVAL`], plus forced reports at pass boundaries.
 pub(crate) struct ProgressThrottle {
     callback: Option<ScanProgressFn>,
     last: Option<Instant>,
-    pub progress: ScanProgress,
+    progress: ScanProgress,
 }
 
 impl ProgressThrottle {

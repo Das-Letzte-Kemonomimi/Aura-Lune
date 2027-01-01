@@ -9,10 +9,9 @@ import {
   isHiRes,
   trackBitrateKbps,
   trackComparator,
-  type SortAlbumInfo,
   type TrackSortField,
 } from './trackModel';
-import type { TrackRecord } from '../../../types/library';
+import type { AlbumRecord, TrackRecord } from '../../../types/library';
 
 describe('isHiRes', () => {
   it('accepts 24-bit files at CD sample rate', () => {
@@ -32,14 +31,12 @@ describe('isHiRes', () => {
 describe('trackComparator', () => {
   const base = { artist: 'A', album_artist: null, album_id: null, disc_no: null, track_no: null, duration_ms: 1, format: 'FLAC', sample_rate: 44100, channels: 2, bit_depth: 16, file_size: 1, modified_time: 1, path: '' };
   const mk = (id: number, extra: Partial<TrackRecord>): TrackRecord => ({ ...base, id, title: `T${id}`, ...extra });
-  const albums = new Map<number, SortAlbumInfo>([
-    [1, { title: 'Blue', albumArtist: 'Band', year: 2001 }],
-    [2, { title: 'Amber', albumArtist: 'Band', year: 1995 }],
-    [3, { title: 'Zen', albumArtist: 'Artist', year: 0 }],
+  const albums = new Map<number, AlbumRecord>([
+    [1, { id: 1, title: 'Blue', album_artist: 'Band', year: 2001, cover_path: null }],
+    [2, { id: 2, title: 'Amber', album_artist: 'Band', year: 1995, cover_path: null }],
+    [3, { id: 3, title: 'Zen', album_artist: 'Artist', year: 0, cover_path: null }],
   ]);
-  const albumOf = (id: number) => albums.get(id);
-  const noAlbums = () => undefined;
-  const ids = (list: TrackRecord[], field: TrackSortField, order: 'asc' | 'desc', lookup = albumOf) =>
+  const ids = (list: TrackRecord[], field: TrackSortField, order: 'asc' | 'desc', lookup = albums) =>
     [...list].sort(trackComparator(field, order, lookup)).map((t) => t.id);
 
   it('sorts by year via the album, with unknown years last in both directions', () => {
@@ -50,7 +47,7 @@ describe('trackComparator', () => {
 
   it('sorts by date added and treats a missing value as oldest', () => {
     const list = [mk(1, { added_at: 300 }), mk(2, {}), mk(3, { added_at: 100 })];
-    expect(ids(list, 'added', 'desc', noAlbums)).toEqual([1, 3, 2]);
+    expect(ids(list, 'added', 'desc', new Map())).toEqual([1, 3, 2]);
   });
 
   it('keeps album track order inside a tie (album artist → album → disc → track)', () => {

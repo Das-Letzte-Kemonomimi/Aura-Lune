@@ -1,3 +1,4 @@
+import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Button, IconButton } from './Button';
@@ -15,6 +16,38 @@ describe('Button', () => {
   it('keeps an explicit submit type', () => {
     render(<Button type="submit">Send</Button>);
     expect(screen.getByRole('button', { name: 'Send' }).getAttribute('type')).toBe('submit');
+  });
+});
+
+describe('a busy button', () => {
+  it('ignores clicks but keeps its name and the keyboard focus', () => {
+    const onClick = vi.fn();
+    const save = (busy: boolean) => (
+      <Button busy={busy} onClick={onClick}>
+        <span>Save</span>
+      </Button>
+    );
+    const { rerender } = render(save(false));
+    const button = screen.getByRole('button', { name: 'Save' });
+    button.focus();
+    rerender(save(true));
+    fireEvent.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Save' }));
+  });
+
+  it('does not submit its form again', () => {
+    const onSubmit = vi.fn((e: React.SyntheticEvent) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Button type="submit" busy>
+          Send
+        </Button>
+      </form>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 

@@ -568,12 +568,8 @@ describe('useSearchIntegrations', () => {
       return args?.providerId === 'youtube' ? [category('youtube', 'rock')] : slow.promise;
     });
     const server: ProviderStatus = { ...NAVIDROME_OUT, auth_status: { kind: 'signed_in', account_label: 'Ada' } };
-    const shown = { current: 'youtube' };
-    const { result } = renderHook(() => useSearchCategories(shown));
-    const load = (provider: ProviderStatus) => {
-      shown.current = provider.id;
-      return result.current.loadCategoriesFor(provider);
-    };
+    const { result } = renderHook(() => useSearchCategories());
+    const load = (provider: ProviderStatus) => result.current.loadCategoriesFor(provider, false);
     await act(() => load(YT_GUEST));
 
     const withoutBrowse = { ...YT_GUEST, capabilities: { ...YT_GUEST.capabilities, supports_browse: false } };
@@ -669,15 +665,15 @@ describe('useSearchIntegrations', () => {
     expect(answers.search_browse_category_detail).toBe(2);
 
     const provider = result.current.providers[0];
-    const loader = renderHook(() => useSearchCategories({ current: provider.id }));
+    const loader = renderHook(() => useSearchCategories());
     const library = () => loader.result.current.userLibrarySections;
     answers.search_get_user_library = 0;
 
-    await act(() => loader.result.current.loadCategoriesFor(provider));
+    await act(() => loader.result.current.loadCategoriesFor(provider, false));
     await waitFor(() => expect(library()).toHaveLength(1));
-    await act(() => loader.result.current.loadCategoriesFor(provider));
+    await act(() => loader.result.current.loadCategoriesFor(provider, false));
     await waitFor(() => expect(library()).toHaveLength(2));
-    await act(() => loader.result.current.loadCategoriesFor(provider));
+    await act(() => loader.result.current.loadCategoriesFor(provider, false));
     expect(answers.search_get_user_library).toBe(2);
   });
 

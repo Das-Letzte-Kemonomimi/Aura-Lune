@@ -42,8 +42,7 @@ async fn current_device(state: &AppState) -> Result<Option<SoundProfileDeviceDto
         let label = DeviceManager::list_sinks()
             .ok()
             .and_then(|sinks| sinks.into_iter().find(|s| s.name == device))
-            .map(|s| s.label)
-            .unwrap_or_else(|| device.clone());
+            .map_or_else(|| device.clone(), |s| s.label);
         Some(SoundProfileDeviceDto { device, label })
     })
     .await?;

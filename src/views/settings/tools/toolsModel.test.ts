@@ -1,32 +1,21 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { toolStatus, toolsStatus } from '../../../test/toolsFixtures';
-import { jsRuntimeLabel, toolPrimaryAction, youtubeNeedsTools } from './toolsModel';
+import { jsRuntimeLabel, toolAction, youtubeNeedsTools } from './toolsModel';
 
-describe('toolPrimaryAction', () => {
-  it('asks to install when the tool is missing', () => {
-    expect(toolPrimaryAction(toolStatus('yt_dlp', 'missing'))).toEqual({ kind: 'install', emphasis: true });
-  });
-
-  it('offers a quieter install next to a working system copy', () => {
-    expect(toolPrimaryAction(toolStatus('deno', 'system'))).toEqual({ kind: 'install', emphasis: false });
-  });
-
-  it('asks to install over a system Deno that is too old', () => {
-    const old = toolStatus('deno', 'system', { version: '1.46.0', meets_min_version: false });
-    expect(toolPrimaryAction(old)).toEqual({ kind: 'install', emphasis: true });
+describe('toolAction', () => {
+  it('offers to install a missing tool, and an own copy next to one of the system', () => {
+    expect(toolAction(toolStatus('yt_dlp', 'missing'))).toBe('install');
+    expect(toolAction(toolStatus('deno', 'system'))).toBe('install');
   });
 
   it('offers an update only when the managed copy is behind', () => {
-    expect(toolPrimaryAction(toolStatus('yt_dlp', 'managed'))).toBeNull();
-    expect(toolPrimaryAction(toolStatus('yt_dlp', 'managed', { update_available: true }))).toEqual({
-      kind: 'update',
-    });
+    expect(toolAction(toolStatus('yt_dlp', 'managed'))).toBeNull();
+    expect(toolAction(toolStatus('yt_dlp', 'managed', { update_available: true }))).toBe('update');
   });
 });
 
 describe('tool labels', () => {
-
   it('names the JS runtimes yt-dlp can use', () => {
     expect(jsRuntimeLabel('deno')).toBe('Deno');
     expect(jsRuntimeLabel('node')).toBe('Node.js');

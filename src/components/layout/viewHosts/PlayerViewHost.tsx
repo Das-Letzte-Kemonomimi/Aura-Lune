@@ -15,10 +15,10 @@ import {
 import { useLibraryNavigation } from '../../../contexts/useLibraryNavigation';
 import { SAMPLE_TRACK_ID } from '../../../hooks/useLibraryData';
 import { useStableCallback } from '../../../hooks/useStableCallback';
+import { useTrackArtists } from '../../../hooks/useTrackArtists';
 import { useSnapshot } from '../../../state/snapshotStore';
 import { sleepCountdownStore } from '../../../state/volatileStores';
 import { playlistOriginOf } from '../../../utils/playlistOrigins';
-import { formatTime, formatTimeMs } from '../../../utils/timeFormat';
 import { PlayerView } from '../../../views/player/PlayerView';
 import { PlayerWelcomePanel } from '../../../views/player/sections/PlayerWelcomePanel';
 
@@ -37,10 +37,11 @@ export function PlayerViewHost() {
   const library = useLibraryState();
   const libraryActions = useLibraryActions();
   const sleepTimerRemainingSec = useSnapshot(sleepCountdownStore);
-  const { openAlbum } = useLibraryNavigation();
+  const { openAlbum, openArtistByName } = useLibraryNavigation();
 
   const { current_track: playingItem } = playback.status;
   const { currentPlayingTrack } = playback;
+  const currentTrackArtists = useTrackArtists(currentPlayingTrack?.id);
   // The playlist the playing queue item was queued from, if any.
   const nowPlayingPlaylist = playlistOriginOf(library.queueOrigins, playingItem?.id);
   const handleRemoveNowPlayingFromPlaylist = useStableCallback(() => {
@@ -57,8 +58,8 @@ export function PlayerViewHost() {
 
   // An empty library comes with a sample song, which does not count as music of the listener's own.
   const hasNoMusic =
-    shell.bootState?.isReady &&
-    library.librarySummary?.total_tracks === 0 &&
+    shell.bootState.isReady &&
+    library.librarySummary.total_tracks === 0 &&
     (!playingItem || playingItem.id === SAMPLE_TRACK_ID);
 
   return (
@@ -82,6 +83,7 @@ export function PlayerViewHost() {
       currentPlayingTrack={playback.currentPlayingTrack}
       albums={library.albums}
       currentAlbum={playback.currentAlbum}
+      currentTrackArtists={currentTrackArtists}
       currentCover={playback.currentCover}
       isCoverLoading={playback.isCoverLoading}
       cleanLiveTitle={playback.cleanLiveTitle}
@@ -205,11 +207,10 @@ export function PlayerViewHost() {
       handleOpenCoverPicker={modalActions.handleOpenCoverPicker}
       handleUploadCustomCoverDirect={libraryActions.handleUploadCustomCoverDirect}
       handleOpenAlbumInLibrary={openAlbum}
+      handleOpenArtistInLibrary={currentPlayingTrack ? openArtistByName : undefined}
       handleRestoreOriginalTrack={dspActions.handleRestoreOriginalTrack}
       handleLoadFile={libraryActions.handleLoadFile}
       handlePickFiles={libraryActions.handlePickFiles}
-      formatTime={formatTime}
-      formatTimeMs={formatTimeMs}
       showMessage={prefsActions.showMessage}
     />
   );

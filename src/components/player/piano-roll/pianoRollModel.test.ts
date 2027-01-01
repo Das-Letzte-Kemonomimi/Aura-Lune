@@ -7,7 +7,6 @@ import {
   buildNoteIndex,
   clampOriginMs,
   computeDensity,
-  computeKeyHeight,
   maxScrollRows,
   MIN_KEY_HEIGHT,
   LABEL_KEY_HEIGHT,
@@ -197,13 +196,13 @@ describe('visibleGridLines', () => {
 describe('rulerTicks', () => {
   it('picks a step that keeps labels apart', () => {
     const ticks = rulerTicks(0, 60_000, 80);
-    const spacingPx = ((ticks[1].ms - ticks[0].ms) / 1000) * 80;
+    const spacingPx = ((ticks[1] - ticks[0]) / 1000) * 80;
     expect(spacingPx).toBeGreaterThanOrEqual(64);
   });
 
   it('starts at the first tick inside the window', () => {
     const ticks = rulerTicks(7300, 20_000, 100);
-    expect(ticks[0].ms).toBeGreaterThanOrEqual(7300);
+    expect(ticks[0]).toBeGreaterThanOrEqual(7300);
   });
 });
 
@@ -251,25 +250,25 @@ describe('hitTestNote', () => {
   });
 });
 
-describe('computeKeyHeight', () => {
+describe('automatic row height', () => {
   it('shrinks rows so a wide pitch range fits without vertical scrolling', () => {
     const rows = 50;
     const roll = 300;
-    const keyHeight = computeKeyHeight(roll, rows);
+    const keyHeight = resolveKeyHeight(roll, rows, null, false);
     expect(keyHeight * rows).toBeLessThanOrEqual(roll + 1e-9);
     expect(maxScrollRows(roll, keyHeight, rows)).toBe(0);
   });
 
   it('keeps rows readable and scrolls only when the area is very small', () => {
-    const keyHeight = computeKeyHeight(100, 88);
+    const keyHeight = resolveKeyHeight(100, 88, null, false);
     expect(keyHeight).toBe(MIN_KEY_HEIGHT);
     expect(maxScrollRows(100, keyHeight, 88)).toBeGreaterThan(0);
   });
 });
 
-describe('computeKeyHeight with a minimum for readable labels', () => {
+describe('automatic row height with labels', () => {
   it('keeps rows at the label height and leaves the rest to scrolling', () => {
-    const keyHeight = computeKeyHeight(300, 50, LABEL_KEY_HEIGHT);
+    const keyHeight = resolveKeyHeight(300, 50, null, true);
     expect(keyHeight).toBe(LABEL_KEY_HEIGHT);
     expect(maxScrollRows(300, keyHeight, 50)).toBeGreaterThan(0);
   });

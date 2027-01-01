@@ -6,13 +6,12 @@ import { coverUrlWithSize } from '../../../utils/mediaUrl';
 import type { BigScreenBackdropMode } from './bigScreenModel';
 import { prefersReducedMotion } from '../../../utils/prefersReducedMotion';
 
-export interface BigScreenBackdropProps {
+interface BigScreenBackdropProps {
   mode: BigScreenBackdropMode;
-  coverUrl?: string | null;
+  coverUrl: string | null;
   isPlaying: boolean;
-  ambienceMode?: AmbienceMode;
-  ambienceOpacity?: number;
-  ambienceEnabled: boolean;
+  ambienceMode: AmbienceMode;
+  ambienceOpacity: number;
 }
 
 const COVER_AURA_FALLBACK_STYLE: React.CSSProperties = {
@@ -39,23 +38,21 @@ export const BigScreenBackdrop: React.FC<BigScreenBackdropProps> = React.memo(({
   mode,
   coverUrl,
   isPlaying,
-  ambienceMode = 'off',
-  ambienceOpacity = 0.5,
-  ambienceEnabled,
+  ambienceMode,
+  ambienceOpacity,
 }) => {
   const [reduceMotion] = useState(prefersReducedMotion);
   const largeCoverUrl = coverUrlWithSize(coverUrl, 768);
 
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-      {/* Layer 1: Cinema base backdrop */}
       {mode === 'cover-aura' ? (
         <>
           <div className="absolute inset-0 bg-deep" style={COVER_AURA_FALLBACK_STYLE} />
           {largeCoverUrl && (
             <div
               className={cn(
-                'absolute -inset-8 transform-gpu transition-opacity duration-700 will-change-transform',
+                'absolute -inset-8 transform-gpu transition-opacity duration-ambient will-change-transform',
                 isPlaying ? 'opacity-55' : 'opacity-35',
               )}
             >
@@ -76,12 +73,11 @@ export const BigScreenBackdrop: React.FC<BigScreenBackdropProps> = React.memo(({
         <div className="absolute inset-0 bg-deep" style={VOID_GLOW_STYLE} />
       )}
 
-      {/* Layer 2: Optional Anime Ambience FX particles */}
-      {!reduceMotion && ambienceEnabled && ambienceMode !== 'off' && (
+      {!reduceMotion && ambienceMode !== 'off' && (
         <AnimeAmbienceFX
           mode={ambienceMode}
           opacity={ambienceOpacity}
-          className="pointer-events-none absolute inset-0 z-2 size-full transition-opacity duration-700"
+          className="pointer-events-none absolute inset-0 z-2 size-full transition-opacity duration-ambient"
         />
       )}
     </div>

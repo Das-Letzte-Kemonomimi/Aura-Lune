@@ -1,6 +1,7 @@
 import type React from 'react';
 import { cn } from '../../utils/cn';
 import { Loader2 } from './icons';
+import { iconSize } from './iconSize';
 import { solidTones, textTones, type Tone, type ToneOrNeutral } from './tones';
 
 const spinnerSizes = { sm: 14, md: 18, lg: 28 } as const;
@@ -27,7 +28,17 @@ export function Spinner({ size = 'md', tone = 'purple', label, className }: Spin
   );
 }
 
-export interface EmptyStateProps {
+/** A dialog or panel that is still loading its content. */
+export function LoadingBlock({ label }: { label: string }) {
+  return (
+    <div role="status" className="flex flex-col items-center gap-3 px-6 py-10 text-ui text-fg-muted">
+      <Spinner size="lg" />
+      {label}
+    </div>
+  );
+}
+
+interface EmptyStateProps {
   icon?: React.ReactNode;
   title: React.ReactNode;
   description?: React.ReactNode;
@@ -41,7 +52,7 @@ export function EmptyState({ icon, title, description, action, className }: Empt
   return (
     <div className={cn('flex flex-col items-center gap-3 px-6 py-10 text-center', className)}>
       {icon && (
-        <div className="flex size-12 items-center justify-center rounded-full bg-white/5 text-fg-muted">{icon}</div>
+        <div className={cn('flex size-12 items-center justify-center rounded-full bg-white/5 text-fg-muted', iconSize.emptyState)}>{icon}</div>
       )}
       <div className="text-md font-semibold text-fg">{title}</div>
       {description && <p className="max-w-sm text-xs text-fg-muted">{description}</p>}
@@ -50,7 +61,7 @@ export function EmptyState({ icon, title, description, action, className }: Empt
   );
 }
 
-export interface StatusDotProps {
+interface StatusDotProps {
   tone?: ToneOrNeutral;
   /** Pulse to show live activity (only when the user allows motion). */
   pulse?: boolean;
@@ -76,10 +87,10 @@ export function StatusDot({ tone = 'green', pulse, label, className }: StatusDot
   );
 }
 
-export interface ProgressBarProps {
-  /** Progress from 0 to 100; values outside are clamped. */
-  value: number;
-  /** Solid colour; without it the bar uses the brand gradient. */
+interface ProgressBarProps {
+  /** Progress from 0 to 100 (values outside are clamped), or `null` while nobody knows it yet. */
+  value: number | null;
+  /** Purple by default. */
   tone?: Tone;
   size?: 'sm' | 'md';
   label?: string;
@@ -87,20 +98,24 @@ export interface ProgressBarProps {
 }
 
 /** Horizontal progress bar. */
-export function ProgressBar({ value, tone, size = 'md', label, className }: ProgressBarProps) {
-  const pct = Math.min(100, Math.max(0, value));
+export function ProgressBar({ value, tone = 'purple', size = 'md', label, className }: ProgressBarProps) {
+  const pct = value === null ? null : Math.min(100, Math.max(0, value));
   return (
     <div
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(pct)}
+      aria-valuenow={pct === null ? undefined : Math.round(pct)}
       className={cn('w-full overflow-hidden rounded-full bg-white/10', size === 'sm' ? 'h-1' : 'h-1.5', className)}
     >
       <div
-        className={cn('h-full rounded-full', tone ? solidTones[tone] : 'bg-accent-purple')}
-        style={{ width: `${pct}%` }}
+        className={cn(
+          'h-full rounded-full motion-safe:transition-[translate] motion-safe:duration-base',
+          solidTones[tone],
+          pct === null && 'opacity-60 motion-safe:animate-pulse',
+        )}
+        style={{ translate: `${(pct ?? 100) - 100}%` }}
       />
     </div>
   );

@@ -1,34 +1,42 @@
 //! Creating, listing, changing and deleting playlists.
 
 use super::*;
+use crate::media_protocol::{is_valid_playlist_cover_filename, playlist_covers_dir};
 
+/// Deletes the file of a playlist cover that no playlist uses any more.
 async fn cleanup_unused_playlist_cover(
     db: &Database,
     app: &tauri::AppHandle,
     old_cover: Option<String>,
 ) {
-    let Some(file_name) = old_cover else {
+    let Some(file_name) = old_cover.filter(|name| is_valid_playlist_cover_filename(name)) else {
         return;
     };
-    if !crate::media_protocol::is_valid_playlist_cover_filename(&file_name) {
-        return;
-    }
-    if db
-        .count_playlists_using_cover(&file_name)
-        .await
-        .unwrap_or(1)
-        > 0
+    if let Ok(0) = db.count_playlists_using_cover(&file_name).await
+        && let Ok(data_dir) = app.path().app_data_dir()
     {
-        return;
+        let _ = tokio::fs::remove_file(playlist_covers_dir(&data_dir).join(&file_name)).await;
     }
-    let Ok(data_dir) = app.path().app_data_dir() else {
-        return;
-    };
-    let path = crate::media_protocol::playlist_covers_dir(&data_dir).join(&file_name);
-    let _ = tokio::task::spawn_blocking(move || {
-        let _ = std::fs::remove_file(path);
-    })
-    .await;
+}
+
+/// Creates a playlist with tracks, or none at all when they cannot be added. Returns its id and how
+/// many tracks it holds.
+pub(super) async fn create_playlist_with_tracks(
+    db: &Database,
+    name: &str,
+    track_ids: &[i64],
+) -> Result<(i64, usize), CommandError> {
+    let id = db
+        .create_playlist(name)
+        .await
+        .map_err(|e| CommandError::from(e).context("Failed to create the playlist"))?;
+    match db.add_tracks_to_playlist(id, track_ids).await {
+        Ok(added) => Ok((id, added)),
+        Err(e) => {
+            let _ = db.delete_playlist(id).await;
+            Err(CommandError::from(e).context("Failed to add the tracks to the playlist"))
+        }
+    }
 }
 
 #[tauri::command]
@@ -36,14 +44,14 @@ pub async fn save_queue_as_playlist(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<i64, CommandError> {
-    info!("Tauri command: save_queue_as_playlist('{}')", name);
+    info!("Tauri command: save_queue_as_playlist('{name}')");
     // In turn: a track added just before is saved too.
-    let entries: Vec<Result<i64, String>> = state
+    let entries: Vec<(Option<i64>, String)> = state
         .run_in_order(|state| {
             state.engine.with_queue(|q| {
-                q.items
-                    .iter()
-                    .map(|item| item.track_id.ok_or_else(|| item.uri.clone()))
+                let items = q.items.iter();
+                items
+                    .map(|item| (item.track_id, item.uri.clone()))
                     .collect()
             })
         })
@@ -52,34 +60,24 @@ pub async fn save_queue_as_playlist(
         return Err(CommandError::validation("The playback queue is empty"));
     }
 
-    let unresolved_uris: Vec<String> = entries
+    let unresolved: Vec<String> = entries
         .iter()
-        .filter_map(|e| e.as_ref().err().cloned())
+        .filter(|(track_id, _)| track_id.is_none())
+        .map(|(_, uri)| uri.clone())
         .collect();
-    let resolved_map = if unresolved_uris.is_empty() {
-        std::collections::HashMap::new()
-    } else {
-        state
-            .db
-            .get_tracks_with_album_by_paths(&unresolved_uris)
-            .await
-            .map_err(|e| CommandError::from(e).context("Failed to resolve queue tracks"))?
-    };
-
+    let resolved = state
+        .db
+        .get_tracks_with_album_by_paths(&unresolved)
+        .await
+        .map_err(|e| CommandError::from(e).context("Failed to resolve queue tracks"))?;
     let track_ids: Vec<i64> = entries
         .into_iter()
-        .filter_map(|entry| match entry {
-            Ok(tid) => Some(tid),
-            Err(uri) => resolved_map.get(&uri).map(|(t, _)| t.id),
+        .filter_map(|(track_id, uri)| {
+            track_id.or_else(|| resolved.get(&uri).map(|(track, _)| track.id))
         })
         .collect();
-
-    let pl_id = state.db.create_playlist(&name).await?;
-    if let Err(e) = state.db.add_tracks_to_playlist(pl_id, &track_ids).await {
-        let _ = state.db.delete_playlist(pl_id).await;
-        return Err(CommandError::from(e).context("Failed to save queue tracks to the playlist"));
-    }
-    Ok(pl_id)
+    let (id, _) = create_playlist_with_tracks(&state.db, &name, &track_ids).await?;
+    Ok(id)
 }
 
 /// Creates a playlist holding the given library tracks, in order.
@@ -95,16 +93,8 @@ pub async fn create_playlist_from_tracks(
             "A playlist needs a name and at least one track",
         ));
     }
-    let playlist_id = state.db.create_playlist(name).await?;
-    if let Err(e) = state
-        .db
-        .add_tracks_to_playlist(playlist_id, &track_ids)
-        .await
-    {
-        let _ = state.db.delete_playlist(playlist_id).await;
-        return Err(CommandError::from(e).context("Failed to add the tracks to the playlist"));
-    }
-    Ok(playlist_id)
+    let (id, _) = create_playlist_with_tracks(&state.db, name, &track_ids).await?;
+    Ok(id)
 }
 
 #[tauri::command]
@@ -115,15 +105,14 @@ pub async fn create_playlist(
     state: State<'_, AppState>,
 ) -> Result<i64, CommandError> {
     info!("Tauri command: create_playlist('{}')", name);
-    state
+    Ok(state
         .db
         .create_playlist_with_details(
             &name,
             description.as_deref().unwrap_or(""),
             pinned.unwrap_or(false),
         )
-        .await
-        .map_err(CommandError::from)
+        .await?)
 }
 
 #[tauri::command]
@@ -138,11 +127,10 @@ pub async fn update_playlist_details(
         "Tauri command: update_playlist_details({}, '{}', pinned={})",
         playlist_id, name, pinned
     );
-    state
+    Ok(state
         .db
         .update_playlist_details(playlist_id, &name, &description, pinned)
-        .await
-        .map_err(CommandError::from)
+        .await?)
 }
 
 #[tauri::command]
@@ -155,11 +143,7 @@ pub async fn set_playlist_pinned(
         "Tauri command: set_playlist_pinned({}, pinned={})",
         playlist_id, pinned
     );
-    state
-        .db
-        .set_playlist_pinned(playlist_id, pinned)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.set_playlist_pinned(playlist_id, pinned).await?)
 }
 
 #[tauri::command]
@@ -194,11 +178,7 @@ pub async fn duplicate_playlist(
         "Tauri command: duplicate_playlist(playlist: {}, '{}')",
         playlist_id, new_name
     );
-    state
-        .db
-        .duplicate_playlist(playlist_id, &new_name)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.duplicate_playlist(playlist_id, &new_name).await?)
 }
 
 #[tauri::command]

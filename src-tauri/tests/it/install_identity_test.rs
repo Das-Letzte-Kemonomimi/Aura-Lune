@@ -76,38 +76,24 @@ mod install_kind {
     #[test]
     fn windows_install_classification_and_target() {
         use auralune_desktop::updater::{
-            WINDOWS_NSIS_INSTALLER_NAME, WINDOWS_PORTABLE_ARCHIVE_NAME, classify_windows_install,
-            install_target_for,
+            WINDOWS_NSIS_INSTALLER_NAME, WINDOWS_PORTABLE_ARCHIVE_NAME, WindowsFolder,
+            classify_windows_install, install_target_for,
         };
 
-        assert_eq!(
-            classify_windows_install(true, true, true, false),
-            InstallKind::WindowsPortable
-        );
-        assert_eq!(
-            classify_windows_install(true, true, false, false),
-            InstallKind::WindowsPortableReadOnly
-        );
-        assert_eq!(
-            classify_windows_install(false, true, true, false),
-            InstallKind::WindowsNsis
-        );
-        assert_eq!(
-            classify_windows_install(false, true, false, false),
-            InstallKind::WindowsNsis
-        );
-        assert_eq!(
-            classify_windows_install(false, false, true, true),
-            InstallKind::DevServer
-        );
-        assert_eq!(
-            classify_windows_install(false, false, true, false),
-            InstallKind::WindowsPortableReadOnly
-        );
-        assert_eq!(
-            classify_windows_install(false, false, false, false),
-            InstallKind::WindowsPortableReadOnly
-        );
+        let portable = |writable| WindowsFolder::Portable { writable };
+        for (folder, debug, expected) in [
+            (portable(true), false, InstallKind::WindowsPortable),
+            (portable(false), false, InstallKind::WindowsPortableReadOnly),
+            (WindowsFolder::Installed, false, InstallKind::WindowsNsis),
+            (WindowsFolder::Unmarked, true, InstallKind::DevServer),
+            (
+                WindowsFolder::Unmarked,
+                false,
+                InstallKind::WindowsPortableReadOnly,
+            ),
+        ] {
+            assert_eq!(classify_windows_install(folder, debug), expected);
+        }
 
         assert!(can_self_install(InstallKind::WindowsNsis));
         assert!(can_self_install(InstallKind::WindowsPortable));

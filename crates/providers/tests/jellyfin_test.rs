@@ -2,7 +2,7 @@ mod common;
 
 use common::{MockServer, Reply};
 use providers::ProviderError;
-use providers::jellyfin::{JellyfinClient, JellyfinConfig, JellyfinProvider};
+use providers::jellyfin::{JellyfinClient, JellyfinConfig, JellyfinProvider, authenticate};
 use providers::model::{CatalogItemKind, ProviderAuthStatus};
 use providers::provider::MusicProvider;
 use serde_json::json;
@@ -81,7 +81,7 @@ async fn spawn_mock_jellyfin_server() -> (String, tokio::task::JoinHandle<()>) {
 #[tokio::test]
 async fn jellyfin_provider_authenticates_searches_browses_and_resolves_stream() {
     let (base_url, handle) = spawn_mock_jellyfin_server().await;
-    let (user_id, token) = JellyfinProvider::authenticate(&base_url, "alice", "secret", "device-1")
+    let (user_id, token) = authenticate(&base_url, "alice", "secret", "device-1")
         .await
         .unwrap();
     assert_eq!(user_id, "user-42");
@@ -148,7 +148,7 @@ async fn server_replying(status: u16, body: &'static str) -> MockServer {
 }
 
 async fn sign_in(server_url: &str) -> Result<(String, String), ProviderError> {
-    JellyfinProvider::authenticate(server_url, "alice", "secret", "device-1").await
+    authenticate(server_url, "alice", "secret", "device-1").await
 }
 
 fn signed_in(server_url: &str) -> JellyfinConfig {
@@ -165,7 +165,7 @@ fn signed_in(server_url: &str) -> JellyfinConfig {
 async fn sign_in_refuses_empty_credentials_without_a_request() {
     let server = server_replying(200, "{}").await;
     for (user, password) in [("", "secret"), ("   ", "secret"), ("alice", "")] {
-        let err = JellyfinProvider::authenticate(&server.url, user, password, "device-1")
+        let err = authenticate(&server.url, user, password, "device-1")
             .await
             .unwrap_err();
         assert!(matches!(err, ProviderError::Validation(_)), "{err:?}");
@@ -223,13 +223,12 @@ async fn a_sign_in_reply_without_token_or_user_is_an_auth_error() {
 
 #[tokio::test]
 async fn an_expired_session_asks_to_sign_in_again() {
-    let client = JellyfinClient::new();
     for status in [401, 403] {
         let server = server_replying(status, "{}").await;
-        let config = signed_in(&server.url);
-        let read = client.get_json(&config, "Items", &[]).await.unwrap_err();
+        let client = JellyfinClient::new(signed_in(&server.url));
+        let read = client.get_json("Items", &[]).await.unwrap_err();
         let write = client
-            .send_write(&config, reqwest::Method::POST, "Playlists", &[], None)
+            .send_write(reqwest::Method::POST, "Playlists", &[], None)
             .await
             .unwrap_err();
         for err in [read, write] {
@@ -245,10 +244,9 @@ async fn an_expired_session_asks_to_sign_in_again() {
 async fn a_stored_server_url_is_checked_before_the_token_is_sent() {
     let server = server_replying(200, "{}").await;
     let with_password = server.url.replace("http://", "http://user:pass@");
-    let client = JellyfinClient::new();
     for address in ["ftp://nas", with_password.as_str()] {
-        let err = client
-            .get_json(&signed_in(address), "Items", &[])
+        let err = JellyfinClient::new(signed_in(address))
+            .get_json("Items", &[])
             .await
             .unwrap_err();
         assert!(
@@ -259,8 +257,8 @@ async fn a_stored_server_url_is_checked_before_the_token_is_sent() {
     assert!(server.requests().is_empty());
 
     // A signed-out user still hears that nothing is set up, not that the address is wrong.
-    let err = client
-        .require_configured(&JellyfinConfig::default())
+    let err = JellyfinClient::new(JellyfinConfig::default())
+        .require_configured()
         .unwrap_err();
     assert!(
         matches!(&err, ProviderError::Auth(m) if m.contains("not configured")),
@@ -270,7 +268,6 @@ async fn a_stored_server_url_is_checked_before_the_token_is_sent() {
 
 #[test]
 fn lan_http_servers_keep_working() {
-    let client = JellyfinClient::new();
     for (address, expected) in [
         (
             "http://192.168.1.50:8096/",
@@ -285,8 +282,8 @@ fn lan_http_servers_keep_working() {
             "https://host/jellyfin/Items/x?static=true",
         ),
     ] {
-        let url = client
-            .build_url(&signed_in(address), "Items/x", &[("static", "true")])
+        let url = JellyfinClient::new(signed_in(address))
+            .build_url("Items/x", &[("static", "true")])
             .unwrap();
         assert_eq!(url, expected);
     }
@@ -295,14 +292,14 @@ fn lan_http_servers_keep_working() {
 #[tokio::test]
 async fn a_token_keeps_the_device_id_it_was_made_with() {
     let server = server_replying(200, "{}").await;
-    let client = JellyfinClient::new();
     let older = signed_in(&server.url);
     let newer = JellyfinConfig {
         device_id: "auralune-1234".to_string(),
         ..older.clone()
     };
     for config in [older, newer] {
-        client.get_json(&config, "Items", &[]).await.unwrap();
+        let client = JellyfinClient::new(config);
+        client.get_json("Items", &[]).await.unwrap();
     }
     let requests = server.requests();
     for (request, id) in requests.iter().zip(["auralune-desktop", "auralune-1234"]) {

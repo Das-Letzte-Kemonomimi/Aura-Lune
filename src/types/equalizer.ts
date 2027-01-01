@@ -12,6 +12,9 @@ export interface EqualizerPreset {
   preampDb?: number;
 }
 
+/** All ten bands at 0 dB. */
+export const FLAT_EQ_BANDS: number[] = new Array<number>(10).fill(0);
+
 export const EQUALIZER_BANDS = [
   { freq: '31 Hz', short: '31', label: 'Sub-bass' },
   { freq: '62 Hz', short: '62', label: 'Bass' },

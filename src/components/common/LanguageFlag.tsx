@@ -1,4 +1,3 @@
-import React from 'react';
 import GB from 'country-flag-icons/react/3x2/GB';
 import PL from 'country-flag-icons/react/3x2/PL';
 import DE from 'country-flag-icons/react/3x2/DE';
@@ -10,12 +9,9 @@ import RU from 'country-flag-icons/react/3x2/RU';
 import JP from 'country-flag-icons/react/3x2/JP';
 import CN from 'country-flag-icons/react/3x2/CN';
 import type { Language } from '../../i18n';
-import { cn } from '../../utils/cn';
 import { Landmark } from '../ui/icons';
 
-type FlagComponent = typeof GB;
-
-const flagComponents: Record<Exclude<Language, 'la'>, FlagComponent> = {
+const flagComponents: Record<Exclude<Language, 'la'>, typeof GB> = {
   en: GB,
   pl: PL,
   de: DE,
@@ -28,27 +24,11 @@ const flagComponents: Record<Exclude<Language, 'la'>, FlagComponent> = {
   'zh-CN': CN,
 };
 
-interface LanguageFlagProps {
-  code: Language;
-  className?: string;
-}
-
 /** Renders a cross-platform SVG flag (or landmark icon for Latin) instead of emoji flags. */
-export const LanguageFlag: React.FC<LanguageFlagProps> = ({ code, className }) => {
+export function LanguageFlag({ code }: { code: Language }) {
   if (code === 'la') {
-    return (
-      <Landmark
-        size={14}
-        aria-hidden="true"
-        className={cn('shrink-0 text-fg-secondary', className)}
-      />
-    );
+    return <Landmark size={14} aria-hidden="true" className="shrink-0 text-fg-secondary" />;
   }
   const Flag = flagComponents[code];
-  return (
-    <Flag
-      aria-hidden="true"
-      className={cn('inline-block h-3 w-4.5 shrink-0 rounded-[2px] object-cover', className)}
-    />
-  );
-};
+  return <Flag aria-hidden="true" className="inline-block h-3 w-4.5 shrink-0 rounded-[2px] object-cover" />;
+}

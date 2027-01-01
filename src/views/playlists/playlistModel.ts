@@ -7,12 +7,6 @@ import { isHiRes, trackComparator, type LibrarySortField } from '../library/sect
 export type PlaylistSortField = 'updated' | 'name' | 'tracks' | 'duration' | 'created';
 export type SortDirection = 'asc' | 'desc';
 
-export interface CollectionSummary {
-  playlistCount: number;
-  totalTracks: number;
-  totalDurationMs: number;
-}
-
 export interface PlaylistDetailStats {
   trackCount: number;
   totalDurationMs: number;
@@ -29,22 +23,15 @@ export interface PlaylistTrackEntry {
   entryIndex: number;
 }
 
-/**
- * Computes global overview metrics across all user playlists.
- */
-export function computeCollectionSummary(playlists: readonly Playlist[]): CollectionSummary {
-  let totalTracks = 0;
-  let totalDurationMs = 0;
-  for (const pl of playlists) {
-    totalTracks += pl.track_count || 0;
-    totalDurationMs += pl.total_duration_ms || 0;
-  }
-  return {
-    playlistCount: playlists.length,
-    totalTracks,
-    totalDurationMs,
-  };
-}
+const byName = (a: Playlist, b: Playlist): number => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+
+const PLAYLIST_ORDER: Record<PlaylistSortField, (a: Playlist, b: Playlist) => number> = {
+  name: byName,
+  tracks: (a, b) => b.track_count - a.track_count,
+  duration: (a, b) => b.total_duration_ms - a.total_duration_ms,
+  created: (a, b) => b.created_at - a.created_at,
+  updated: (a, b) => (b.updated_at || b.created_at) - (a.updated_at || a.created_at),
+};
 
 /**
  * Filters playlists by name, description, or featured preview artists and sorts with pinned
@@ -59,85 +46,33 @@ export function filterAndSortPlaylists(
   const filtered = q
     ? playlists.filter((pl) => {
         if (pl.name.toLowerCase().includes(q)) return true;
-        if ((pl.description ?? '').toLowerCase().includes(q)) return true;
-        return (pl.preview_artists ?? []).some((artist) => artist.toLowerCase().includes(q));
+        if (pl.description.toLowerCase().includes(q)) return true;
+        return pl.preview_artists.some((artist) => artist.toLowerCase().includes(q));
       })
     : [...playlists];
 
-  filtered.sort((a, b) => {
-    const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
-    if (pinDiff !== 0) return pinDiff;
-
-    let cmp = 0;
-    switch (sortField) {
-      case 'name':
-        cmp = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-        break;
-      case 'tracks':
-        cmp = (b.track_count || 0) - (a.track_count || 0);
-        break;
-      case 'duration':
-        cmp = (b.total_duration_ms || 0) - (a.total_duration_ms || 0);
-        break;
-      case 'created':
-        cmp = (b.created_at || 0) - (a.created_at || 0);
-        break;
-      case 'updated':
-      default:
-        cmp = (b.updated_at || b.created_at || 0) - (a.updated_at || a.created_at || 0);
-        break;
-    }
-    if (cmp !== 0) return cmp;
-    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-  });
-
-  return filtered;
+  return filtered.sort(
+    (a, b) => Number(b.pinned) - Number(a.pinned) || PLAYLIST_ORDER[sortField](a, b) || byName(a, b),
+  );
 }
 
 /**
  * Computes rich stats for the open playlist detail hero (artists, albums, formats, BPM, duplicates).
  */
 export function computePlaylistDetailStats(tracks: readonly TrackRecord[], artistsByTrack?: ArtistsByTrack): PlaylistDetailStats {
-  let totalDurationMs = 0;
-  let hasHiRes = false;
-  let minBpm = Number.POSITIVE_INFINITY;
-  let maxBpm = Number.NEGATIVE_INFINITY;
-  let bpmCount = 0;
-
-  const artists = new Set<string>();
-  const albums = new Set<number>();
-  const formats = new Set<string>();
-  const trackIds = new Set<number>();
-  let duplicateCount = 0;
-
-  for (const t of tracks) {
-    totalDurationMs += t.duration_ms || 0;
-    if (isHiRes(t)) hasHiRes = true;
-    for (const artist of artistsOf(t, artistsByTrack)) artists.add(artist.toLowerCase());
-    if (t.album_id !== null && t.album_id !== undefined) albums.add(t.album_id);
-    if (t.format) formats.add(t.format.toUpperCase());
-    if (t.bpm && t.bpm > 0 && Number.isFinite(t.bpm)) {
-      const rounded = Math.round(t.bpm);
-      minBpm = Math.min(minBpm, rounded);
-      maxBpm = Math.max(maxBpm, rounded);
-      bpmCount += 1;
-    }
-    if (trackIds.has(t.id)) {
-      duplicateCount += 1;
-    } else {
-      trackIds.add(t.id);
-    }
-  }
+  const artists = new Set(tracks.flatMap((t) => artistsOf(t, artistsByTrack).map((artist) => artist.toLowerCase())));
+  const albums = new Set(tracks.flatMap((t) => t.album_id ?? []));
+  const bpms = tracks.flatMap((t) => (t.bpm && t.bpm > 0 ? [Math.round(t.bpm)] : [])).sort((a, b) => a - b);
 
   return {
     trackCount: tracks.length,
-    totalDurationMs,
+    totalDurationMs: tracks.reduce((total, t) => total + t.duration_ms, 0),
     uniqueArtistCount: artists.size,
     uniqueAlbumCount: albums.size,
-    hasHiRes,
-    uniqueFormats: Array.from(formats),
-    bpmRange: bpmCount >= 2 ? [minBpm, maxBpm] : null,
-    duplicateCount,
+    hasHiRes: tracks.some(isHiRes),
+    uniqueFormats: [...new Set(tracks.map((t) => t.format.toUpperCase()).filter(Boolean))],
+    bpmRange: bpms.length >= 2 ? [bpms[0], bpms[bpms.length - 1]] : null,
+    duplicateCount: tracks.length - new Set(tracks.map((t) => t.id)).size,
   };
 }
 
@@ -145,14 +80,7 @@ export function computePlaylistDetailStats(tracks: readonly TrackRecord[], artis
  * Preserves first occurrence of each track ID in playlist order.
  */
 export function deduplicateTrackIds(tracks: readonly TrackRecord[]): number[] {
-  const seen = new Set<number>();
-  const result: number[] = [];
-  for (const t of tracks) {
-    if (seen.has(t.id)) continue;
-    seen.add(t.id);
-    result.push(t.id);
-  }
-  return result;
+  return [...new Set(tracks.map((t) => t.id))];
 }
 
 /**
@@ -166,10 +94,7 @@ export function deriveLivePlaylistCovers(
   albumsById: ReadonlyMap<number, AlbumRecord>,
 ): { coverUrls: string[]; coverAlbumIds: number[] } {
   if (!tracks) {
-    return {
-      coverUrls: [...(playlist.cover_urls ?? [])],
-      coverAlbumIds: [...(playlist.cover_album_ids ?? [])],
-    };
+    return { coverUrls: playlist.cover_urls, coverAlbumIds: playlist.cover_album_ids };
   }
 
   const coverUrls: string[] = [];
@@ -180,7 +105,7 @@ export function deriveLivePlaylistCovers(
   const left = { album: 4, own: 12 };
 
   for (const track of tracks) {
-    if (track.album_id == null) continue;
+    if (track.album_id === null) continue;
     const album = albumsById.get(track.album_id);
     const showsOwn = showsOwnCover(track, album);
     const kind = showsOwn ? 'own' : 'album';
@@ -210,26 +135,15 @@ export function filterAndSortPlaylistEntries(
   sortDir: SortDirection,
 ): PlaylistTrackEntry[] {
   const q = query.trim().toLowerCase();
-  const entries: PlaylistTrackEntry[] = [];
-
-  tracks.forEach((track, entryIndex) => {
-    if (q) {
-      const albumTitle = (track.album_id != null ? albumsById.get(track.album_id)?.title : '') ?? '';
-      const matches =
-        track.title.toLowerCase().includes(q) ||
-        track.artist.toLowerCase().includes(q) ||
-        albumTitle.toLowerCase().includes(q) ||
-        track.format.toLowerCase().includes(q);
-      if (!matches) return;
-    }
-    entries.push({ track, entryIndex });
-  });
+  const entries = tracks
+    .map((track, entryIndex): PlaylistTrackEntry => ({ track, entryIndex }))
+    .filter(({ track }) => {
+      const albumTitle = track.album_id === null ? undefined : albumsById.get(track.album_id)?.title;
+      return [track.title, track.artist, albumTitle, track.format].some((text) => text?.toLowerCase().includes(q));
+    });
 
   if (sortField === 'default') return entries;
 
-  const compare = trackComparator(sortField, sortDir, (albumId) => {
-    const album = albumsById.get(albumId);
-    return album && { title: album.title, albumArtist: album.album_artist, year: album.year ?? 0 };
-  });
+  const compare = trackComparator(sortField, sortDir, albumsById);
   return entries.sort((a, b) => compare(a.track, b.track) || a.entryIndex - b.entryIndex);
 }

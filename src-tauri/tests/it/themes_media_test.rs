@@ -2,7 +2,7 @@ use auralune_desktop::commands::themes::{
     normalize_background_ref_for_storage, store_background_file,
 };
 use auralune_desktop::media_cache::{init_thumbnail_cache_dir, wallpaper_variant};
-use auralune_desktop::media_protocol::{media_origin, serve_background};
+use auralune_desktop::media_protocol::{MediaRequest, media_origin, serve_background};
 use base64::Engine;
 use image::ImageEncoder;
 use std::path::PathBuf;
@@ -143,20 +143,23 @@ fn background_requests_get_the_resized_copy_unless_they_ask_for_a_range() {
     let source = dir.join("served.png");
     image::RgbImage::new(400, 400).save(&source).unwrap();
 
-    let whole = serve_background(&dir, "served.png", None, None, false, (100, 100));
+    let whole = serve_background(
+        &dir.join("served.png"),
+        &MediaRequest::default(),
+        (100, 100),
+    );
     assert_eq!(whole.status(), 200);
     assert_eq!(whole.headers()["content-type"], "image/jpeg");
     let shown = image::load_from_memory(whole.body()).unwrap();
     assert_eq!((shown.width(), shown.height()), (100, 100));
 
-    let ranged = serve_background(
-        &dir,
-        "served.png",
-        Some("bytes=0-3"),
-        None,
-        false,
-        (100, 100),
-    );
+    let ranged = {
+        let request = MediaRequest {
+            range: Some("bytes=0-3".to_string()),
+            ..MediaRequest::default()
+        };
+        serve_background(&source, &request, (100, 100))
+    };
     assert_eq!(ranged.status(), 206);
     assert_eq!(ranged.body(), &std::fs::read(&source).unwrap()[..4]);
 }

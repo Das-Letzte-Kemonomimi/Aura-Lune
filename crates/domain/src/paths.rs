@@ -70,22 +70,15 @@ pub fn strip_verbatim_prefix_str(s: &str) -> Cow<'_, str> {
     {
         return Cow::Owned(format!(r"\\{rest}"));
     }
-    if let Some(rest) = s.strip_prefix(r"\\?\") {
-        return Cow::Borrowed(rest);
-    }
-    Cow::Borrowed(s)
+    Cow::Borrowed(s.strip_prefix(r"\\?\").unwrap_or(s))
 }
 
 /// Strips Windows extended-length verbatim prefixes from a [`PathBuf`].
 pub fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
-    match path.to_str() {
-        Some(s) => match strip_verbatim_prefix_str(s) {
-            Cow::Borrowed(stripped) if stripped.len() == s.len() => path,
-            Cow::Borrowed(stripped) => PathBuf::from(stripped),
-            Cow::Owned(stripped) => PathBuf::from(stripped),
-        },
-        None => path,
-    }
+    let stripped = path
+        .to_str()
+        .map(|text| PathBuf::from(strip_verbatim_prefix_str(text).as_ref()));
+    stripped.unwrap_or(path)
 }
 
 /// Whether `path` looks like an absolute or verbatim Windows path (`C:\`, `C:/`, `\\server\share`,
@@ -141,17 +134,10 @@ pub fn strip_file_uri_str(raw: &str) -> Cow<'_, str> {
         } else {
             after_scheme
         };
-        let bytes = after_host.as_bytes();
-        if bytes.len() >= 4
-            && bytes[0] == b'/'
-            && bytes[1].is_ascii_alphabetic()
-            && bytes[2] == b':'
-            && (bytes[3] == b'/' || bytes[3] == b'\\')
-        {
-            &after_host[1..]
-        } else {
-            after_host
-        }
+        after_host
+            .strip_prefix('/')
+            .filter(|path| is_windows_path(path))
+            .unwrap_or(after_host)
     } else {
         raw
     };
@@ -202,7 +188,7 @@ pub fn check_write_target(
     check_write_target_for(PathFlavor::CURRENT, path, homes, allowed_roots)
 }
 
-/// Checks whether `path` is an allowed write target under the specified [`PathFlavor`].
+/// [`check_write_target`] under the rules of a given platform.
 pub fn check_write_target_for(
     flavor: PathFlavor,
     path: &Path,
@@ -242,11 +228,7 @@ fn check_write_target_unix(
                 .components()
                 .next()
                 .and_then(|c| c.as_os_str().to_str())
-                .is_some_and(|first| {
-                    PROTECTED_APP_SUBDIRS
-                        .iter()
-                        .any(|p| p.eq_ignore_ascii_case(first))
-                });
+                .is_some_and(is_protected_app_subdir);
             if in_protected_subdir {
                 return Err(invalid(
                     path,
@@ -275,6 +257,13 @@ fn check_write_target_unix(
     Ok(())
 }
 
+/// Whether `first` is the top folder, inside an app root, of what only the backend writes.
+fn is_protected_app_subdir(first: &str) -> bool {
+    PROTECTED_APP_SUBDIRS
+        .iter()
+        .any(|dir| dir.eq_ignore_ascii_case(first))
+}
+
 fn is_protected_file_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     PROTECTED_FILE_PREFIXES
@@ -282,7 +271,6 @@ fn is_protected_file_name(name: &str) -> bool {
         .any(|p| lower.starts_with(*p))
 }
 
-#[derive(Debug, PartialEq, Eq)]
 struct WindowsParsedPath {
     root: String,
     segments: Vec<String>,
@@ -376,12 +364,10 @@ fn check_write_target_windows(
             continue;
         };
         if let Some(rel) = windows_relative_segments(&parsed, &root_parsed) {
-            let in_protected_subdir = rel.first().is_some_and(|first| {
-                PROTECTED_APP_SUBDIRS
-                    .iter()
-                    .any(|p| p.eq_ignore_ascii_case(first))
-            });
-            if in_protected_subdir {
+            if rel
+                .first()
+                .is_some_and(|first| is_protected_app_subdir(first))
+            {
                 return Err(invalid(
                     path,
                     "writing to protected application directories is not allowed",

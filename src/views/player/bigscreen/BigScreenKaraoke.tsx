@@ -1,32 +1,25 @@
-import React, { useEffect, useMemo } from 'react';
+import React from 'react';
 import type { Translations } from '../../../i18n';
-import {
-  buildLyricsTrackKey,
-  fetchLyrics,
-  loadTrackLyrics,
-  useTrackLyrics,
-} from '../../../components/player/lyricsStore';
 import { InterludeDots } from '../../../components/player/InterludeDots';
 import { LyricLine, LyricText } from '../../../components/player/LyricLine';
 import { plainLines } from '../../../components/player/lyricReadings';
-import { useRomajiMode } from '../../../components/player/useRomajiMode';
 import type { VocalsState } from '../../../hooks/useKaraokeVocals';
 import { useSongLyrics } from '../../../components/player/useSongLyrics';
 import { cn } from '../../../utils/cn';
-import { Badge, Button, Callout, Spinner } from '../../../components/ui';
-import { Layers, Mic2 } from '../../../components/ui/icons';
+import { Badge, Button, Callout, EmptyState, LoadingBlock, Spinner } from '../../../components/ui';
+import { Layers, Mic2, Music } from '../../../components/ui/icons';
 
-export interface BigScreenKaraokeProps {
+interface BigScreenKaraokeProps {
   trackTitle: string;
   trackArtist: string;
-  trackAlbum?: string | null;
-  trackPath?: string | null;
+  trackAlbum: string | null;
+  trackPath: string | null;
   durationSec: number | null;
   /** Initial / fallback playback position; live updates subscribe internally via `livePlayback`. */
-  positionMs?: number;
+  positionMs: number;
   vocals: VocalsState;
-  onCreateStemProject?: () => void;
-  t: Translations;
+  onCreateStemProject: () => void;
+  loc: Translations;
 }
 
 /** Big Screen karaoke: the line being sung in large type, filled as it is sung. */
@@ -36,27 +29,13 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
   trackAlbum,
   trackPath,
   durationSec,
-  positionMs: fallbackPositionMs = 0,
+  positionMs: fallbackPositionMs,
   vocals,
   onCreateStemProject,
-  t,
+  loc,
 }) => {
-  const [romajiMode] = useRomajiMode();
-
-  const trackKey = useMemo(
-    () => buildLyricsTrackKey({ trackPath, trackTitle, trackArtist, trackAlbum }),
-    [trackPath, trackTitle, trackArtist, trackAlbum],
-  );
-  const { lyrics, offsetMs, loading } = useTrackLyrics(trackKey);
-
-  useEffect(() => {
-    void loadTrackLyrics(trackKey, () =>
-      fetchLyrics({ trackPath, trackTitle, trackArtist, trackAlbum, durationSec }),
-    );
-  }, [trackKey, trackPath, trackTitle, trackArtist, trackAlbum, durationSec]);
-
-  const song = useSongLyrics(lyrics, romajiMode, offsetMs, fallbackPositionMs);
-  const { lines, spot, interludes, timing } = song;
+  const song = useSongLyrics({ trackPath, trackTitle, trackArtist, trackAlbum, durationSec }, fallbackPositionMs);
+  const { mode, lines, spot, interludes, timing } = song;
   // One line already sung, the current one, and the two coming up.
   const current = Math.ceil(spot);
   const first = Math.max(0, current - 1);
@@ -66,25 +45,23 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
     <div className="flex size-full min-h-0 flex-col items-center gap-4 text-center">
       {vocals === 'muting' && (
         <Badge size="md" tone="neutral" role="status" className="gap-2">
-          <Spinner size="sm" /> {t.karaoke.muting}
+          <Spinner size="sm" /> {loc.karaoke.muting}
         </Badge>
       )}
       {vocals === 'muted' && (
         <Badge size="md" tone="green" role="status" className="gap-1.5">
-          <Mic2 size={14} /> {t.karaoke.vocalsMuted}
+          <Mic2 size={14} /> {loc.karaoke.vocalsMuted}
         </Badge>
       )}
       {vocals === 'unavailable' && (
         <Callout tone="amber" role="status" className="flex flex-wrap items-center justify-center gap-3">
-          <span>{t.karaoke.noStems}</span>
-          {onCreateStemProject && (
-            <Button variant="tinted" tone="amber" size="sm" onClick={onCreateStemProject}>
-              <Layers /> {t.bigScreen.createStemProject}
-            </Button>
-          )}
+          <span>{loc.karaoke.noStems}</span>
+          <Button size="sm" onClick={onCreateStemProject}>
+            <Layers /> {loc.bigScreen.createStemProject}
+          </Button>
         </Callout>
       )}
-      {vocals === 'failed' && <Callout tone="danger">{t.karaoke.muteFailed}</Callout>}
+      {vocals === 'failed' && <Callout tone="danger">{loc.karaoke.muteFailed}</Callout>}
 
       {lines.length > 0 ? (
         <div
@@ -102,13 +79,13 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
                 <div
                   aria-current={isActive || undefined}
                   className={cn(
-                    'flex max-w-full justify-center motion-safe:transition-opacity motion-safe:duration-300',
+                    'flex max-w-full justify-center transition-opacity duration-slow',
                     isActive ? 'opacity-100' : index < spot ? 'opacity-35' : index - spot <= 1 ? 'opacity-60' : 'opacity-45',
                   )}
                 >
                   <LyricLine
                     line={line}
-                    mode={romajiMode}
+                    mode={mode}
                     words={song.readings.get(line.text)}
                     romaji={song.romaji.get(line.text) ?? null}
                     timed={isActive ? song.timed[index] : undefined}
@@ -119,27 +96,27 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
             );
           })}
         </div>
-      ) : loading ? (
-        <div className="flex flex-1 items-center">
-          <Spinner size="lg" label={t.lyricsView.searching} />
+      ) : song.loading ? (
+        <div className="m-auto">
+          <LoadingBlock label={loc.lyricsView.searching} />
         </div>
-      ) : lyrics?.plain_lyrics ? (
+      ) : song.lyrics?.plain_lyrics ? (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
-          <p className="text-ui text-fg-muted">{t.karaoke.noTiming}</p>
+          <p className="text-ui text-fg-muted">{loc.karaoke.noTiming}</p>
           <div
             lang={song.lang}
             className="min-h-0 flex-1 overflow-y-auto text-xl leading-loose whitespace-pre-line wrap-anywhere"
           >
-            {plainLines(lyrics.plain_lyrics).map((line, i) => (
+            {plainLines(song.lyrics.plain_lyrics).map((line, i) => (
               <React.Fragment key={i}>
                 {i > 0 && '\n'}
-                <LyricText text={line} words={song.readings.get(line)} furigana={romajiMode === 'furigana'} />
+                <LyricText text={line} words={song.readings.get(line)} furigana={mode === 'furigana'} />
               </React.Fragment>
             ))}
           </div>
         </div>
       ) : (
-        <p className="flex flex-1 items-center text-lg text-fg-muted">{t.lyricsView.noLyricsFound}</p>
+        <EmptyState icon={<Music />} title={loc.lyricsView.noLyricsFound} className="m-auto" />
       )}
     </div>
   );

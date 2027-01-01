@@ -1,8 +1,15 @@
 #[cfg(target_os = "linux")]
 use desktop_integration::write_waybar_status_to_path;
-use desktop_integration::{ControlIpcServer, WaybarStatus, waybar_status_changed};
+use desktop_integration::{EngineHostBridge, WaybarStatus, waybar_status_changed};
 #[cfg(target_os = "linux")]
 use std::fs;
+use std::sync::Arc;
+
+/// Runs a command on an engine without a host.
+fn execute_command(engine: &Arc<audio_engine::AudioEngine>, command: &str) -> &'static str {
+    let bridge = EngineHostBridge::new(engine.clone());
+    desktop_integration::execute_command(engine, &bridge, command)
+}
 
 #[test]
 fn test_waybar_change_detection_ignores_position_jitter() {
@@ -80,75 +87,69 @@ fn test_waybar_status_serialization_and_write() {
 
 #[test]
 fn test_control_ipc_command_parsing() {
-    let engine = std::sync::Arc::new(audio_engine::AudioEngine::new().expect("AudioEngine init"));
+    let engine = Arc::new(audio_engine::AudioEngine::new().expect("AudioEngine init"));
 
     // Test ping
-    let resp = ControlIpcServer::execute_command(&engine, "ping");
+    let resp = execute_command(&engine, "ping");
     assert_eq!(resp, "PONG: AURALUNE_IPC_OK");
 
     // Test volume up
-    let resp = ControlIpcServer::execute_command(&engine, "vol_up");
+    let resp = execute_command(&engine, "vol_up");
     assert_eq!(resp, "OK: VOLUME_UP");
 
     // Test volume down
-    let resp = ControlIpcServer::execute_command(&engine, "vol_down");
+    let resp = execute_command(&engine, "vol_down");
     assert_eq!(resp, "OK: VOLUME_DOWN");
 
     // Test stop
-    let resp = ControlIpcServer::execute_command(&engine, "stop");
+    let resp = execute_command(&engine, "stop");
     assert_eq!(resp, "OK: STOP");
 
     // Test mute toggle
-    let resp = ControlIpcServer::execute_command(&engine, "mute");
+    let resp = execute_command(&engine, "mute");
     assert!(resp.starts_with("OK:"));
 
     // Test seek variations
-    let resp_seek_pos = ControlIpcServer::execute_command(&engine, "seek 15");
+    let resp_seek_pos = execute_command(&engine, "seek 15");
     assert_eq!(resp_seek_pos, "OK: SEEK");
 
-    let resp_seek_neg = ControlIpcServer::execute_command(&engine, "seek -10");
+    let resp_seek_neg = execute_command(&engine, "seek -10");
     assert_eq!(resp_seek_neg, "OK: SEEK");
 
-    let resp_seek_missing = ControlIpcServer::execute_command(&engine, "seek");
+    let resp_seek_missing = execute_command(&engine, "seek");
     assert_eq!(resp_seek_missing, "ERR: MISSING_SEEK_ARG");
 
-    let resp_seek_invalid = ControlIpcServer::execute_command(&engine, "seek not_a_number");
+    let resp_seek_invalid = execute_command(&engine, "seek not_a_number");
     assert_eq!(resp_seek_invalid, "ERR: INVALID_SEEK_ARG");
 
     // Test volume boundaries via IPC
     for _ in 0..25 {
-        ControlIpcServer::execute_command(&engine, "vol_up");
+        execute_command(&engine, "vol_up");
     }
     assert!(engine.volume() <= 1.0, "Volume should clamp at 1.0 via IPC");
 
     for _ in 0..25 {
-        ControlIpcServer::execute_command(&engine, "vol_down");
+        execute_command(&engine, "vol_down");
     }
     assert!(engine.volume() >= 0.0, "Volume should clamp at 0.0 via IPC");
 
     // Test unknown command
-    let resp = ControlIpcServer::execute_command(&engine, "unknown_cmd_xyz");
+    let resp = execute_command(&engine, "unknown_cmd_xyz");
     assert!(resp.starts_with("ERR: UNKNOWN_COMMAND"));
 }
 
 #[test]
 fn mute_gives_back_the_volume_it_took() {
-    let engine = std::sync::Arc::new(audio_engine::AudioEngine::new().expect("AudioEngine init"));
+    let engine = Arc::new(audio_engine::AudioEngine::new().expect("AudioEngine init"));
     engine.set_volume(0.3).expect("volume");
 
-    assert_eq!(
-        ControlIpcServer::execute_command(&engine, "mute"),
-        "OK: MUTED"
-    );
+    assert_eq!(execute_command(&engine, "mute"), "OK: MUTED");
     assert_eq!(engine.volume(), 0.0);
-    assert_eq!(
-        ControlIpcServer::execute_command(&engine, "mute"),
-        "OK: UNMUTED"
-    );
+    assert_eq!(execute_command(&engine, "mute"), "OK: UNMUTED");
     assert!((engine.volume() - 0.3).abs() < 1e-6);
 
     // Turned down by hand: there is no level to give back, and full volume would be a shock.
     engine.set_volume(0.0).expect("volume");
-    ControlIpcServer::execute_command(&engine, "mute");
+    execute_command(&engine, "mute");
     assert!((engine.volume() - 0.5).abs() < 1e-6);
 }

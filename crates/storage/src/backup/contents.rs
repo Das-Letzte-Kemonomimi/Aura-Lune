@@ -15,7 +15,7 @@ impl BackupContents {
     /// How many entries a part has; `None` when the backup lacks it, 0 only when it is empty.
     pub fn count(&self, part: BackupPart) -> Option<usize> {
         match part {
-            BackupPart::Settings => self.settings.as_ref().map(|settings| settings.len()),
+            BackupPart::Settings => self.settings.as_ref().map(std::collections::BTreeMap::len),
             BackupPart::Sound => self
                 .sound
                 .as_ref()

@@ -2,10 +2,10 @@ import React from 'react';
 import { RotateCcw, Search, X } from '../../ui/icons';
 import type { Translations } from '../../../i18n';
 import { AUTO_EQ_FORMS } from '../../../utils/autoEqDatabase';
-import { Button, Chip, IconButton, SegmentedControl, Select, TextField } from '../../ui';
+import { Button, Chip, IconButton, ScrollRow, SegmentedControl, Select, TextField } from '../../ui';
 import { ALL, type AutoEqFilters as Filters } from './autoEqModel';
 
-export interface AutoEqFiltersProps {
+interface AutoEqFiltersProps {
   loc: Translations;
   filters: Filters;
   onChange: (next: Filters) => void;
@@ -21,15 +21,6 @@ export const AutoEqFilters: React.FC<AutoEqFiltersProps> = ({ loc, filters, onCh
     'in-ear': loc.autoEq.formInEar,
     earbud: loc.autoEq.formEarbud,
   };
-  const formItems = [
-    { value: ALL as Filters['form'], label: loc.autoEq.all },
-    ...AUTO_EQ_FORMS.map((form) => ({ value: form as Filters['form'], label: formLabels[form] })),
-  ];
-  const sourceOptions = [
-    { value: ALL, label: loc.autoEq.allSources },
-    ...sources.map((source) => ({ value: source, label: source })),
-  ];
-
   return (
     <>
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-6 py-3">
@@ -51,10 +42,13 @@ export const AutoEqFilters: React.FC<AutoEqFiltersProps> = ({ loc, filters, onCh
           />
         </div>
 
-        <SegmentedControl
+        <SegmentedControl<Filters['form']>
           size="sm"
           label={loc.autoEq.typeFilterLabel}
-          items={formItems}
+          items={[
+            { value: ALL, label: loc.autoEq.all },
+            ...AUTO_EQ_FORMS.map((form) => ({ value: form, label: formLabels[form] })),
+          ]}
           value={filters.form}
           onChange={(form) => onChange({ ...filters, form })}
         />
@@ -63,7 +57,10 @@ export const AutoEqFilters: React.FC<AutoEqFiltersProps> = ({ loc, filters, onCh
           size="sm"
           aria-label={loc.autoEq.sourceFilterLabel}
           value={filters.source}
-          options={sourceOptions}
+          options={[
+            { value: ALL, label: loc.autoEq.allSources },
+            ...sources.map((source) => ({ value: source, label: source })),
+          ]}
           onChange={(source) => onChange({ ...filters, source })}
           className="w-44"
         />
@@ -74,10 +71,11 @@ export const AutoEqFilters: React.FC<AutoEqFiltersProps> = ({ loc, filters, onCh
       </div>
 
       {brands.length > 0 && (
-        <div
+        <ScrollRow
           role="group"
           aria-label={loc.autoEq.brandFilterLabel}
-          className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line bg-black/15 px-6 py-2"
+          currentKey={filters.brand}
+          className="shrink-0 gap-1.5 border-b border-line bg-black/15 px-6 py-2"
         >
           {[ALL, ...brands].map((brand) => (
             <Chip
@@ -90,7 +88,7 @@ export const AutoEqFilters: React.FC<AutoEqFiltersProps> = ({ loc, filters, onCh
               {brand === ALL ? loc.autoEq.all : brand}
             </Chip>
           ))}
-        </div>
+        </ScrollRow>
       )}
     </>
   );

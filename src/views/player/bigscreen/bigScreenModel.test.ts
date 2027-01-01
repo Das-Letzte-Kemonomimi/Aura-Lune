@@ -47,10 +47,10 @@ describe('bigScreenModel', () => {
   });
 
   it('resolves upcoming tracks in linear and loop-queue order', () => {
-    const linear = resolveUpcomingQueueEntries(makeQueue({ current_index: 1, loop_mode: 'None' }));
+    const linear = resolveUpcomingQueueEntries(makeQueue({ current_index: 1, loop_mode: 'None' }), 80);
     expect(linear.map((e) => e.item.id)).toEqual(['3', '4']);
 
-    const looped = resolveUpcomingQueueEntries(makeQueue({ current_index: 2, loop_mode: 'Queue' }));
+    const looped = resolveUpcomingQueueEntries(makeQueue({ current_index: 2, loop_mode: 'Queue' }), 80);
     expect(looped.map((e) => e.item.id)).toEqual(['4', '1', '2']);
   });
 
@@ -61,7 +61,7 @@ describe('bigScreenModel', () => {
       shuffle_cursor: 1,
       loop_mode: 'Queue',
     });
-    expect(resolveUpcomingQueueEntries(shuffled).map((e) => e.item.id)).toEqual(['3', '2', '4']);
+    expect(resolveUpcomingQueueEntries(shuffled, 80).map((e) => e.item.id)).toEqual(['3', '2', '4']);
   });
 
   it('resolves next track entry and suppresses it in Track repeat mode', () => {
@@ -71,12 +71,12 @@ describe('bigScreenModel', () => {
     expect(resolveNextTrackEntry(makeQueue({ current_index: 1, loop_mode: 'Track' }))).toBeNull();
   });
 
-  it('detects the final 10-second Up Next window on non-radio tracks > 20 s', () => {
-    expect(isUpNextWindow(172_000, 180_000, false)).toBe(true);
-    expect(isUpNextWindow(160_000, 180_000, false)).toBe(false);
-    expect(isUpNextWindow(15_000, 18_000, false)).toBe(false);
-    expect(isUpNextWindow(175_000, 180_000, true)).toBe(false);
-    expect(isUpNextWindow(0, 180_000, false)).toBe(false);
+  it('detects the final 10-second Up Next window on tracks > 20 s', () => {
+    expect(isUpNextWindow(172_000, 180_000)).toBe(true);
+    expect(isUpNextWindow(160_000, 180_000)).toBe(false);
+    expect(isUpNextWindow(15_000, 18_000)).toBe(false);
+    expect(isUpNextWindow(175_000, null)).toBe(false);
+    expect(isUpNextWindow(0, 180_000)).toBe(false);
   });
 
   it('maps unmodified Full-Screen shortcuts and ignores modifier combos', () => {

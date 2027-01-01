@@ -221,7 +221,7 @@ pub(super) async fn run_refresh_backed_up(
     );
     let emitter = ProgressEmitter::new(app.clone(), job.clone());
     emitter.publish_phase("preparing", 0, 0);
-    let result = library::refresh_library_with_cancel(
+    let result = library::refresh_library(
         &state.scanner,
         &state.db,
         &roots,
@@ -247,66 +247,38 @@ pub(super) async fn run_refresh_backed_up(
     Ok(summary)
 }
 
-/// The answer of folder watching to single audio files: reads those that are there, and runs a
-/// quick refresh only if a known one is gone, so an edited file needs no walk of the library.
-/// Waits for a running library job.
-pub(crate) async fn run_watched_paths(
-    paths: Vec<PathBuf>,
+/// What folder watching does about a change, without progress reports: the UI hears of it only when
+/// something changed. Waits for a running library job.
+///
+/// `files` are the audio files that changed. Those that are there are read, and a quick refresh runs
+/// only if a known one is gone, so an edited file needs no walk of the library. `None` walks it.
+pub(crate) async fn check_watched_folders(
+    files: Option<Vec<PathBuf>>,
     app: &AppHandle,
     state: &AppState,
 ) -> Result<(), CommandError> {
-    if paths.is_empty() {
+    if files.as_ref().is_some_and(Vec::is_empty) {
         return Ok(());
     }
     let _guard = state.jobs.library.lock.lock().await;
-    let roots = load_scan_roots(&state.db).await;
+    let (db, scanner) = (&state.db, &state.scanner);
+    let roots = load_scan_roots(db).await;
     let backup = new_backup_path(app, WATCH_BACKUP_PREFIX).await?;
-    let result = library::refresh_changed_paths(
-        &state.scanner,
-        &state.db,
-        &roots,
-        paths,
-        Some(backup.clone()),
-    )
-    .await;
+    let copy = Some(backup.clone());
+    let result = if let Some(files) = files {
+        library::refresh_changed_paths(scanner, db, &roots, files, copy).await
+    } else {
+        library::refresh_library(scanner, db, &roots, RefreshMode::Quick, copy, None, |_| {}).await
+    };
     prune_backups_in_parent(&backup, WATCH_BACKUP_PREFIX).await?;
-    announce_watched_changes(&result?, app, state).await;
-    Ok(())
-}
-
-/// The check behind folder watching: a quick refresh without progress reports, so the UI hears
-/// of it only when something changed. Waits for a running library job.
-pub(crate) async fn check_watched_folders(
-    app: &AppHandle,
-    state: &AppState,
-) -> Result<(), CommandError> {
-    let _guard = state.jobs.library.lock.lock().await;
-    let roots = load_scan_roots(&state.db).await;
-    let backup = new_backup_path(app, WATCH_BACKUP_PREFIX).await?;
-    let result = library::refresh_library(
-        &state.scanner,
-        &state.db,
-        &roots,
-        RefreshMode::Quick,
-        Some(backup.clone()),
-        |_| {},
-    )
-    .await;
-    prune_backups_in_parent(&backup, WATCH_BACKUP_PREFIX).await?;
-    announce_watched_changes(&result?, app, state).await;
-    Ok(())
-}
-
-/// Tells the app what folder watching changed, if anything. The caller holds
-/// `jobs.library.lock`.
-async fn announce_watched_changes(summary: &RefreshSummary, app: &AppHandle, state: &AppState) {
-    if !summary.has_changes() {
-        return;
+    let summary = result?;
+    if summary.has_changes() {
+        restore_waiting_songs(db).await;
+        state.jobs.cover_sync.notify.notify_one();
+        // The UI reloads on any count above zero, removals included.
+        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.change_count());
     }
-    restore_waiting_songs(&state.db).await;
-    state.jobs.cover_sync.notify.notify_one();
-    // The UI reloads on any count above zero, removals included.
-    let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.change_count());
+    Ok(())
 }
 
 #[tauri::command]
@@ -390,6 +362,16 @@ pub(crate) async fn run_startup_regrouping(app: &AppHandle, state: &AppState) {
     }
 }
 
+/// Keeps a copy of the database and regroups it. Returns whether anything changed.
+async fn regroup_with_copy(app: &AppHandle, state: &AppState) -> Result<bool, CommandError> {
+    let backup = new_backup_path(app, REGROUP_BACKUP_PREFIX).await?;
+    state.db.library_backup_into(&backup).await?;
+    prune_backups_in_parent(&backup, REGROUP_BACKUP_PREFIX).await?;
+    let summary = state.db.reconcile_library().await?;
+    info!("Regrouped the library with new rules: {summary:?}");
+    Ok(summary.changed)
+}
+
 /// Whether anything changed.
 async fn regroup_after_update(app: &AppHandle, state: &AppState) -> Result<bool, CommandError> {
     let stored = state.db.get_app_setting(SETTING_GROUPING_RULES).await?;
@@ -397,15 +379,7 @@ async fn regroup_after_update(app: &AppHandle, state: &AppState) -> Result<bool,
     if version >= GROUPING_RULES_VERSION {
         return Ok(false);
     }
-    let mut changed = false;
-    if state.db.count_tracks().await? > 0 {
-        let backup = new_backup_path(app, REGROUP_BACKUP_PREFIX).await?;
-        state.db.library_backup_into(&backup).await?;
-        prune_backups_in_parent(&backup, REGROUP_BACKUP_PREFIX).await?;
-        let summary = state.db.reconcile_library().await?;
-        info!("Regrouped the library with new rules: {summary:?}");
-        changed = summary.changed;
-    }
+    let changed = state.db.count_tracks().await? > 0 && regroup_with_copy(app, state).await?;
     state
         .db
         .set_app_setting(SETTING_GROUPING_RULES, &GROUPING_RULES_VERSION.to_string())

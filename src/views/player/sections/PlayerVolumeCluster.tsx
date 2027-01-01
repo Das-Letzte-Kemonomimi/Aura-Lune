@@ -7,14 +7,12 @@ import type { PlayerViewProps } from '../PlayerView';
 
 export type PlayerVolumeClusterProps = Pick<
   PlayerViewProps,
-  'loc' | 'volumeUnit' | 'handleToggleMute' | 'handleVolumeChange' | 'handleToggleVolumeUnit' | 'formatVolumeValue'
-> & {
-  volumeFallback: number;
-};
+  'loc' | 'status' | 'volumeUnit' | 'handleToggleMute' | 'handleVolumeChange' | 'handleToggleVolumeUnit' | 'formatVolumeValue'
+>;
 
 /** Leaf volume cluster reading live volume from `livePlayback`, so dragging and fades do not re-render the faceplate. */
 export const PlayerVolumeCluster: React.FC<PlayerVolumeClusterProps> = React.memo(({
-  volumeFallback,
+  status,
   volumeUnit,
   loc,
   handleToggleMute,
@@ -22,7 +20,7 @@ export const PlayerVolumeCluster: React.FC<PlayerVolumeClusterProps> = React.mem
   handleToggleVolumeUnit,
   formatVolumeValue,
 }) => {
-  const volume = useLiveVolume(volumeFallback);
+  const volume = useLiveVolume(status.volume);
   return (
     <div className="flex min-w-0 items-center justify-end gap-1.5">
       <IconButton
@@ -55,5 +53,3 @@ export const PlayerVolumeCluster: React.FC<PlayerVolumeClusterProps> = React.mem
     </div>
   );
 });
-
-PlayerVolumeCluster.displayName = 'PlayerVolumeCluster';

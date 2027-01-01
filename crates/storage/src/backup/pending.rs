@@ -4,6 +4,7 @@ use super::*;
 use crate::sql_helpers::unix_now_secs;
 use crate::{Database, StorageError};
 use sqlx::SqliteConnection;
+use std::collections::{HashMap, HashSet};
 use tracing::{info, warn};
 
 /// What one part of a backup holds for one song.
@@ -22,6 +23,12 @@ pub(super) struct PlaylistSlot {
     pub position: i64,
     /// Leave the playlist alone if it already has the song somewhere.
     pub only_if_missing: bool,
+}
+
+fn readable<T: serde::de::DeserializeOwned>(json: &str) -> Option<T> {
+    serde_json::from_str(json)
+        .inspect_err(|e| warn!("Skipped an unreadable waiting restore: {e}"))
+        .ok()
 }
 
 impl TrackPayload {
@@ -269,56 +276,48 @@ impl Database {
     /// Gives songs that a scan has found since what a restored backup holds for them. Returns how
     /// many songs got something.
     pub async fn resolve_pending_restores(&self) -> Result<usize, StorageError> {
-        let rows: Vec<(String, String, String)> =
-            sqlx::query_as("SELECT part, identity_json, payload_json FROM pending_restores;")
+        let identities: Vec<String> =
+            sqlx::query_scalar("SELECT DISTINCT identity_json FROM pending_restores;")
                 .fetch_all(&self.pool)
                 .await?;
-        if rows.is_empty() {
-            return Ok(0);
-        }
-        let mut waiting: Vec<(String, String, TrackPayload)> = Vec::with_capacity(rows.len());
-        let mut songs: Vec<(String, BackupTrack)> = Vec::new();
-        let mut song_index: BTreeMap<String, usize> = BTreeMap::new();
-        for (part, identity, payload) in rows {
-            let parsed = serde_json::from_str(&identity)
-                .and_then(|track| Ok((track, serde_json::from_str(&payload)?)));
-            let (track, payload): (BackupTrack, TrackPayload) = match parsed {
-                Ok(parsed) => parsed,
-                Err(e) => {
-                    warn!("Skipped an unreadable waiting restore: {e}");
-                    continue;
-                }
-            };
-            song_index.entry(identity.clone()).or_insert_with(|| {
-                songs.push((identity.clone(), track));
-                songs.len() - 1
-            });
-            waiting.push((part, identity, payload));
-        }
-        let tracks: Vec<BackupTrack> = songs.iter().map(|(_, track)| track.clone()).collect();
-        let found = self.match_backup_tracks(&tracks).await?;
-        let resolved = found.iter().flatten().count();
-        if resolved == 0 {
+        let (identities, songs): (Vec<String>, Vec<BackupTrack>) = identities
+            .into_iter()
+            .filter_map(|json| readable(&json).map(|song| (json, song)))
+            .unzip();
+        let found = self.match_backup_tracks(&songs).await?;
+        let found: HashMap<String, i64> = identities
+            .into_iter()
+            .zip(found)
+            .filter_map(|(identity, id)| Some((identity, id?)))
+            .collect();
+        if found.is_empty() {
             return Ok(0);
         }
 
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        for (part, identity, payload) in &waiting {
-            let Some(track_id) = song_index.get(identity).and_then(|&i| found[i]) else {
+        let mut tx = self.begin_write().await?;
+        // Read only now: another restore may have changed what waits for a song.
+        let waiting: Vec<(String, String, String)> =
+            sqlx::query_as("SELECT part, identity_json, payload_json FROM pending_restores;")
+                .fetch_all(&mut *tx)
+                .await?;
+        let mut resolved = HashSet::new();
+        for (part, identity, payload) in waiting {
+            let Some(&track_id) = found.get(&identity) else {
                 continue;
             };
-            // A reset may have dropped the row since it was read.
-            let taken =
-                sqlx::query("DELETE FROM pending_restores WHERE part = ?1 AND identity_json = ?2;")
-                    .bind(part)
-                    .bind(identity)
-                    .execute(&mut *tx)
-                    .await?;
-            if taken.rows_affected() > 0 {
-                payload.give_to(&mut tx, track_id).await?;
-            }
+            let Some(payload) = readable::<TrackPayload>(&payload) else {
+                continue;
+            };
+            payload.give_to(&mut tx, track_id).await?;
+            sqlx::query("DELETE FROM pending_restores WHERE part = ?1 AND identity_json = ?2;")
+                .bind(part)
+                .bind(&identity)
+                .execute(&mut *tx)
+                .await?;
+            resolved.insert(identity);
         }
         tx.commit().await?;
+        let resolved = resolved.len();
         info!("Restored the data of {resolved} songs that were waiting for a scan");
         Ok(resolved)
     }

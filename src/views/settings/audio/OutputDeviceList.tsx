@@ -1,13 +1,16 @@
 import React, { useId } from 'react';
 import { Speaker } from '../../../components/ui/icons';
-import { Badge, SettingsGroup, Skeleton } from '../../../components/ui';
+import { SettingsGroup, Skeleton } from '../../../components/ui';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
-import type { AudioSettingsProps } from './audioSettingsProps';
 import { findSink, isChoiceMissing } from './outputModel';
+import type { PlayingThroughCardProps } from './PlayingThroughCard';
 import { SINK_ICONS } from './sinkIcons';
 
-export type OutputDeviceListProps = Pick<AudioSettingsProps, 'loc' | 'outputs' | 'onSelectOutput'>;
+export interface OutputDeviceListProps extends PlayingThroughCardProps {
+  /** `null` follows the system default. */
+  onSelectOutput: (device: string | null) => void;
+}
 
 interface DeviceRowProps {
   group: string;
@@ -16,7 +19,6 @@ interface DeviceRowProps {
   icon: React.ReactNode;
   checked: boolean;
   disabled?: boolean;
-  badge?: React.ReactNode;
   onSelect: () => void;
 }
 
@@ -27,19 +29,18 @@ const DeviceRow: React.FC<DeviceRowProps> = ({
   icon,
   checked,
   disabled,
-  badge,
   onSelect,
 }) => (
   <label
     className={cn(
-      'flex cursor-pointer items-center gap-3 px-4 py-3 first:rounded-t-xl last:rounded-b-xl hover:bg-white/5 has-checked:bg-accent-green/10',
+      'flex cursor-pointer items-center gap-3 px-4 py-3 first:rounded-t-xl last:rounded-b-xl hover:bg-white/5 has-checked:bg-accent-purple/15',
       disabled && 'cursor-not-allowed opacity-50',
     )}
   >
     <input
       type="radio"
       name={group}
-      className="size-4 shrink-0 cursor-pointer accent-accent-green disabled:cursor-not-allowed"
+      className="size-4 shrink-0 cursor-pointer accent-accent-purple disabled:cursor-not-allowed"
       checked={checked}
       disabled={disabled}
       onChange={onSelect}
@@ -51,7 +52,6 @@ const DeviceRow: React.FC<DeviceRowProps> = ({
       <span className="block truncate text-ui font-semibold text-fg">{title}</span>
       <span className="block truncate text-xs text-fg-muted">{description}</span>
     </span>
-    {badge}
   </label>
 );
 
@@ -59,11 +59,10 @@ const DeviceRow: React.FC<DeviceRowProps> = ({
 export const OutputDeviceList: React.FC<OutputDeviceListProps> = ({ loc, outputs, onSelectOutput }) => {
   const text = loc.settings.output;
   const group = useId();
-  if (!outputs) return <Skeleton className="h-52 rounded-xl" />;
+  if (!outputs) return <Skeleton className="h-52" />;
 
   const disabled = !outputs.can_select;
   const defaultSink = findSink(outputs, outputs.system_default);
-  const inUse = <Badge tone="green">{text.inUse}</Badge>;
 
   return (
     <SettingsGroup label={text.devices} description={disabled ? text.cannotSelect : text.devicesHint}>
@@ -88,7 +87,6 @@ export const OutputDeviceList: React.FC<OutputDeviceListProps> = ({ loc, outputs
               icon={<Icon />}
               checked={outputs.selected === sink.name}
               disabled={disabled}
-              badge={outputs.active === sink.name ? inUse : undefined}
               onSelect={() => onSelectOutput(sink.name)}
             />
           );

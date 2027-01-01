@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{make_dummy_track, setup_test_db};
+use common::{artist_index, make_dummy_track, save_scanned_track, setup_test_db};
 use storage::{Database, TrackRecord};
 
 fn track(path: &str, artist: &str, album_artist_tag: Option<&str>) -> TrackRecord {
@@ -15,9 +15,7 @@ fn track(path: &str, artist: &str, album_artist_tag: Option<&str>) -> TrackRecor
 /// Saves a track the way a scan does: under its own album title and provisional album artist.
 async fn scan(db: &Database, track: &TrackRecord, album: &str) -> i64 {
     let album_artist = track.album_artist_tag.as_deref().unwrap_or(&track.artist);
-    db.save_scanned_track(track, album, album_artist, None, None, None)
-        .await
-        .unwrap()
+    save_scanned_track(db, track, album, album_artist, None, None).await
 }
 
 /// `(title, album artist, tracks)` of every album row, also of empty ones.
@@ -242,14 +240,14 @@ async fn a_new_solo_song_splits_older_collaborations() {
     let db = setup_test_db().await;
     let duo = scan(&db, &track("/m/a/1.flac", "Okabe, Goto", None), "Duo").await;
     regroup(&db).await;
-    let names = |index: Vec<storage::ArtistIndexEntry>| {
+    let names = |index: Vec<common::ArtistIndexEntry>| {
         index.into_iter().map(|a| a.name).collect::<Vec<_>>()
     };
-    assert_eq!(names(db.artist_index().await.unwrap()), ["Okabe, Goto"]);
+    assert_eq!(names(artist_index(&db).await), ["Okabe, Goto"]);
 
     scan(&db, &track("/m/b/1.flac", "Okabe", None), "Solo").await;
     regroup(&db).await;
-    let index = db.artist_index().await.unwrap();
+    let index = artist_index(&db).await;
     let okabe = index.iter().find(|a| a.name == "Okabe").unwrap();
     assert!(okabe.primary_track_ids.contains(&duo));
     assert_eq!(names(index), ["Goto", "Okabe"]);
@@ -260,7 +258,7 @@ async fn an_artist_keeps_its_id_when_its_key_or_name_changes() {
     let db = setup_test_db().await;
     scan(&db, &track("/m/a/1.flac", "ミドリーズ", None), "A").await;
     regroup(&db).await;
-    let id = db.artist_index().await.unwrap()[0].id;
+    let id = artist_index(&db).await[0].id;
     // The key an older version stored.
     sqlx::query("UPDATE artists SET match_key = 'ミトリース';")
         .execute(db.pool())
@@ -279,7 +277,11 @@ async fn an_artist_keeps_its_id_when_its_key_or_name_changes() {
 async fn saving_a_scan_adds_no_raw_artist_names() {
     let db = setup_test_db().await;
     scan(&db, &track("/m/a/1.flac", "A feat. B", None), "X").await;
-    assert!(db.list_artists().await.unwrap().is_empty());
+    let artists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM artists;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(artists, 0);
 }
 
 #[tokio::test]

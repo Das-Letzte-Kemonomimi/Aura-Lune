@@ -14,8 +14,8 @@ export interface SectionFrameProps {
 /** A dashboard panel: heading with an optional right-hand note, then the content. */
 export function SectionFrame({ icon, title, aside, className, children }: SectionFrameProps) {
   return (
-    <Card variant="panel" padding="none" className={cn('px-5.5 py-5', className)}>
-      <SectionHeader as="h3" className="mb-3.5" icon={icon} title={title} actions={aside} />
+    <Card variant="panel" padding="md" className={className}>
+      <SectionHeader className="mb-4" icon={icon} title={title} actions={aside} />
       {children}
     </Card>
   );
@@ -36,7 +36,7 @@ export function Figure({ label, value, hint }: { label: string; value: React.Rea
   return (
     <div className="min-w-0">
       <span className="block truncate text-xs font-semibold text-fg-muted">{label}</span>
-      <span className="block text-lg font-extrabold text-fg wrap-break-word">{value}</span>
+      <span className="block text-lg font-extrabold text-fg wrap-break-word tabular-nums">{value}</span>
       {hint && <span className="block truncate text-xxs text-fg-muted">{hint}</span>}
     </div>
   );

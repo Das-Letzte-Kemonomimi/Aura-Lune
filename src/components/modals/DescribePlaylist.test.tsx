@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import en from '../../locales/en.json';
-import type { Translations } from '../../i18n';
+import { getTranslations } from '../../i18n';
 import type { DescribedPlaylist } from '../../types/discovery';
+import { TestAppContexts } from '../../test/appContexts';
 import { invokeMock } from '../../test/ipcMock';
 import { PLAYLISTS_CHANGED_EVENT, requestDescribePlaylist } from '../../state/describePlaylist';
 import { modelFocusStore } from '../../state/settingsData';
 import { fmt } from '../../utils/fmt';
 import { DescribePlaylistHost } from './DescribePlaylistHost';
 
-const loc = en as unknown as Translations;
+const loc = getTranslations('en');
 
 const item = (id: number, title: string) => ({
   id: `describe-${id}`,
@@ -31,7 +31,11 @@ const found: DescribedPlaylist = {
 async function ask(text: string, result: DescribedPlaylist) {
   invokeMock.mockImplementation(async (command) => (command === 'describe_playlist' ? result : 1));
   const showMessage = vi.fn();
-  render(<DescribePlaylistHost loc={loc} showMessage={showMessage} />);
+  render(
+    <TestAppContexts preferences={{ showMessage }}>
+      <DescribePlaylistHost />
+    </TestAppContexts>,
+  );
   act(() => requestDescribePlaylist());
   const input = await screen.findByLabelText(loc.describe.label);
   fireEvent.change(input, { target: { value: text } });

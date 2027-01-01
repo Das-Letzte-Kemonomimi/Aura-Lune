@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useBackupManager } from '../../../hooks/useBackupManager';
 import { getTranslations } from '../../../i18n';
 import { invokeMock } from '../../../test/ipcMock';
+import { renderInSettings } from '../../../test/settingsWindow';
 import type { BackupPreview } from '../../../types/backup';
 import { fmt } from '../../../utils/fmt';
 import { BackupGroup } from './BackupGroup';
@@ -31,9 +33,15 @@ function answer(commands: Record<string, unknown>) {
   });
 }
 
+function Page() {
+  const backup = useBackupManager({ loc, showMessage, onRestored });
+  return <BackupGroup loc={loc} language="en" busy={backup.isBusy} backup={backup} />;
+}
+
 async function renderGroup() {
-  render(<BackupGroup loc={loc} language="en" showMessage={showMessage} onRestored={onRestored} />);
+  const settings = renderInSettings(<Page />);
   await act(async () => {});
+  return settings;
 }
 
 const argsOf = (cmd: string) => invokeMock.mock.calls.find(([name]) => name === cmd)?.[1];
@@ -64,7 +72,7 @@ describe('creating a backup', () => {
       parts: ['settings', 'sound', 'themes', 'playlists', 'favourites'],
       interface: { settings: { auralune_ui_scale: '1.2' }, sound: {} },
     });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('region', { name: t.createTitle })).toBeNull();
   });
 
   it('keeps the choice when the save dialog is cancelled', async () => {
@@ -88,18 +96,19 @@ describe('restoring a backup', () => {
       restore_backup: { songs_matched: 38, songs_waiting: 2, skipped: 0 },
       ...extra,
     });
-    await renderGroup();
+    const settings = await renderGroup();
+    screen.getByRole('button', { name: t.restore }).focus();
     click(t.restore);
-    return within(await screen.findByRole('dialog', { name: t.restoreTitle }));
+    return { ...settings, ...within(await screen.findByRole('region', { name: t.restoreTitle })) };
   }
 
   it('shows what the file holds and adds the chosen parts', async () => {
-    const dialog = await openPreview();
-    expect(dialog.getByText(new RegExp(fmt(t.songsFound, 38, 40)))).toBeTruthy();
-    expect(dialog.getAllByRole('checkbox')).toHaveLength(3);
+    const step = await openPreview();
+    expect(step.getByText(new RegExp(fmt(t.songsFound, 38, 40)))).toBeTruthy();
+    expect(step.getAllByRole('checkbox')).toHaveLength(3);
     fireEvent.click(part(t.parts.settings.title));
 
-    fireEvent.click(dialog.getByRole('button', { name: t.restoreAction }));
+    fireEvent.click(step.getByRole('button', { name: t.restoreAction }));
     expect((await screen.findByRole('status')).textContent).toBe(`${t.restored} ${fmt(t.restoredWaiting, 2)}`);
     expect(argsOf('restore_backup')).toEqual({
       path: '/home/me/a.auralune-backup',
@@ -111,43 +120,58 @@ describe('restoring a backup', () => {
   });
 
   it('says that the app restarts for settings', async () => {
-    const dialog = await openPreview({ restore_backup: null });
-    expect(dialog.getByText(t.needsRestart)).toBeTruthy();
-    fireEvent.click(dialog.getByRole('button', { name: t.restoreAction }));
+    const step = await openPreview({ restore_backup: null });
+    expect(step.getByText(t.needsRestart)).toBeTruthy();
+    fireEvent.click(step.getByRole('button', { name: t.restoreAction }));
     expect((await screen.findByRole('status')).textContent).toBe(loc.maintenance.restarting);
     expect(onRestored).not.toHaveBeenCalled();
   });
 
   it('cannot replace a part with nothing', async () => {
-    const dialog = await openPreview({
+    const step = await openPreview({
       inspect_backup: { ...preview, parts: [{ part: 'playlists', count: 3 }, { part: 'plays', count: 0 }] },
     });
     expect(part(t.parts.plays.title).disabled).toBe(true);
 
-    fireEvent.click(dialog.getByRole('tab', { name: t.modeReplace }));
-    fireEvent.click(dialog.getByRole('button', { name: t.replaceAction }));
+    fireEvent.click(step.getByRole('tab', { name: t.modeReplace }));
+    fireEvent.click(step.getByRole('button', { name: t.replaceAction }));
     await screen.findByRole('status');
     expect(argsOf('restore_backup')).toMatchObject({ parts: ['playlists'], mode: 'replace' });
   });
 
   it('warns before it replaces', async () => {
-    const dialog = await openPreview();
-    fireEvent.click(dialog.getByRole('tab', { name: t.modeReplace }));
-    expect(dialog.getByRole('alert').textContent).toBe(t.modeReplaceWarning);
+    const step = await openPreview();
+    fireEvent.click(step.getByRole('tab', { name: t.modeReplace }));
+    expect(step.getByRole('alert').textContent).toBe(t.modeReplaceWarning);
 
-    fireEvent.click(dialog.getByRole('button', { name: t.replaceAction }));
+    fireEvent.click(step.getByRole('button', { name: t.replaceAction }));
     await waitFor(() => expect(onRestored).toHaveBeenCalled());
     expect(argsOf('restore_backup')).toMatchObject({ mode: 'replace' });
   });
 
-  it('says why a restore failed and leaves the dialog open', async () => {
-    const dialog = await openPreview({
+  it('says why a restore failed and stays at the question', async () => {
+    const step = await openPreview({
       restore_backup: () => Promise.reject({ code: 'validation', command: 'restore_backup', message: 'damaged' }),
     });
-    fireEvent.click(dialog.getByRole('button', { name: t.restoreAction }));
+    fireEvent.click(step.getByRole('button', { name: t.restoreAction }));
     await waitFor(() => expect(showMessage).toHaveBeenCalledWith(expect.stringContaining('damaged'), true));
     expect(onRestored).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: t.restoreTitle })).toBeTruthy();
+    expect(screen.getByRole('region', { name: t.restoreTitle })).toBeTruthy();
+  });
+
+  it('cannot be left while it restores', async () => {
+    let finish: (summary: unknown) => void = () => {};
+    const step = await openPreview({ restore_backup: () => new Promise((resolve) => { finish = resolve; }) });
+    fireEvent.click(step.getByRole('button', { name: t.restoreAction }));
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: loc.settings.close }));
+    expect(step.onClose).not.toHaveBeenCalled();
+    expect(step.getByRole<HTMLButtonElement>('button', { name: loc.common.back }).disabled).toBe(true);
+
+    await act(async () => finish({ songs_matched: 38, songs_waiting: 0, skipped: 0 }));
+    expect(screen.queryByRole('region', { name: t.restoreTitle })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t.restore }));
   });
 });
 
@@ -165,8 +189,8 @@ describe('waiting songs', () => {
     click(t.discard);
     expect(argsOf('discard_waiting_songs')).toBeUndefined();
 
-    const question = within(screen.getByRole('dialog', { name: t.discardTitle }));
-    fireEvent.click(question.getByRole('button', { name: t.discard }));
+    const question = within(screen.getByRole('dialog', { name: t.discardConfirm }));
+    fireEvent.click(question.getByRole('button', { name: t.discardConfirm }));
     await waitFor(() => expect(screen.queryByText(fmt(t.waitingTitle, 7))).toBeNull());
     expect(invokeMock).toHaveBeenCalledWith('discard_waiting_songs');
   });

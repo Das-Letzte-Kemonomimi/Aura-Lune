@@ -1,5 +1,9 @@
-use domain::crossfade::{equal_power_gains, overlap};
+use domain::crossfade::{fade_in_gain, fade_out_gain, overlap};
 use std::time::Duration;
+
+fn equal_power_gains(progress: f64) -> (f64, f64) {
+    (fade_out_gain(progress), fade_in_gain(progress))
+}
 
 fn secs(value: u64) -> Duration {
     Duration::from_secs(value)

@@ -18,6 +18,11 @@ export interface Toast {
   action?: ToastAction;
 }
 
+interface Expiry {
+  durationMs: number;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
 export type ShowMessage = (text: string, isError?: boolean, action?: ToastAction) => void;
 
 export interface UseToastsOptions {
@@ -38,19 +43,46 @@ const ACTION_MIN_DURATION_MS = 8000;
  * `showMessage` has a stable reference, so it is safe in effect dependencies.
  */
 export function useToasts({ showInfo = false, maxVisible = 3, durationMs }: UseToastsOptions = {}) {
-  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const expiries = useRef(new Map<number, Expiry>());
+  const held = useRef(false);
   const nextId = useRef(1);
   const config = useRef({ showInfo, maxVisible, durationMs });
   useEffect(() => {
     config.current = { showInfo, maxVisible, durationMs };
   });
 
-  const dismiss = useCallback((id: number) => {
-    const timer = timers.current.get(id);
-    if (timer) clearTimeout(timer);
-    timers.current.delete(id);
-    toastsStore.set((list) => list.filter((t) => t.id !== id));
+  const forget = useCallback((id: number) => {
+    clearTimeout(expiries.current.get(id)?.timer);
+    expiries.current.delete(id);
   }, []);
+
+  const dismiss = useCallback(
+    (id: number) => {
+      forget(id);
+      toastsStore.set((list) => list.filter((t) => t.id !== id));
+    },
+    [forget],
+  );
+
+  const startTimers = useCallback(() => {
+    for (const [id, expiry] of expiries.current) expiry.timer ??= setTimeout(() => dismiss(id), expiry.durationMs);
+  }, [dismiss]);
+
+  /** Keeps every message while the listener is reading them; they get their full time again afterwards. */
+  const hold = useCallback(
+    (on: boolean) => {
+      held.current = on;
+      if (!on) {
+        startTimers();
+        return;
+      }
+      for (const expiry of expiries.current.values()) {
+        clearTimeout(expiry.timer);
+        expiry.timer = undefined;
+      }
+    },
+    [startTimers],
+  );
 
   const showMessage = useCallback(
     (text: string, isError = false, action?: ToastAction) => {
@@ -62,32 +94,29 @@ export function useToasts({ showInfo = false, maxVisible = 3, durationMs }: UseT
       const list = toastsStore.get();
       const duplicate = list.find((t) => t.text === text && t.level === level);
       const withoutDuplicate = list.filter((t) => t !== duplicate);
-      if (duplicate) dismissTimer(duplicate.id);
+      if (duplicate) forget(duplicate.id);
       const next = [...withoutDuplicate, { id, level, text, action: action ?? duplicate?.action }];
-      for (const t of next.slice(0, Math.max(0, next.length - max))) dismissTimer(t.id);
+      for (const t of next.slice(0, Math.max(0, next.length - max))) forget(t.id);
       toastsStore.set(next.slice(-max));
       const baseDuration = durations?.[level] ?? DEFAULT_DURATION[level];
       // A toast with a button stays long enough to reach it.
-      const duration = action ? (action.durationMs ?? Math.max(baseDuration, ACTION_MIN_DURATION_MS)) : baseDuration;
-      timers.current.set(id, setTimeout(() => dismiss(id), duration));
-
-      function dismissTimer(oldId: number) {
-        const timer = timers.current.get(oldId);
-        if (timer) clearTimeout(timer);
-        timers.current.delete(oldId);
-      }
+      const expiry: Expiry = {
+        durationMs: action ? (action.durationMs ?? Math.max(baseDuration, ACTION_MIN_DURATION_MS)) : baseDuration,
+      };
+      expiries.current.set(id, expiry);
+      if (!held.current) startTimers();
     },
-    [dismiss],
+    [forget, startTimers],
   );
 
   useEffect(() => {
-    const active = timers.current;
+    const active = expiries.current;
     return () => {
-      for (const timer of active.values()) clearTimeout(timer);
+      for (const { timer } of active.values()) clearTimeout(timer);
       active.clear();
       toastsStore.reset();
     };
   }, []);
 
-  return { showMessage, dismiss };
+  return { showMessage, dismiss, hold };
 }

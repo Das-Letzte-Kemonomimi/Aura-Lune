@@ -31,6 +31,6 @@ export function usePlayingCatalogUris(item: Pick<QueueItem, 'uri' | 'track_id'> 
 
   return useMemo(() => {
     if (uri && isProviderUri(uri)) return [uri];
-    return downloaded && downloaded.trackId === trackId ? downloaded.uris : NONE;
+    return downloaded?.trackId === trackId ? downloaded.uris : NONE;
   }, [uri, trackId, downloaded]);
 }

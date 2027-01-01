@@ -39,7 +39,6 @@ const card: AudioCard = {
 function renderView(patch: Partial<OutputSettingsViewProps> = {}) {
   const props: OutputSettingsViewProps = {
     loc,
-    onOpenHealthCheck: vi.fn(),
     onRefreshDevices: vi.fn(),
     onRefreshOutputs: vi.fn(),
     onSelectOutput: vi.fn(),
@@ -92,7 +91,7 @@ describe('OutputSettingsView', () => {
 
   it('disables the list when the backend cannot choose a device', () => {
     renderView({ outputs: { ...outputs, can_select: false } });
-    const radios = screen.getAllByRole('radio') as HTMLInputElement[];
+    const radios = screen.getAllByRole<HTMLInputElement>('radio');
     expect(radios.every((radio) => radio.disabled)).toBe(true);
   });
 

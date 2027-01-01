@@ -86,7 +86,7 @@ describe('LibraryHeader', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /More actions/i }));
-    const item = screen.getByRole('menuitem', { name: /Syncing Covers/i }) as HTMLButtonElement;
+    const item = screen.getByRole<HTMLButtonElement>('menuitem', { name: /Syncing Covers/i });
     expect(item.disabled).toBe(true);
     expect(item.textContent).toContain('4/12');
 
@@ -146,7 +146,7 @@ describe('LibraryHeader', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-    const button = screen.getByRole('menuitem', { name: /Refresh library/i }) as HTMLButtonElement;
+    const button = screen.getByRole<HTMLButtonElement>('menuitem', { name: /Refresh library/i });
     expect(button.disabled).toBe(true);
     expect(button.textContent).toContain('25%');
   });

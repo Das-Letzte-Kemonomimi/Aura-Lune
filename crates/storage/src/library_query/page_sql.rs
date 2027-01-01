@@ -1,7 +1,7 @@
 //! The SQL that reads one page of the library, and the index it follows.
 
 use super::LibraryTrackQuery;
-use super::builder::{HIGH_BPM_ONLY, HISTORY_ONLY, TOP_PLAYED_ONLY, TOP_RATED_ONLY, from_sql};
+use super::builder::{HIGH_BPM, HISTORY, TOP_PLAYED, TOP_RATED, from_sql, sort_dir};
 
 /// From this many skipped rows on, a page is picked by id first. See [`page_sql`].
 const DEEP_PAGE_OFFSET: i64 = 500;
@@ -44,9 +44,12 @@ pub(super) fn page_sql(
 /// list it would rather sort every track than follow the index of the sort column. When nothing
 /// narrows the list, that index is always the better way, so it is named.
 fn sort_index(q: &LibraryTrackQuery, filter_sql: &str) -> Option<&'static str> {
-    let descending = q.sort_order.eq_ignore_ascii_case("desc");
-    match (q.sort_field.trim(), filter_sql) {
-        _ if q.group_by.is_some() => None,
+    if q.group_by.is_some() {
+        return None;
+    }
+    let descending = sort_dir(q) == "DESC";
+    let condition = filter_sql.strip_prefix("WHERE ").unwrap_or_default();
+    match (q.sort_field.trim(), condition) {
         ("title", "") => Some("idx_tracks_title_nocase"),
         ("artist", "") => Some("idx_tracks_artist_nocase"),
         ("plays", "") => Some("idx_tracks_play_count"),
@@ -60,10 +63,10 @@ fn sort_index(q: &LibraryTrackQuery, filter_sql: &str) -> Option<&'static str> {
         ("rating", "") if descending => Some("idx_tracks_rating"),
         ("bpm", "") if descending => Some("idx_tracks_bpm"),
         // Lists that are sorted by the column they are chosen by.
-        ("" | "default", HISTORY_ONLY) => Some("idx_tracks_last_played"),
-        ("" | "default", TOP_PLAYED_ONLY) => Some("idx_tracks_play_count"),
-        ("" | "default", TOP_RATED_ONLY) => Some("idx_tracks_rating"),
-        ("" | "default", HIGH_BPM_ONLY) => Some("idx_tracks_bpm"),
+        ("" | "default", HISTORY) => Some("idx_tracks_last_played"),
+        ("" | "default", TOP_PLAYED) => Some("idx_tracks_play_count"),
+        ("" | "default", TOP_RATED) => Some("idx_tracks_rating"),
+        ("" | "default", HIGH_BPM) => Some("idx_tracks_bpm"),
         _ => None,
     }
 }

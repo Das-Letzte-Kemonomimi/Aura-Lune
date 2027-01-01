@@ -1,7 +1,7 @@
 //! Beat grid: phase from an onset histogram, the position of the first downbeat (4/4)
 //! and a local phase correction per bar (catches drift caused by an imprecise BPM).
 
-use super::BeatPoint;
+use super::{BeatPoint, first_max};
 
 /// Step length of the onset envelope in samples (≈11.6 ms at 22.05 kHz).
 const ONSET_HOP: usize = 256;
@@ -87,16 +87,9 @@ fn initial_phase(flux: &[f64], hop_sec: f64, period: f64) -> f64 {
         let phase = (h as f64 * hop_sec) % period / period;
         hist[((phase * bins as f64) as usize).min(bins - 1)] += f;
     }
-    let smoothed: Vec<f64> = (0..bins)
-        .map(|i| hist[(i + bins - 1) % bins] + 2.0 * hist[i] + hist[(i + 1) % bins])
-        .collect();
-    let best = smoothed
-        .iter()
-        .enumerate()
-        .fold((0usize, f64::NEG_INFINITY), |acc, (i, &v)| {
-            if v > acc.1 { (i, v) } else { acc }
-        })
-        .0;
+    let (best, _) = first_max(
+        (0..bins).map(|i| hist[(i + bins - 1) % bins] + 2.0 * hist[i] + hist[(i + 1) % bins]),
+    );
     (best as f64 + 0.5) / bins as f64 * period
 }
 

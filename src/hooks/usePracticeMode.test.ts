@@ -193,4 +193,19 @@ describe('usePracticeMode', () => {
     expect(calls('detect_track_chords')).toEqual([{ path: '/music/song.flac', trackId: 7 }]);
     expect(result.current.session).toMatchObject({ phase: 'running', bpm: null });
   });
+
+  it('keeps a newer practice when the start of a stopped one fails late', async () => {
+    const failures: ((e: Error) => void)[] = [];
+    invokeMock.mockImplementation((command: string) =>
+      command === 'set_dsp_params' && failures.length === 0
+        ? new Promise((_, reject) => failures.push(reject))
+        : Promise.resolve(practising),
+    );
+    const { result } = render();
+    act(() => void result.current.start());
+    act(() => result.current.stop());
+    await act(() => result.current.start());
+    await act(async () => failures[0](new Error('engine busy')));
+    expect(result.current.session.phase).toBe('running');
+  });
 });

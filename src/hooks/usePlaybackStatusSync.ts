@@ -1,12 +1,12 @@
-import React, { useCallback, useEffect, useRef } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
+import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { invoke, logFailure } from '../api/ipc';
 import { currentVolume, livePlayback } from '../state/livePlayback';
 import { clearRecapCache } from '../state/recapCache';
 import { shouldCommitStatus } from '../state/statusCommit';
 import { stopStaleVisualizer } from '../state/visualizerFeed';
 import type { TrackListUpdater } from '../state/trackUpdates';
 import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
-import type { QueueStatusSyncPayload } from './usePlaybackQueue';
+import type { QueueStatus } from './playbackQueue/useQueueMirror';
 import { useStableCallback } from './useStableCallback';
 import { useTauriEvent } from './useTauriEvent';
 import { useVisibleInterval } from './useVisibleInterval';
@@ -22,15 +22,15 @@ interface PlayRecordedPayload {
 const EVENTS_STOPPED_MS = 3000;
 
 export interface UsePlaybackStatusSyncOptions {
-  statusRef: React.RefObject<PlaybackStatus>;
-  setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
+  statusRef: RefObject<PlaybackStatus>;
+  setStatus: Dispatch<SetStateAction<PlaybackStatus>>;
   setFilePath: (path: string) => void;
-  setActiveTrackId: React.Dispatch<React.SetStateAction<number | null>>;
+  setActiveTrackId: Dispatch<SetStateAction<number | null>>;
   updateTracks: (updater: TrackListUpdater) => void;
-  setReplaygainStatus: React.Dispatch<React.SetStateAction<[number, number, boolean]>>;
-  onQueueStatusSync?: (payload: QueueStatusSyncPayload) => void;
-  isSeekingRef: React.RefObject<boolean>;
-  isVolumeInteractingRef: React.RefObject<boolean>;
+  setReplaygainStatus: Dispatch<SetStateAction<[number, number, boolean]>>;
+  syncQueueFromStatus: (status: QueueStatus) => void;
+  isSeekingRef: RefObject<boolean>;
+  isVolumeInteractingRef: RefObject<boolean>;
   enforceSectionLoop: (positionMs: number, state: PlaybackStatus['state']) => void;
   followLoopTrack: (status: PlaybackStatus) => void;
   /** Called with each status of a library track. */
@@ -81,21 +81,15 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
     });
 
     const rg = res.replaygain_status;
-    if (rg) {
-      options.setReplaygainStatus((prev) =>
-        prev[0] === rg[0] && prev[1] === rg[1] && prev[2] === rg[2] ? prev : rg,
-      );
-    }
+    if (rg) options.setReplaygainStatus((prev) => (prev.every((value, i) => value === rg[i]) ? prev : rg));
 
-    if (res.queue_items_revision !== undefined || res.current_index !== undefined) {
-      options.onQueueStatusSync?.({
-        currentIndex: res.current_index,
-        shuffleCursor: res.shuffle_cursor,
-        shuffle: res.shuffle,
-        loopMode: res.loop_mode,
-        itemsRevision: res.queue_items_revision,
-      });
-    }
+    options.syncQueueFromStatus({
+      current_index: res.current_index,
+      shuffle_cursor: res.shuffle_cursor,
+      shuffle: res.shuffle,
+      loop_mode: res.loop_mode,
+      items_revision: res.queue_items_revision,
+    });
 
     const track = res.current_track;
     if (!track) return;
@@ -111,14 +105,9 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
   // The backend ticker records plays (even with the window hidden) and reports each new one.
   useTauriEvent<PlayRecordedPayload>('auralune://play-recorded', (payload) => {
     clearRecapCache();
+    const { track_id: trackId, ...play } = payload;
     updateTracks((prev) =>
-      prev.some((t) => t.id === payload.track_id)
-        ? prev.map((t) =>
-            t.id === payload.track_id
-              ? { ...t, play_count: payload.play_count, last_played_at: payload.last_played_at }
-              : t,
-          )
-        : prev,
+      prev.some((t) => t.id === trackId) ? prev.map((t) => (t.id === trackId ? { ...t, ...play } : t)) : prev,
     );
   });
 
@@ -139,50 +128,35 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
     applyStatus(res);
   });
 
-  const refreshStatus = useCallback(async () => {
+  const refreshStatus = useStableCallback(async () => {
     try {
-      const res = await invoke<PlaybackStatus>('get_status');
-      if (res) applyStatus(res);
+      applyStatus(await invoke<PlaybackStatus>('get_status'));
     } catch {
-      // The backend is still initialising
+      // Still initialising; its events follow.
     }
-  }, [applyStatus]);
+  });
 
   /**
    * After a song failed to start: takes the id and path back from the engine, also when it still
    * plays the song that was applied last. Does nothing once `isWanted` says no.
    */
   const restoreActiveTrack = useStableCallback(async (isWanted: () => boolean) => {
-    try {
-      const res = await invoke<PlaybackStatus | null>('get_status');
-      if (!res || !isWanted()) return;
-      lastAppliedFilePathRef.current = null;
-      lastAppliedActiveTrackIdRef.current = undefined;
-      if (!res.current_track) {
-        options.setFilePath('');
-        options.setActiveTrackId(null);
-      }
-      applyStatus(res);
-    } catch (e: unknown) {
-      console.warn('Failed to read the playing song:', errorMessage(e));
+    const res = await invoke<PlaybackStatus>('get_status').catch(logFailure('Failed to read the playing song'));
+    if (!res || !isWanted()) return;
+    lastAppliedFilePathRef.current = null;
+    lastAppliedActiveTrackIdRef.current = undefined;
+    if (!res.current_track) {
+      options.setFilePath('');
+      options.setActiveTrackId(null);
     }
+    applyStatus(res);
   });
 
   // Start-up: the first status is fetched right away, also when the app starts hidden in the tray.
   useEffect(() => {
-    let cancelled = false;
     stopStaleVisualizer();
-    invoke<PlaybackStatus>('get_status')
-      .then((res) => {
-        if (!cancelled && res) applyStatus(res);
-      })
-      .catch(() => {
-        // The backend is still initialising
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [applyStatus]);
+    void refreshStatus();
+  }, [refreshStatus]);
 
   // Fallback: if events stop arriving (e.g. an environment without the ticker), the status is
   // polled while the window can be seen.

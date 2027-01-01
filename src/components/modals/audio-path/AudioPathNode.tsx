@@ -15,19 +15,19 @@ function PointIcon({ id, sinkKind }: PathPoint) {
   return <SinkIcon />;
 }
 
-export interface AudioPathNodeProps {
+interface AudioPathNodeProps {
   node: PathPoint | PathStage;
   /** The line runs on to the next node. */
   isLast: boolean;
   loc: Translations;
-  /** The stage is being switched off right now. */
-  busy?: boolean;
-  onTurnOff?: (stage: ProcessingStage) => void;
-  onOpen?: (target: StageTarget) => void;
+  /** The stage that is being switched off right now. */
+  busyStage: ProcessingStage | null;
+  onTurnOff: (stage: ProcessingStage) => void;
+  onOpen: (target: StageTarget) => void;
 }
 
 /** One step of the signal path: a marker on the line, what it is, and what can be done about it. */
-export const AudioPathNode: React.FC<AudioPathNodeProps> = ({ node, isLast, loc, busy, onTurnOff, onOpen }) => {
+export const AudioPathNode: React.FC<AudioPathNodeProps> = ({ node, isLast, loc, busyStage, onTurnOff, onOpen }) => {
   const t = loc.audioPath;
   const isStage = node.kind === 'stage';
   const target = isStage ? node.target : undefined;
@@ -65,17 +65,18 @@ export const AudioPathNode: React.FC<AudioPathNodeProps> = ({ node, isLast, loc,
         </div>
         {isStage && (
           <div className="flex shrink-0 items-center gap-1.5">
-            {node.canTurnOff && onTurnOff && (
+            {node.canTurnOff && (
               <Button
                 size="sm"
-                disabled={busy}
+                busy={busyStage === node.id}
+                disabled={busyStage !== null && busyStage !== node.id}
                 aria-label={fmt(t.turnOffStage, node.label)}
                 onClick={() => onTurnOff(node.id)}
               >
                 {t.turnOff}
               </Button>
             )}
-            {target && onOpen && (
+            {target && (
               <Button size="sm" variant="ghost" aria-label={fmt(t.openStage, node.label)} onClick={() => onOpen(target)}>
                 {t.open}
               </Button>

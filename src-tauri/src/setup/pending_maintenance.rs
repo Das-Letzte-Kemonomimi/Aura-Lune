@@ -56,16 +56,13 @@ async fn restore_copy(
 }
 
 async fn reset(db: &Database, data_dir: &Path, target: ResetTarget) -> Result<Done, CommandError> {
-    let clear = match target.part() {
-        Some(part) => {
-            db.reset_part(part).await?;
-            scopes(&BTreeSet::from([part]))
-        }
-        None => {
-            db.reset_everything().await?;
-            forget_sign_in_files(data_dir);
-            vec![InterfaceScope::Everything]
-        }
+    let clear = if let Some(part) = target.part() {
+        db.reset_part(part).await?;
+        scopes(&BTreeSet::from([part]))
+    } else {
+        db.reset_everything().await?;
+        forget_sign_in_files(data_dir);
+        vec![InterfaceScope::Everything]
     };
     Ok(Done {
         clear,
@@ -150,22 +147,30 @@ pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
     }
     // Before the job is taken: restoring a copy would remove the library that waits.
     ensure_library_in_place(&db_path)?;
-    let Some(job) = take_job(data_dir) else {
-        return open_updated(data_dir, &db_path).await;
-    };
+    match take_job(data_dir) {
+        Some(job) => open_after(job, data_dir, &db_path).await,
+        None => open_updated(data_dir, &db_path).await,
+    }
+}
+
+async fn open_after(
+    job: PendingJob,
+    data_dir: &Path,
+    db_path: &Path,
+) -> Result<Database, StorageError> {
     info!("Maintenance at startup: {job:?}");
     let (db, done) = match &job {
         PendingJob::RestoreCopy { file_name } => {
-            let done = restore_copy(data_dir, &db_path, file_name).await;
-            if let Err(e) = ensure_library_in_place(&db_path) {
+            let done = restore_copy(data_dir, db_path, file_name).await;
+            if let Err(e) = ensure_library_in_place(db_path) {
                 warn!("Could not undo a failed restore");
                 report(data_dir, job, done);
                 return Err(e);
             }
-            (open_updated(data_dir, &db_path).await?, done)
+            (open_updated(data_dir, db_path).await?, done)
         }
         PendingJob::Reset { target } => {
-            let db = open_updated(data_dir, &db_path).await?;
+            let db = open_updated(data_dir, db_path).await?;
             let done = reset(&db, data_dir, *target).await;
             (db, done)
         }
@@ -174,7 +179,7 @@ pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
             parts,
             mode,
         } => {
-            let db = open_updated(data_dir, &db_path).await?;
+            let db = open_updated(data_dir, db_path).await?;
             let done = restore_backup(&db, data_dir, file_name, parts, *mode).await;
             (db, done)
         }

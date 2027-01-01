@@ -46,34 +46,29 @@ export const DockTools: React.FC<DockToolsProps> = ({
   const titled = useShortcutTitle(loc);
   const dspBypassed = status.engine === 'Bypass';
   const queueTitle = `${loc.nav.queue} (${queue.items.length})`;
-  const pitchText = status.pitch_semitones !== 0 ? `${status.pitch_semitones > 0 ? '+' : ''}${status.pitch_semitones} st` : null;
-  const tempoText = status.tempo_ratio !== 1.0 ? `${status.tempo_ratio.toFixed(2)}x` : null;
-  const showBadges = !compact && Boolean(pitchText || tempoText);
+  const changes = [
+    status.pitch_semitones !== 0 && {
+      text: `${status.pitch_semitones > 0 ? '+' : ''}${status.pitch_semitones} st`,
+      title: loc.bottomDock.pitchTooltip,
+    },
+    status.tempo_ratio !== 1 && { text: `${status.tempo_ratio.toFixed(2)}x`, title: loc.bottomDock.tempoTooltip },
+  ].filter((change) => change !== false);
 
   return (
     <div className={cn('flex min-w-0 items-center justify-end gap-2.5 max-lg:gap-2', !compact && 'lg:@container')}>
-      {showBadges && (
+      {!compact && changes.length > 0 && (
         <div className="flex items-center gap-1.5 max-lg:hidden @max-[18rem]:hidden">
-          {pitchText && (
+          {changes.map(({ text, title }) => (
             <Badge
+              key={title}
               tone={dspBypassed ? 'neutral' : 'cyan'}
               size="sm"
-              title={dspBypassed ? `${loc.bottomDock.pitchTooltip}: ${loc.bottomDock.bypassedTooltip}` : loc.bottomDock.pitchTooltip}
+              title={dspBypassed ? `${title}: ${loc.bottomDock.bypassedTooltip}` : title}
               className={cn('@max-[28rem]:hidden', dspBypassed && 'opacity-60')}
             >
-              {pitchText}
+              {text}
             </Badge>
-          )}
-          {tempoText && (
-            <Badge
-              tone={dspBypassed ? 'neutral' : 'cyan'}
-              size="sm"
-              title={dspBypassed ? `${loc.bottomDock.tempoTooltip}: ${loc.bottomDock.bypassedTooltip}` : loc.bottomDock.tempoTooltip}
-              className={cn('@max-[28rem]:hidden', dspBypassed && 'opacity-60')}
-            >
-              {tempoText}
-            </Badge>
-          )}
+          ))}
         </div>
       )}
 

@@ -75,10 +75,7 @@ async fn test_queue_state_persistence_and_restoration() {
         shuffle: true,
         shuffle_order: vec![1, 0],
         shuffle_cursor: 0,
-        active_stream: None,
-        items_revision: 0,
-        vacated_slot: None,
-        cleared_by_user: false,
+        ..PlaybackQueue::default()
     };
 
     // Save state
@@ -220,10 +217,7 @@ async fn test_queue_cursor_only_save_preserves_items_and_overlays_cursor() {
         shuffle: false,
         shuffle_order: vec![0, 1],
         shuffle_cursor: 0,
-        active_stream: None,
-        items_revision: 0,
-        vacated_slot: None,
-        cleared_by_user: false,
+        ..PlaybackQueue::default()
     };
     db.save_queue_state(&queue).await.unwrap();
 

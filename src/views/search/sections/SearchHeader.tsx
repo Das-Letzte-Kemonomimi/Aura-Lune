@@ -1,9 +1,10 @@
 import React from 'react';
-import { Download, Globe, HardDrive, Settings } from '../../../components/ui/icons';
+import { Download, Globe, HardDrive, Search, Settings } from '../../../components/ui/icons';
 import {
   Card,
   Chip,
   IconButton,
+  PageHeader,
   SegmentedControl,
   StatusDot,
   type SegmentedItem,
@@ -33,23 +34,22 @@ interface SearchHeaderProps {
   onSelectProvider: (providerId: string) => void;
   onOpenProviders: () => void;
   /** Downloads waiting or running, shown on the Downloads button. */
-  activeDownloads?: number;
-  onOpenDownloads?: () => void;
+  activeDownloads: number;
+  onOpenDownloads: () => void;
 }
 
 function providerIcon(providerId: string) {
   return providerId === 'navidrome' || providerId === 'jellyfin' ? <HardDrive size={15} /> : <Globe size={15} />;
 }
 
-/** Sign-in state of a source: its words, and the dot colour when it is worth a dot. */
-function authState(provider: ProviderStatus, copy: SearchCopy): { text: string; tone?: 'green' | 'amber' } {
-  if (provider.auth_status.kind === 'guest') return { text: copy.guestBadge };
-  if (provider.auth_status.kind === 'signed_in') return { text: copy.signedInBadge, tone: 'green' };
-  return { text: copy.setupNeededBadge, tone: 'amber' };
+/** Sign-in state of a source in words. */
+function authText(provider: ProviderStatus, copy: SearchCopy): string {
+  if (provider.auth_status.kind === 'guest') return copy.guestBadge;
+  return provider.auth_status.kind === 'signed_in' ? copy.signedInBadge : copy.setupNeededBadge;
 }
 
-/** Top of the Search tab: the search field, the sources to search in and the result filters. */
-export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
+/** Top of the Search tab: its heading, the search field, the sources to search in and the result filters. */
+export const SearchHeader: React.FC<SearchHeaderProps> = ({
   loc,
   enabledProviders,
   activeProvider,
@@ -64,7 +64,7 @@ export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
   onClearSearch,
   onSelectProvider,
   onOpenProviders,
-  activeDownloads = 0,
+  activeDownloads,
   onOpenDownloads,
 }) => {
   const copy = resolveSearchCopy(loc);
@@ -78,24 +78,52 @@ export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
     { id: 'playlist', label: copy.filterPlaylists },
   ];
 
-  const sourceTabs: SegmentedItem<string>[] = enabledProviders.map((provider) => {
-    const state = authState(provider, copy);
-    return {
-      value: provider.id,
-      icon: providerIcon(provider.id),
-      title: `${provider.display_name} · ${state.text}`,
-      label: (
-        <>
-          {provider.display_name}
-          {state.tone && <StatusDot tone={state.tone} label={state.text} className="size-1.5" />}
-        </>
-      ),
-    };
-  });
+  const sourceTabs: SegmentedItem<string>[] = enabledProviders.map((provider) => ({
+    value: provider.id,
+    icon: providerIcon(provider.id),
+    title: `${provider.display_name} · ${authText(provider, copy)}`,
+    label: (
+      <>
+        {provider.display_name}
+        {provider.auth_status.kind === 'signed_out' && (
+          <StatusDot tone="amber" label={copy.setupNeededBadge} className="size-1.5" />
+        )}
+      </>
+    ),
+  }));
   const onlySource = enabledProviders.length === 1 ? enabledProviders[0] : null;
 
   return (
     <Card variant="panel" padding="md" className="flex flex-col gap-3">
+      <PageHeader
+        icon={<Search />}
+        title={loc.nav.search}
+        actions={
+          <>
+            <span className="relative flex">
+              <IconButton
+                variant="secondary"
+                label={activeDownloads > 0 ? fmt(loc.downloads.activeCount, activeDownloads) : loc.downloads.title}
+                onClick={onOpenDownloads}
+              >
+                <Download />
+              </IconButton>
+              {activeDownloads > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-2xs font-semibold text-on-accent tabular-nums"
+                >
+                  {activeDownloads}
+                </span>
+              )}
+            </span>
+            <IconButton variant="secondary" label={copy.providersTitle} onClick={onOpenProviders}>
+              <Settings />
+            </IconButton>
+          </>
+        }
+      />
+
       <SearchField
         copy={copy}
         provider={activeProvider}
@@ -108,52 +136,26 @@ export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
         isSearching={isSearching}
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        {onlySource ? (
-          <span
-            title={`${onlySource.display_name} · ${authState(onlySource, copy).text}`}
-            className="flex min-w-0 items-center gap-2 px-1 text-ui font-semibold text-fg-secondary"
-          >
-            {providerIcon(onlySource.id)}
-            <span className="truncate">{onlySource.display_name}</span>
-          </span>
-        ) : (
-          sourceTabs.length > 0 && (
-            <SegmentedControl
-              items={sourceTabs}
-              value={activeProvider?.id ?? ''}
-              onChange={(id) => {
-                if (id !== activeProvider?.id) onSelectProvider(id);
-              }}
-              label={copy.switchProviderLabel}
-            />
-          )
-        )}
-        <div className="ml-auto flex items-center gap-1.5">
-          {onOpenDownloads && (
-            <span className="relative flex">
-              <IconButton
-                size="toolbar"
-                label={activeDownloads > 0 ? fmt(loc.downloads.activeCount, activeDownloads) : loc.downloads.title}
-                onClick={onOpenDownloads}
-              >
-                <Download />
-              </IconButton>
-              {activeDownloads > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-2xs font-semibold text-on-accent"
-                >
-                  {activeDownloads}
-                </span>
-              )}
-            </span>
-          )}
-          <IconButton size="toolbar" label={copy.providersTitle} onClick={onOpenProviders}>
-            <Settings />
-          </IconButton>
-        </div>
-      </div>
+      {onlySource && (
+        <span
+          title={`${onlySource.display_name} · ${authText(onlySource, copy)}`}
+          className="flex min-w-0 items-center gap-2 px-1 text-ui font-semibold text-fg-secondary"
+        >
+          {providerIcon(onlySource.id)}
+          <span className="truncate">{onlySource.display_name}</span>
+        </span>
+      )}
+      {sourceTabs.length > 1 && (
+        <SegmentedControl
+          className="self-start"
+          items={sourceTabs}
+          value={activeProvider?.id ?? ''}
+          onChange={(id) => {
+            if (id !== activeProvider?.id) onSelectProvider(id);
+          }}
+          label={copy.switchProviderLabel}
+        />
+      )}
 
       {(hasResults || isSearching) && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -166,4 +168,4 @@ export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
       )}
     </Card>
   );
-});
+};

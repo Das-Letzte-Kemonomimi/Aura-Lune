@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import {
   useLibraryActions,
   useLibraryState,
@@ -10,11 +10,10 @@ import {
   usePreferencesState,
 } from '../../../contexts/appContexts';
 import { errorMessage, invoke } from '../../../api/ipc';
-import type { TrackRecord } from '../../../types/library';
+import type { CueSheet, CueTrack, TrackRecord } from '../../../types/library';
 import type { QueueItem } from '../../../types/queue';
 import { basenameOf } from '../../../utils/exportPaths';
 import { fmt } from '../../../utils/fmt';
-import type { CueSheetDto, CueTrackDto } from '../CueSheetModal';
 
 const CoverArtPickerModal = React.lazy(() => import('../CoverArtPickerModal').then((m) => ({ default: m.CoverArtPickerModal })));
 const TrackStatsModal = React.lazy(() => import('../TrackStatsModal').then((m) => ({ default: m.TrackStatsModal })));
@@ -35,16 +34,15 @@ export function CoverArtPickerModalHost() {
   const { setTrackDirectCover } = usePlaybackActions();
   const { setAlbums, loadLibrary } = useLibraryActions();
   if (!coverPickerState) return null;
-  const { isOpen, albumId, title, artist } = coverPickerState;
+  const { albumId, title, artist } = coverPickerState;
 
   return (
     <CoverArtPickerModal
-      isOpen={isOpen}
       onClose={closeCoverPicker}
       albumId={albumId}
       initialAlbum={title}
       initialArtist={artist}
-      trackId={currentPlayingTrack?.id || null}
+      trackId={currentPlayingTrack?.id ?? null}
       currentLang={language}
       onCoverApplied={async (coverDataUri) => {
         setTrackDirectCover(coverDataUri);
@@ -83,7 +81,6 @@ export function RecapModalHost() {
 
   return (
     <AuraluneRecapModal
-      isOpen
       onClose={() => setIsRecapModalOpen(false)}
       currentLang={language}
       onPlayTrackId={async (trackId) => {
@@ -109,13 +106,7 @@ export function TagEditorModalHost() {
 
   return (
     <TagEditorModal
-      trackId={tagEditorTrack.id}
-      filePath={tagEditorTrack.path}
-      format={tagEditorTrack.format}
-      bitDepth={tagEditorTrack.bit_depth}
-      sampleRate={tagEditorTrack.sample_rate}
-      channels={tagEditorTrack.channels}
-      fileSize={tagEditorTrack.file_size}
+      track={tagEditorTrack}
       currentLang={language}
       onClose={() => setTagEditorTrack(null)}
       onSaveSuccess={() => {
@@ -127,8 +118,8 @@ export function TagEditorModalHost() {
 }
 
 /** The tracks of a sheet by the file they play from, in sheet order. */
-function groupByAudioFile(tracks: CueTrackDto[]): [string, CueTrackDto[]][] {
-  const files = new Map<string, CueTrackDto[]>();
+function groupByAudioFile(tracks: CueTrack[]): [string, CueTrack[]][] {
+  const files = new Map<string, CueTrack[]>();
   for (const track of tracks) {
     files.set(track.audio_file, [...(files.get(track.audio_file) ?? []), track]);
   }
@@ -136,7 +127,7 @@ function groupByAudioFile(tracks: CueTrackDto[]): [string, CueTrackDto[]][] {
 }
 
 /** The queue title of a file that holds several tracks of a sheet. */
-function sharedFileTitle(sheet: CueSheetDto, audioFile: string, isOnlyFile: boolean): string {
+function sharedFileTitle(sheet: CueSheet, audioFile: string, isOnlyFile: boolean): string {
   const fileName = basenameOf(audioFile);
   if (!sheet.album_title) return fileName || sheet.tracks[0].title;
   return isOnlyFile ? sheet.album_title : `${sheet.album_title} (${fileName})`;
@@ -208,7 +199,6 @@ export function DownloadHubModalHost() {
 
   return (
     <DownloadHubModal
-      isOpen
       onClose={() => setShowDownloadHub(false)}
       onRefreshLibrary={loadLibrary}
       onPlayPath={(path) => void handleLoadAndPlay(path)}
@@ -233,21 +223,18 @@ export function DuplicateFinderModalHost() {
   );
 }
 
+const NO_TRACKS: TrackRecord[] = [];
+
 /** Renames the files of the list page on screen by a pattern. */
 export function FileRenamerModalHost() {
   const { language } = usePreferencesState();
   const { setIsFileRenamerOpen } = useModalActions();
   const { trackPage } = useLibraryState();
   const { loadLibrary } = useLibraryActions();
-  // The dialog reads a new preview for every new list.
-  const tracks = useMemo(
-    () => (trackPage?.tracks ?? []).map(({ id, title, artist, path }) => ({ id, title, artist, path })),
-    [trackPage],
-  );
 
   return (
     <FileRenamerModal
-      tracks={tracks}
+      tracks={trackPage?.tracks ?? NO_TRACKS}
       onClose={() => setIsFileRenamerOpen(false)}
       onRenamedSuccess={() => void loadLibrary()}
       currentLang={language}

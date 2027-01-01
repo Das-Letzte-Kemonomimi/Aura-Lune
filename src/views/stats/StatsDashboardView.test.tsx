@@ -18,6 +18,7 @@ const neonRain = track(1, 'Neon Rain');
 /** Answers each `get_recap` with the next recap; the last one repeats. */
 function mockRecaps(...recaps: ReturnType<typeof richRecap>[]) {
   invokeMock.mockImplementation(async (cmd: string) => {
+    if (cmd === 'get_library_tracks_by_ids') return [];
     if (cmd !== 'get_recap') return undefined;
     return recaps.length > 1 ? recaps.shift() : recaps[0];
   });
@@ -35,6 +36,9 @@ function setup(overrides: Partial<StatsDashboardViewProps> = {}) {
   };
   return { props, ...render(<StatsDashboardView {...props} />) };
 }
+
+const answerWithRecap = () =>
+  invokeMock.mockImplementation(async (cmd: string) => (cmd === 'get_library_tracks_by_ids' ? [] : richRecap()));
 
 const openTab = async (name: string) => {
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
@@ -54,7 +58,7 @@ afterEach(() => {
 
 describe('StatsDashboardView', () => {
   it('shows a loading state, then the overview: how much, what and when', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    answerWithRecap();
     setup();
     expect(screen.getByRole('status', { name: 'Loading statistics…' })).toBeTruthy();
 
@@ -73,7 +77,7 @@ describe('StatsDashboardView', () => {
   });
 
   it('compares with the previous period and chips the climbers and newcomers', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    answerWithRecap();
     setup();
     expect(await screen.findByLabelText('100% more than the previous period')).toBeTruthy();
     expect(screen.getByText(/^vs .*Feb/)).toBeTruthy();
@@ -105,7 +109,7 @@ describe('StatsDashboardView', () => {
   });
 
   it('opens the top artist and ranked artists and albums in the library', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    answerWithRecap();
     const { props } = setup();
     fireEvent.click(await screen.findByRole('button', { name: /Your top artist/ }));
     expect(props.onOpenArtist).toHaveBeenCalledWith('Kitsune');
@@ -133,7 +137,7 @@ describe('StatsDashboardView', () => {
   });
 
   it('requests a new range and remembers it', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    answerWithRecap();
     setup();
     await screen.findByText('10 h 0 min');
     fireEvent.click(screen.getByRole('tab', { name: '7 days' }));
@@ -144,7 +148,7 @@ describe('StatsDashboardView', () => {
   });
 
   it('offers month and year pickers only for the calendar presets', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    answerWithRecap();
     setup();
     await screen.findByText('10 h 0 min');
     expect(screen.queryByLabelText('Choose month')).toBeNull();
@@ -163,7 +167,7 @@ describe('StatsDashboardView', () => {
   });
 
   it('remembers the last tab', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    answerWithRecap();
     const { unmount } = setup();
     await openTab('Rhythm');
     unmount();
@@ -172,7 +176,7 @@ describe('StatsDashboardView', () => {
   });
 
   it('tells on the Rhythm tab when and how the listening happens', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    answerWithRecap();
     setup();
     await openTab('Rhythm');
     expect(screen.getByRole('table', { name: 'Listening by weekday and hour' })).toBeTruthy();
@@ -189,7 +193,7 @@ describe('StatsDashboardView', () => {
   });
 
   it('says on the Sound tab how much of the listening tempo and keys cover, and regroups the eras', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    answerWithRecap();
     setup();
     await openTab('Sound');
     expect(screen.getByText('Based on 40% of your plays')).toBeTruthy();
@@ -209,6 +213,7 @@ describe('StatsDashboardView', () => {
     const status = { enabled: true, running: true, analysed: 33, unclear: 2, total: 841 };
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'get_recap') return recap;
+      if (cmd === 'get_library_tracks_by_ids') return [];
       return cmd === 'get_tempo_analysis_status' ? status : undefined;
     });
     setup();
@@ -223,6 +228,7 @@ describe('StatsDashboardView', () => {
     const composition = { total_tracks: 4, formats: [{ format: 'FLAC', count: 3 }, { format: 'MP3', count: 1 }] };
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'get_recap') return richRecap();
+      if (cmd === 'get_library_tracks_by_ids') return [];
       return cmd === 'get_library_composition' ? composition : undefined;
     });
     const { props } = setup();
@@ -246,7 +252,13 @@ describe('StatsDashboardView', () => {
   });
 
   it('reports a failure and retries', async () => {
-    invokeMock.mockRejectedValueOnce(new Error('db locked')).mockResolvedValueOnce(richRecap());
+    let isLocked = true;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_library_tracks_by_ids') return [];
+      if (!isLocked) return richRecap();
+      isLocked = false;
+      throw new Error('db locked');
+    });
     setup();
     expect(await screen.findByText('Could not load statistics')).toBeTruthy();
     expect(screen.getByText(/db locked/)).toBeTruthy();
@@ -256,7 +268,7 @@ describe('StatsDashboardView', () => {
   });
 
   it('opens the Recap story', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    answerWithRecap();
     const { props } = setup();
     await screen.findByText('10 h 0 min');
     fireEvent.click(screen.getByRole('button', { name: /Recap/ }));

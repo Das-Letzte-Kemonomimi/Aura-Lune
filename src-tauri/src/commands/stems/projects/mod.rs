@@ -9,7 +9,7 @@ use crate::AppState;
 use crate::fs_util::StagedFile;
 use audio_engine::{StemSeparator, get_stem_projects_cache_dir};
 use domain::{QueueItem, StemChannel, StemProject, StemProjectMix, StemProjectStatus};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::path::Path;
 use tauri::{Emitter, State};
 
@@ -22,11 +22,7 @@ pub use playback::*;
 pub async fn list_stem_projects(
     state: State<'_, AppState>,
 ) -> Result<Vec<StemProject>, CommandError> {
-    state
-        .db
-        .list_stem_projects()
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.list_stem_projects().await?)
 }
 
 /// Retrieves a single stem project by ID.
@@ -35,11 +31,13 @@ pub async fn get_stem_project(
     project_id: i64,
     state: State<'_, AppState>,
 ) -> Result<Option<StemProject>, CommandError> {
-    state
-        .db
-        .get_stem_project(project_id)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.get_stem_project(project_id).await?)
+}
+
+async fn require_project(state: &AppState, project_id: i64) -> Result<StemProject, CommandError> {
+    let project = state.db.get_stem_project(project_id).await?;
+    project
+        .ok_or_else(|| CommandError::not_found(format!("Project with ID {project_id} not found")))
 }
 
 /// Deletes a stem project and cleans up cached audio files on disk.
@@ -63,11 +61,7 @@ pub async fn rename_stem_project(
     title: String,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    state
-        .db
-        .rename_stem_project(project_id, &title)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.rename_stem_project(project_id, &title).await?)
 }
 
 /// Saves a custom mixer preset snapshot for a stem project.
@@ -76,11 +70,7 @@ pub async fn save_stem_project_mix(
     mix: StemProjectMix,
     state: State<'_, AppState>,
 ) -> Result<i64, CommandError> {
-    state
-        .db
-        .save_stem_project_mix(&mix)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.save_stem_project_mix(&mix).await?)
 }
 
 /// Retrieves all mixer presets saved for a stem project.
@@ -89,9 +79,5 @@ pub async fn get_stem_project_mixes(
     project_id: i64,
     state: State<'_, AppState>,
 ) -> Result<Vec<StemProjectMix>, CommandError> {
-    state
-        .db
-        .get_stem_project_mixes(project_id)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.get_stem_project_mixes(project_id).await?)
 }

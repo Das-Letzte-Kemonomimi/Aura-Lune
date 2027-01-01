@@ -13,7 +13,7 @@ const PRESETS: EqualizerPreset[] = [
   { id: 'flat', name: 'Flat', category: 'basic', bands: BANDS },
   { id: 'bass-boost', name: 'Bass Boost', category: 'basic', bands: [6, 5, 4, 2, 0.5, 0, 0, 0, 0, 0] },
   { id: 'rock', name: 'Rock', category: 'genre', bands: [4.5, 3.5, 2, 0.5, -0.5, 1, 2.5, 3.5, 4, 3.5] },
-  { id: 'autoeq:HD 600', name: '🎧 HD 600 (AutoEQ)', category: 'autoeq', bands: [6.9, 3.3, -1.1, -1.6, 0.6, -0.8, 0.1, -1, 3.9, -6.5] },
+  { id: 'autoeq:HD 600', name: 'HD 600', category: 'autoeq', bands: [6.9, 3.3, -1.1, -1.6, 0.6, -0.8, 0.1, -1, 3.9, -6.5] },
 ];
 
 function setup(selectedId: string, onSelect = vi.fn()) {

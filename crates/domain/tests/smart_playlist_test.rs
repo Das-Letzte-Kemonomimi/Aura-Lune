@@ -24,7 +24,7 @@ fn all(rules: Vec<SmartRule>) -> SmartRules {
 }
 
 fn matches(rule: SmartRule, track: &SmartTrack<'_>) -> bool {
-    rule.matches(track, NOW)
+    rule.prepare()(track, NOW)
 }
 
 #[test]
@@ -208,12 +208,12 @@ fn all_needs_every_rule_and_any_needs_one() {
         SmartRule::Rating(NumberTest::AtLeast(4.0)),
         SmartRule::PlayCount(NumberTest::AtLeast(1.0)),
     ];
-    assert!(!all(rules.clone()).matches(&t, NOW));
+    assert!(all(rules.clone()).select(&[t], NOW).is_empty());
     let any = SmartRules {
         match_mode: MatchMode::Any,
         ..all(rules)
     };
-    assert!(any.matches(&t, NOW));
+    assert_eq!(any.select(&[t], NOW), [t.id]);
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn no_rules_means_every_track() {
         match_mode: MatchMode::Any,
         ..SmartRules::default()
     };
-    assert!(any.matches(&track(1), NOW));
+    assert_eq!(any.select(&[track(1)], NOW), [1]);
     assert_eq!(any.select(&[track(1), track(2)], NOW), vec![1, 2]);
 }
 

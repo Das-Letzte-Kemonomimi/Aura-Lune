@@ -1,13 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// Centre frequencies of the 10-band graphic equaliser bands (in Hz).
-pub const EQUALIZER_FREQUENCIES: [u32; 10] = [29, 59, 119, 237, 474, 947, 1889, 3770, 7523, 15011];
-
-/// Band labels shown in the user interface.
-pub const EQUALIZER_LABELS: [&str; 10] = [
-    "31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz",
-];
-
 pub const MIN_BAND_GAIN_DB: f64 = -24.0;
 pub const MAX_BAND_GAIN_DB: f64 = 12.0;
 
@@ -16,26 +8,13 @@ pub const EQ_PREAMP_MIN_DB: f64 = -24.0;
 pub const EQ_PREAMP_MAX_DB: f64 = 12.0;
 
 /// Graphic equaliser state.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct EqualizerState {
     pub enabled: bool,
     pub bands: [f64; 10],
 }
 
-impl Default for EqualizerState {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            bands: [0.0; 10],
-        }
-    }
-}
-
 impl EqualizerState {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     /// Clamps a band gain to the allowed range [-24.0 dB, +12.0 dB]. Non-finite maps to 0.0 dB.
     pub fn clamp_gain(gain: f64) -> f64 {
         if gain.is_finite() {
@@ -45,19 +24,13 @@ impl EqualizerState {
         }
     }
 
-    /// Sets the gain of the given band.
+    /// Sets the gain of the given band, or returns `false` when there is no such band.
     pub fn set_band(&mut self, band_idx: usize, gain_db: f64) -> bool {
-        if band_idx < 10 {
-            self.bands[band_idx] = Self::clamp_gain(gain_db);
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Resets every band to 0.0 dB (Flat).
-    pub fn reset(&mut self) {
-        self.bands = [0.0; 10];
+        let Some(band) = self.bands.get_mut(band_idx) else {
+            return false;
+        };
+        *band = Self::clamp_gain(gain_db);
+        true
     }
 }
 
@@ -88,21 +61,12 @@ pub struct EqualizerPreset {
 }
 
 impl EqualizerPreset {
-    pub fn new(
-        id: impl Into<String>,
-        name: impl Into<String>,
-        category: EqualizerPresetCategory,
-        bands: [f64; 10],
-    ) -> Self {
-        let mut clamped = [0.0; 10];
-        for (i, val) in bands.iter().enumerate() {
-            clamped[i] = EqualizerState::clamp_gain(*val);
-        }
+    fn new(id: &str, name: &str, category: EqualizerPresetCategory, bands: [f64; 10]) -> Self {
         Self {
             id: id.into(),
             name: name.into(),
             category,
-            bands: clamped,
+            bands,
         }
     }
 
@@ -251,17 +215,10 @@ pub fn combined_preamp_db(
 ) -> f64 {
     let finite = |v: f64| if v.is_finite() { v } else { 0.0 };
     let user = finite(user_preamp_db).clamp(USER_PREAMP_MIN_DB, USER_PREAMP_MAX_DB);
-    let geq = if graphic_eq_enabled {
-        finite(graphic_eq_preamp_db)
-    } else {
-        0.0
-    };
-    let peq = if parametric_eq_enabled {
-        finite(parametric_eq_preamp_db)
-    } else {
-        0.0
-    };
-    (user + geq + peq).clamp(TOTAL_PREAMP_MIN_DB, TOTAL_PREAMP_MAX_DB)
+    let enabled = |on: bool, db: f64| if on { finite(db) } else { 0.0 };
+    let graphic = enabled(graphic_eq_enabled, graphic_eq_preamp_db);
+    let parametric = enabled(parametric_eq_enabled, parametric_eq_preamp_db);
+    (user + graphic + parametric).clamp(TOTAL_PREAMP_MIN_DB, TOTAL_PREAMP_MAX_DB)
 }
 
 /// Maximum Bass Boost gain in dB (the UI offers 0–12 dB).

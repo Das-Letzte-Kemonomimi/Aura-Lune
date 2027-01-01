@@ -4,10 +4,10 @@ import { CamelotWheel } from '../../../components/charts/CamelotWheel';
 import { ColumnChart } from '../../../components/charts/ColumnChart';
 import { ProgressBar, SegmentedControl } from '../../../components/ui';
 import { Headphones, Music, Waves } from '../../../components/ui/icons';
-import { usePersistedState } from '../../../hooks/usePersistedState';
+import { parseOneOf, usePersistedState } from '../../../hooks/usePersistedState';
 import type { LabelMs } from '../../../types/recap';
 import { fmt } from '../../../utils/fmt';
-import { ERA_GRANULARITY_STORAGE_KEY, buildEraBuckets, parseEraGranularity, type EraGranularity } from '../eraModel';
+import { ERA_GRANULARITIES, ERA_GRANULARITY_STORAGE_KEY, buildEraBuckets, type EraGranularity } from '../eraModel';
 import { ChartTitle, PanelHint, SectionFrame } from '../sections/SectionFrame';
 import type { SectionProps } from '../sections/sectionProps';
 import { TempoAnalysisProgress } from '../sections/TempoAnalysisProgress';
@@ -23,7 +23,7 @@ export interface SoundTabProps extends SectionProps {
 function GenresAndEras({ recap, loc, format }: SectionProps) {
   const { sound, tops } = recap;
   const [eraStep, setEraStep] = usePersistedState<EraGranularity>(ERA_GRANULARITY_STORAGE_KEY, '10y', {
-    parse: parseEraGranularity,
+    parse: parseOneOf(ERA_GRANULARITIES),
   });
   const eras = useMemo(
     () => buildEraBuckets(sound, eraStep, loc.stats.decadeName),
@@ -31,7 +31,7 @@ function GenresAndEras({ recap, loc, format }: SectionProps) {
   );
 
   return (
-    <SectionFrame icon={<Music size={16} />} title={loc.stats.musicTitle}>
+    <SectionFrame icon={<Music />} title={loc.stats.musicTitle}>
       <div className={COLUMNS}>
         <div>
           <div className="mb-3 flex min-h-9 items-center">
@@ -92,7 +92,7 @@ function TempoAndKeys({ recap, loc, format, onAnalysisFinished }: SoundTabProps)
   const coverage = (share: number) => fmt(loc.stats.analysedShare, share > 0 && share < 0.01 ? '<1' : Math.round(share * 100));
 
   return (
-    <SectionFrame icon={<Waves size={16} />} title={loc.stats.tempoKeysTitle}>
+    <SectionFrame icon={<Waves />} title={loc.stats.tempoKeysTitle}>
       <TempoAnalysisProgress loc={loc} onFinished={onAnalysisFinished} />
       {!hasTempo && !hasKeys && <PanelHint>{loc.stats.noSoundData}</PanelHint>}
       <div className={COLUMNS}>
@@ -170,7 +170,7 @@ function AudioQuality({ recap, loc, format }: SectionProps) {
     );
 
   return (
-    <SectionFrame icon={<Headphones size={16} />} title={loc.stats.audioTitle}>
+    <SectionFrame icon={<Headphones />} title={loc.stats.audioTitle}>
       <div className="mb-7">
         <div className="mb-1.5 flex justify-between gap-2 text-ui">
           <span className="font-semibold text-fg">{loc.stats.hiresShare}</span>

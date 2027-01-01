@@ -1,7 +1,8 @@
+import { rgba, stamp, withStops, type Rgb } from '../canvasArt';
 import { countFor, growPool } from './detail';
 import { createScatter } from './motion';
 import { lit } from './pulse';
-import { bakeLight, bakeSprite, createSprites, type Rgb } from './sprites';
+import { bakeLight, bakeSprite, createSprites } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 interface Meteor {
@@ -46,17 +47,16 @@ const METEOR_HEIGHT = 22;
 /** One meteor in this many is a large, slow fireball. */
 const FIREBALL_ODDS = 12;
 
-const rgba = ([red, green, blue]: Rgb, alpha: number) => `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-
 /** A tapered tail to the left and the glowing head on the right. */
 function paintMeteor(ctx: CanvasRenderingContext2D, color: Rgb, resolution: number) {
   const head = TAIL_LENGTH / 2 - METEOR_HEIGHT / 2;
   const tail = -TAIL_LENGTH / 2;
-  const gradient = ctx.createLinearGradient(tail, 0, head, 0);
-  gradient.addColorStop(0, rgba(color, 0));
-  gradient.addColorStop(0.5, rgba(color, 0.35));
-  gradient.addColorStop(0.88, rgba(color, 0.95));
-  gradient.addColorStop(1, '#ffffff');
+  const gradient = withStops(ctx.createLinearGradient(tail, 0, head, 0), [
+    [0, rgba(color, 0)],
+    [0.5, rgba(color, 0.35)],
+    [0.88, rgba(color, 0.95)],
+    [1, '#ffffff'],
+  ]);
   ctx.fillStyle = gradient;
   ctx.shadowColor = rgba(color, 0.8);
   ctx.shadowBlur = 6 * resolution;
@@ -68,11 +68,12 @@ function paintMeteor(ctx: CanvasRenderingContext2D, color: Rgb, resolution: numb
   ctx.fill();
 
   ctx.shadowBlur = 0;
-  const flare = ctx.createRadialGradient(head, 0, 0, head, 0, METEOR_HEIGHT / 2);
-  flare.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  flare.addColorStop(0.16, rgba([225, 235, 255], 0.75));
-  flare.addColorStop(0.45, rgba(color, 0.2));
-  flare.addColorStop(1, rgba(color, 0));
+  const flare = withStops(ctx.createRadialGradient(head, 0, 0, head, 0, METEOR_HEIGHT / 2), [
+    [0, 'rgba(255, 255, 255, 1)'],
+    [0.16, rgba([225, 235, 255], 0.75)],
+    [0.45, rgba(color, 0.2)],
+    [1, rgba(color, 0)],
+  ]);
   ctx.fillStyle = flare;
   ctx.fillRect(head - METEOR_HEIGHT / 2, -METEOR_HEIGHT / 2, METEOR_HEIGHT, METEOR_HEIGHT);
 }
@@ -134,16 +135,15 @@ export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
   return (k) => {
     if (sky.width !== stage.width || sky.height !== stage.height) sky = bakeSky();
     const baked = sprites();
-    if (sky.canvas) ctx.drawImage(sky.canvas, 0, 0, stage.width, stage.height);
+    ctx.drawImage(sky.canvas, 0, 0, stage.width, stage.height);
 
     ctx.globalCompositeOperation = 'lighter';
     for (const star of liveStars) {
       star.phase += star.speed * k;
-      if (!baked.star) continue;
       const light = 0.5 + Math.sin(star.phase) * 0.5;
       const half = LIVE_STAR_RADIUS * (0.55 + star.radius * 0.5 + light * 0.2);
       ctx.globalAlpha = lit(0.2 + light * 0.8, stage.pulse, 0.4);
-      ctx.drawImage(baked.star, star.x * stage.width - half, star.y * stage.height - half, half * 2, half * 2);
+      stamp(ctx, baked.star, star.x * stage.width, star.y * stage.height, half);
     }
 
     const count = growPool(meteors, countFor(stage, 6), createMeteor);
@@ -162,7 +162,6 @@ export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
       m.x += cos * m.speed * k;
       m.y += sin * m.speed * k;
       const sprite = baked.meteors[m.kind];
-      if (!sprite) continue;
       // It flares up quickly, burns, and goes out in mid-air. The tail grows behind it.
       const part = m.age / m.life;
       ctx.globalAlpha = Math.min(1, part / 0.15, (1 - part) / 0.4);
@@ -171,8 +170,5 @@ export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
       ctx.setTransform(cos * length, sin * length, -sin * scale, cos * scale, m.x * stage.resolution, m.y * stage.resolution);
       ctx.drawImage(sprite, -TAIL_LENGTH + METEOR_HEIGHT / 2, -METEOR_HEIGHT / 2, TAIL_LENGTH, METEOR_HEIGHT);
     }
-    ctx.globalAlpha = 1;
-    ctx.setTransform(stage.resolution, 0, 0, stage.resolution, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
   };
 }

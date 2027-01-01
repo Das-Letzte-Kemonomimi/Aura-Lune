@@ -2,7 +2,6 @@
 
 use crate::schema::{OLDEST_COMPATIBLE_SCHEMA, SCHEMA_VERSION};
 use crate::{Database, StorageError};
-use domain::DomainError;
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, SqliteConnection};
 use std::path::Path;
@@ -12,10 +11,9 @@ async fn check(conn: &mut SqliteConnection) -> Result<(), StorageError> {
         .fetch_one(&mut *conn)
         .await?;
     if version > SCHEMA_VERSION {
-        return Err(DomainError::Validation(
-            "This copy was made by a newer version of Aura-Lune".to_string(),
-        )
-        .into());
+        return Err(StorageError::invalid(
+            "This copy was made by a newer version of Aura-Lune",
+        ));
     }
     let tables: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM sqlite_master
@@ -24,15 +22,17 @@ async fn check(conn: &mut SqliteConnection) -> Result<(), StorageError> {
     .fetch_one(&mut *conn)
     .await?;
     if tables < 2 {
-        return Err(
-            DomainError::Validation("This file is not an Aura-Lune library".to_string()).into(),
-        );
+        return Err(StorageError::invalid(
+            "This file is not an Aura-Lune library",
+        ));
     }
     let state: String = sqlx::query_scalar("PRAGMA quick_check(1);")
         .fetch_one(conn)
         .await?;
     if state != "ok" {
-        return Err(DomainError::Validation(format!("This copy is damaged: {state}")).into());
+        return Err(StorageError::invalid(format!(
+            "This copy is damaged: {state}"
+        )));
     }
     Ok(())
 }
@@ -56,7 +56,9 @@ async fn quick_check(path: &Path) -> Result<String, sqlx::Error> {
 fn says_damaged(e: &sqlx::Error) -> bool {
     const SQLITE_CORRUPT: i32 = 11;
     const SQLITE_NOTADB: i32 = 26;
-    let code = e.as_database_error().and_then(|e| e.code());
+    let code = e
+        .as_database_error()
+        .and_then(sqlx::error::DatabaseError::code);
     let code = code.and_then(|code| code.parse::<i32>().ok());
     // The lowest byte is the kind of error, the others say more about it.
     matches!(code.map(|c| c & 0xFF), Some(SQLITE_CORRUPT | SQLITE_NOTADB))

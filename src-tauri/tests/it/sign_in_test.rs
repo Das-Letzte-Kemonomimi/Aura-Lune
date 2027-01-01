@@ -4,9 +4,9 @@ use super::maintenance_test::DataDir;
 use auralune_desktop::commands::integrations::search::auth::{
     authenticate_jellyfin, forget_provider_sign_in,
 };
+use auralune_desktop::commands::integrations::search::resolution::PlayingUri;
 use auralune_desktop::commands::integrations::search::secrets::{
-    hydrate_and_migrate_provider_secrets_with_store, private_secrets_file,
-    store_provider_secret_with_store,
+    hydrate_and_migrate_provider_secrets, private_secrets_file, store_provider_secret_with_store,
 };
 use auralune_desktop::commands::integrations::search::youtube_cookies::{
     self, CookieCopy, remove_leftover_copies,
@@ -72,7 +72,7 @@ async fn load(
     key: &str,
 ) -> Option<String> {
     let mut settings = db.list_app_settings().await.unwrap();
-    hydrate_and_migrate_provider_secrets_with_store(store, db, dir, &mut settings, &[key]).await;
+    hydrate_and_migrate_provider_secrets(store, db, dir, &mut settings, &[key]).await;
     settings.remove(key).filter(|value| !value.is_empty())
 }
 
@@ -81,7 +81,7 @@ const COOKIE: &str = "SAPISID=first; SID=s1";
 /// Loads the providers as signed in to YouTube and returns the cookie file.
 fn sign_in(dir: &Path) -> PathBuf {
     let settings = HashMap::from([(YOUTUBE_COOKIE_KEY.to_string(), COOKIE.to_string())]);
-    build_provider_registry(&settings, dir);
+    build_provider_registry(&settings, dir, None, PlayingUri::default());
     youtube_cookies_file(dir)
 }
 
@@ -197,10 +197,10 @@ fn a_leftover_cookie_file_goes_when_nobody_is_signed_in() {
 
     // Signed in, but the keyring did not answer.
     let unread = HashMap::from([(YOUTUBE_ACCOUNT_LABEL_KEY.to_string(), "Ada".to_string())]);
-    build_provider_registry(&unread, &dir.0);
+    build_provider_registry(&unread, &dir.0, None, PlayingUri::default());
     assert!(cookies.exists());
 
-    build_provider_registry(&HashMap::new(), &dir.0);
+    build_provider_registry(&HashMap::new(), &dir.0, None, PlayingUri::default());
     assert!(!cookies.exists());
 }
 

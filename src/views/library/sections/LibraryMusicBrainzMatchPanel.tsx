@@ -1,9 +1,9 @@
-import React from 'react';
-import { CheckCircle, Globe, Search } from '../../../components/ui/icons';
+import React, { useState } from 'react';
+import { Globe, ImageDown, Search } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
-import { Badge, Button, Card, EmptyState, ModalBody, ModalHeader, ModalShell, TextField } from '../../../components/ui';
+import { Badge, Button, Card, EmptyState, LoadingBlock, ModalBody, ModalHeader, ModalShell, TextField } from '../../../components/ui';
 
-export type LibraryMusicBrainzMatchPanelProps = Pick<LibraryViewProps, 'setSelectedAlbumForMb' | 'loc' | 'mbSearchTitle' | 'setMbSearchTitle' | 'mbSearchArtist' | 'setMbSearchArtist' | 'handleSearchMusicBrainz' | 'isSearchingMb' | 'mbCandidates' | 'handleSelectCandidateAndFetchCover' | 'isFetchingCover'>;
+type LibraryMusicBrainzMatchPanelProps = Pick<LibraryViewProps, 'setSelectedAlbumForMb' | 'loc' | 'mbSearchTitle' | 'setMbSearchTitle' | 'mbSearchArtist' | 'setMbSearchArtist' | 'handleSearchMusicBrainz' | 'isSearchingMb' | 'mbCandidates' | 'handleSelectCandidateAndFetchCover' | 'isFetchingCover'>;
 
 export const LibraryMusicBrainzMatchPanel: React.FC<LibraryMusicBrainzMatchPanelProps> = ({
   handleSearchMusicBrainz,
@@ -18,6 +18,7 @@ export const LibraryMusicBrainzMatchPanel: React.FC<LibraryMusicBrainzMatchPanel
   setMbSearchTitle,
   setSelectedAlbumForMb,
 }) => {
+  const [applyingMbid, setApplyingMbid] = useState<string | null>(null);
   const close = () => setSelectedAlbumForMb(null);
   return (
     <ModalShell onClose={close} size="lg" labelledBy="mb-match-title">
@@ -25,7 +26,7 @@ export const LibraryMusicBrainzMatchPanel: React.FC<LibraryMusicBrainzMatchPanel
         titleId="mb-match-title"
         title={loc.covers.mbTitle}
         subtitle={loc.covers.mbSubtitle}
-        icon={<Globe size={20} />}
+        icon={<Globe />}
         onClose={close}
         closeLabel={loc.common.close}
       />
@@ -43,38 +44,48 @@ export const LibraryMusicBrainzMatchPanel: React.FC<LibraryMusicBrainzMatchPanel
           onChange={(e) => setMbSearchArtist(e.target.value)}
           placeholder={loc.covers.searchArtistPlaceholder}
         />
-        <Button variant="primary" onClick={handleSearchMusicBrainz} disabled={isSearchingMb}>
-          <Search />
-          {isSearchingMb ? loc.covers.searching : loc.covers.searchBtn}
+        <Button
+          variant="primary"
+          busy={isSearchingMb}
+          onClick={() => void handleSearchMusicBrainz()}
+        >
+          <Search /> {loc.covers.searchBtn}
         </Button>
       </div>
 
-      {/* Candidate list */}
-      <ModalBody className="flex flex-col gap-2.5">
-        {mbCandidates.length === 0 && !isSearchingMb && <EmptyState title={loc.covers.mbSearchHint} />}
+      <ModalBody>
+        {isSearchingMb ? (
+          <LoadingBlock label={loc.covers.mbSearching} />
+        ) : (
+          !mbCandidates?.length && (
+            <EmptyState icon={<Globe />} title={mbCandidates ? loc.notifications.mbNoMatches : loc.covers.mbSearchHint} />
+          )
+        )}
 
-        {mbCandidates.map((cand) => (
+        {!isSearchingMb && mbCandidates?.map((cand) => (
           <Card key={cand.mbid} padding="none" className="flex items-center justify-between gap-3 p-3.5">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <strong className="text-sm text-fg">{cand.title}</strong>
+                <h3 className="text-sm font-semibold text-fg">{cand.title}</h3>
                 <Badge tone={cand.score >= 90 ? 'green' : 'amber'}>
                   {cand.score}% {loc.covers.mbMatchScore}
                 </Badge>
               </div>
               <p className="mt-0.5 text-ui text-fg-secondary">
-                {loc.player.artist}: {cand.artist} {cand.date ? `| ${cand.date}` : ''} {cand.country ? `(${cand.country})` : ''} {cand.track_count ? `| ${loc.library.tracks}: ${cand.track_count}` : ''}
+                {[cand.artist, cand.date, cand.country, cand.track_count && `${cand.track_count} ${loc.library.tracks}`].filter(Boolean).join(' · ')}
               </p>
               <p className="font-mono text-xxs text-fg-muted">MBID: {cand.mbid}</p>
             </div>
 
             <Button
-              variant="secondary"
-              onClick={() => handleSelectCandidateAndFetchCover(cand)}
-              disabled={isFetchingCover}
+              busy={isFetchingCover && applyingMbid === cand.mbid}
+              disabled={isFetchingCover && applyingMbid !== cand.mbid}
+              onClick={() => {
+                setApplyingMbid(cand.mbid);
+                void handleSelectCandidateAndFetchCover(cand);
+              }}
             >
-              <CheckCircle />
-              {isFetchingCover ? loc.covers.downloading : loc.covers.applyCover}
+              <ImageDown /> {loc.covers.applyCover}
             </Button>
           </Card>
         ))}

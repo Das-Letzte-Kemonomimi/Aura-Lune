@@ -6,7 +6,7 @@ import type {
   AutoEqCatalogStatus,
   AutoEqRemoteProfile,
 } from '../../../types/autoeq';
-import type { AutoEqBands, AutoEqProfile } from '../../../utils/autoEqDatabase';
+import type { AutoEqProfile } from '../../../utils/autoEqDatabase';
 import { ALL, type AutoEqFilters } from './autoEqModel';
 
 /** Rows requested per page of the online list. */
@@ -18,7 +18,7 @@ const SEARCH_DEBOUNCE_MS = 180;
 export const onlineEntryId = (entry: AutoEqCatalogEntry) =>
   `online|${entry.source}|${entry.rig}|${entry.form}|${entry.name}`;
 
-export interface OnlineCatalog {
+interface OnlineCatalog {
   /** Null until the first status answer arrives. */
   status: AutoEqCatalogStatus | null;
   /** Downloading the index. */
@@ -35,9 +35,9 @@ export interface OnlineCatalog {
 
 /**
  * The downloaded online catalog: its status, an explicit download, and a paged search that
- * follows `filters`. Nothing is fetched until `enabled`, and the index only on `refresh()`.
+ * follows `filters`. The index is only fetched on `refresh()`.
  */
-export function useOnlineAutoEq(enabled: boolean, filters: AutoEqFilters): OnlineCatalog {
+export function useOnlineAutoEq(filters: AutoEqFilters): OnlineCatalog {
   const [status, setStatus] = useState<AutoEqCatalogStatus | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +48,6 @@ export function useOnlineAutoEq(enabled: boolean, filters: AutoEqFilters): Onlin
   const searchSeq = useRef(0);
 
   useEffect(() => {
-    if (!enabled) return;
     let cancelled = false;
     invoke<AutoEqCatalogStatus>('autoeq_catalog_status')
       .then((next) => {
@@ -60,7 +59,7 @@ export function useOnlineAutoEq(enabled: boolean, filters: AutoEqFilters): Onlin
     return () => {
       cancelled = true;
     };
-  }, [enabled]);
+  }, []);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -102,16 +101,16 @@ export function useOnlineAutoEq(enabled: boolean, filters: AutoEqFilters): Onlin
   const fetchedAt = status?.fetched_at_secs ?? null;
   const cached = status?.cached ?? false;
   useEffect(() => {
-    if (!enabled || !cached) return;
+    if (!cached) return;
     const timer = setTimeout(() => void search(0), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
     // A new download (fetchedAt) must refresh the list too.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, cached, fetchedAt, search]);
+  }, [cached, fetchedAt, search]);
 
-  const loadMore = useCallback(() => {
+  const loadMore = () => {
     if (!loadingList) void search(entries.length);
-  }, [loadingList, search, entries.length]);
+  };
 
   return {
     status,
@@ -126,7 +125,7 @@ export function useOnlineAutoEq(enabled: boolean, filters: AutoEqFilters): Onlin
   };
 }
 
-export type OnlineProfileState =
+type OnlineProfileState =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'error'; message: string }
@@ -165,7 +164,7 @@ export function useOnlineProfile(entry: AutoEqCatalogEntry | null): OnlineProfil
           source: entry.source,
           rig: entry.rig,
           form: entry.form,
-          bands: remote.bands as AutoEqBands,
+          bands: remote.bands,
           preampDb: Math.min(0, remote.preamp_db),
           origin: 'online',
         };

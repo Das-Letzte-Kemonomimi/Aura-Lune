@@ -12,7 +12,7 @@ impl Database {
     /// Stores the chord detection result and the bar grid of a track.
     pub async fn save_track_chords(&self, entry: &NewTrackChords<'_>) -> Result<(), StorageError> {
         let now = unix_now_secs();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         sqlx::query("DELETE FROM track_chords WHERE track_id = ?1;")
             .bind(entry.track_id)
             .execute(&mut *tx)
@@ -89,7 +89,7 @@ impl Database {
     ) -> Result<(), StorageError> {
         let now = unix_now_secs();
         // One entry per track: old ones (also of another analyser version) are deleted in the same transaction.
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         sqlx::query("DELETE FROM track_transcriptions WHERE track_id = ?1;")
             .bind(track_id)
             .execute(&mut *tx)
@@ -182,7 +182,7 @@ impl Database {
     ) -> Result<Option<CachedTrackWaveform>, StorageError> {
         let row = sqlx::query_as::<_, CachedTrackWaveform>(
             r#"
-            SELECT sample_count, peaks_json, bands_json, analyzer_version, file_modified_time
+            SELECT peaks_json, bands_json, analyzer_version
             FROM track_waveforms
             WHERE track_id = ?1
               AND sample_count = ?2

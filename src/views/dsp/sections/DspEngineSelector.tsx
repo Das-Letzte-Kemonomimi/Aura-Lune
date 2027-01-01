@@ -1,23 +1,18 @@
 import React from 'react';
-import type { DspEngineType, PlaybackStatus } from '../../../types/player';
+import type { DspEngineType } from '../../../types/player';
 import type { DspStudioViewProps } from '../DspStudioView';
-import { Badge, Callout, Card, Chip, OptionCard, SectionHeader, type Tone } from '../../../components/ui';
+import { Callout, Card, Chip, OptionCard, SectionHeader, type Tone } from '../../../components/ui';
 import { Cpu, Info } from '../../../components/ui/icons';
 
-export type DspEngineSelectorProps = Pick<
+type DspEngineSelectorProps = Pick<
   DspStudioViewProps,
-  'loc' | 'handleEngineChange' | 'dspBlockSize' | 'handleSetDspBlockSize'
-> & {
-  status: PlaybackStatus;
-};
+  'loc' | 'status' | 'handleEngineChange' | 'dspBlockSize' | 'handleSetDspBlockSize'
+>;
 
-const BLOCK_SIZES = [
-  { label: '1024', value: 1024 },
-  { label: '2048 (Def)', value: 2048 },
-  { label: '4096', value: 4096 },
-] as const;
+const DEFAULT_BLOCK_SIZE = 2048;
+const BLOCK_SIZES = [1024, DEFAULT_BLOCK_SIZE, 4096] as const;
 
-/** Engine cards (Bypass / Rubber Band R2 and R3 / SoundTouch), the live engine and block size, and the Bypass notice. */
+/** Engine cards (Bypass / Rubber Band R2 and R3 / SoundTouch), the block size and the Bypass notice. */
 export const DspEngineSelector: React.FC<DspEngineSelectorProps> = ({
   dspBlockSize,
   handleEngineChange,
@@ -25,54 +20,44 @@ export const DspEngineSelector: React.FC<DspEngineSelectorProps> = ({
   loc,
   status,
 }) => {
-  const engines: { id: DspEngineType; title: string; desc: string; badge: string; tone: Tone }[] = [
-    { id: 'Bypass', title: loc.dsp.bypass, desc: loc.dsp.bypassDesc, badge: 'DIRECT', tone: 'green' },
-    { id: 'RubberBand', title: loc.dsp.rubberband, desc: loc.dsp.rubberbandDesc, badge: 'FAST', tone: 'cyan' },
-    { id: 'RubberBandR3', title: loc.dsp.rubberbandR3, desc: loc.dsp.rubberbandR3Desc, badge: 'HI-FI', tone: 'cyan' },
-    { id: 'SoundTouch', title: loc.dsp.soundtouch, desc: loc.dsp.soundtouchDesc, badge: 'LOW CPU', tone: 'cyan' },
+  const engines: { id: DspEngineType; title: string; desc: string; tone: Tone }[] = [
+    { id: 'Bypass', title: loc.dsp.bypass, desc: loc.dsp.bypassDesc, tone: 'green' },
+    { id: 'RubberBand', title: loc.dsp.rubberband, desc: loc.dsp.rubberbandDesc, tone: 'cyan' },
+    { id: 'RubberBandR3', title: loc.dsp.rubberbandR3, desc: loc.dsp.rubberbandR3Desc, tone: 'cyan' },
+    { id: 'SoundTouch', title: loc.dsp.soundtouch, desc: loc.dsp.soundtouchDesc, tone: 'cyan' },
   ];
 
   return (
     <Card variant="panel">
-      <SectionHeader icon={<Cpu size={18} />} title={loc.dsp.engine} />
+      <SectionHeader icon={<Cpu />} title={loc.dsp.engine} />
 
       <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(--spacing(55),1fr))] gap-3">
         {engines.map((e) => (
           <OptionCard key={e.id} pressed={status.engine === e.id} tone={e.tone} onClick={() => handleEngineChange(e.id)}>
-            <span className="flex w-full items-center justify-between gap-2">
-              <span className="text-base font-bold text-fg">{e.title}</span>
-              <Badge tone={status.engine === e.id ? e.tone : 'neutral'}>{e.badge}</Badge>
-            </span>
+            <span className="text-md font-bold text-fg">{e.title}</span>
             <span className="text-xs leading-snug text-fg-secondary">{e.desc}</span>
           </OptionCard>
         ))}
       </div>
 
-      {/* Engine telemetry and the processing block size */}
-      <Card variant="inset" padding="row" className="mt-4 flex flex-wrap items-center justify-between gap-2.5 text-ui">
+      <Card variant="inset" padding="row" className="mt-4 flex flex-wrap items-center justify-between gap-2.5 text-ui text-fg-secondary">
         <span>
-          {loc.dsp.engine}: <strong className="text-accent-cyan">{status.capabilities?.name || 'SoundTouch'}</strong>
+          {loc.dsp.blockBufferLabel}{' '}
+          <strong className="text-fg tabular-nums">
+            {dspBlockSize} {loc.settings.dspBlockSizeFrames}
+          </strong>
         </span>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-fg-secondary">{loc.dsp.blockBufferLabel}</span>
-          <span className="font-bold text-fg">
-            {dspBlockSize} {loc.settings.dspBlockSizeFrames}
-          </span>
-          {BLOCK_SIZES.map((b) => (
-            <Chip
-              key={b.value}
-              size="xs"
-              pressed={dspBlockSize === b.value}
-              onClick={() => handleSetDspBlockSize(b.value)}
-            >
-              {b.label}
+          {BLOCK_SIZES.map((size) => (
+            <Chip key={size} size="xs" pressed={dspBlockSize === size} onClick={() => handleSetDspBlockSize(size)}>
+              {size === DEFAULT_BLOCK_SIZE ? loc.settings.dspBlockSizeDefaultLabel : size}
             </Chip>
           ))}
         </div>
       </Card>
 
       {status.engine === 'Bypass' && (
-        <Callout tone="green" icon={<Info size={18} />} className="mt-4 leading-snug">
+        <Callout tone="green" icon={<Info />} className="mt-4 leading-snug">
           {loc.dsp.bypassActiveNotice}
         </Callout>
       )}

@@ -1,38 +1,17 @@
 //! Navidrome write-back through the Subsonic API.
 
-use super::{NavidromeProvider, parser};
+use super::NavidromeProvider;
 use crate::ProviderError;
+use crate::json::rows;
 use crate::sync::{
     ServerPlaylist, ServerSync, ServerTrackState, require_id, require_name, stale_playlist,
 };
 use async_trait::async_trait;
-use serde_json::Value;
 
 impl NavidromeProvider {
-    /// Calls an endpoint and returns its `subsonic-response`. Subsonic reports failures as HTTP
-    /// 200 with `status: "failed"`, so the body decides whether the call worked.
-    async fn call(&self, endpoint: &str, params: &[(&str, &str)]) -> Result<Value, ProviderError> {
-        let body = self.client.get_json(&self.config, endpoint, params).await?;
-        parser::unwrap_subsonic_response(&body).cloned()
-    }
-
-    /// A request that changes something, so it is sent exactly once.
-    async fn send_change(
-        &self,
-        endpoint: &str,
-        params: &[(&str, &str)],
-    ) -> Result<(), ProviderError> {
-        let body = self
-            .client
-            .get_json_once(&self.config, endpoint, params)
-            .await?;
-        parser::unwrap_subsonic_response(&body)?;
-        Ok(())
-    }
-
     /// A change to what browsing shows; cached results would otherwise keep the old state.
     async fn write(&self, endpoint: &str, params: &[(&str, &str)]) -> Result<(), ProviderError> {
-        self.send_change(endpoint, params).await?;
+        self.client.change(endpoint, params).await?;
         self.browse_cache.invalidate_user_library();
         Ok(())
     }
@@ -42,29 +21,25 @@ impl NavidromeProvider {
 impl ServerSync for NavidromeProvider {
     async fn report_play(&self, track_id: &str, started_at: i64) -> Result<(), ProviderError> {
         let time = started_at.saturating_mul(1000).to_string();
-        self.send_change(
-            "scrobble.view",
-            &[
-                ("id", require_id(track_id)?),
-                ("time", &time),
-                ("submission", "true"),
-            ],
-        )
-        .await
+        let params = [
+            ("id", require_id(track_id)?),
+            ("time", &time),
+            ("submission", "true"),
+        ];
+        // No cached page shows plays, so none is forgotten.
+        self.client.change("scrobble.view", &params).await
     }
 
     async fn track_state(&self, track_id: &str) -> Result<ServerTrackState, ProviderError> {
-        let response = self
-            .call("getSong.view", &[("id", require_id(track_id)?)])
-            .await?;
+        let params = [("id", require_id(track_id)?)];
+        let response = self.client.get("getSong.view", &params).await?;
         let song = response
             .get("song")
             .ok_or_else(|| ProviderError::NotFound("Song not found on the server.".to_string()))?;
-        let rating = song.get("userRating").and_then(Value::as_u64).unwrap_or(0);
         Ok(ServerTrackState {
             // `starred` holds the date the song was starred and is absent otherwise.
-            favorite: song.get("starred").is_some_and(|v| !v.is_null()),
-            rating: Some(rating.min(5) as u8),
+            favorite: !song["starred"].is_null(),
+            rating: Some(song["userRating"].as_u64().unwrap_or(0).min(5) as u8),
         })
     }
 
@@ -83,26 +58,20 @@ impl ServerSync for NavidromeProvider {
     }
 
     async fn playlists(&self) -> Result<Vec<ServerPlaylist>, ProviderError> {
-        let response = self.call("getPlaylists.view", &[]).await?;
-        let own = self.config.username.trim();
-        let entries = response
-            .get("playlists")
-            .and_then(|p| p.get("playlist"))
-            .and_then(Value::as_array);
-        Ok(entries
-            .into_iter()
-            .flatten()
+        let response = self.client.get("getPlaylists.view", &[]).await?;
+        let own = self.config().username.trim();
+        Ok(rows(&response["playlists"]["playlist"])
+            .iter()
             // Only the owner may change a playlist, and smart playlists are read-only.
-            .filter(|pl| {
-                let owner = pl.get("owner").and_then(Value::as_str);
-                let read_only = pl.get("readonly").and_then(Value::as_bool) == Some(true);
-                !read_only && owner.is_none_or(|o| o.eq_ignore_ascii_case(own))
+            .filter(|playlist| {
+                let owner = playlist["owner"].as_str();
+                playlist["readonly"] != true && owner.is_none_or(|o| o.eq_ignore_ascii_case(own))
             })
-            .filter_map(|pl| {
+            .filter_map(|playlist| {
                 Some(ServerPlaylist {
-                    id: pl.get("id")?.as_str()?.to_string(),
-                    name: pl.get("name")?.as_str()?.to_string(),
-                    track_count: pl.get("songCount").and_then(Value::as_u64).unwrap_or(0),
+                    id: playlist["id"].as_str()?.to_string(),
+                    name: playlist["name"].as_str()?.to_string(),
+                    track_count: playlist["songCount"].as_u64().unwrap_or(0),
                 })
             })
             .collect())
@@ -134,16 +103,9 @@ impl ServerSync for NavidromeProvider {
         track_id: &str,
     ) -> Result<(), ProviderError> {
         let playlist_id = require_id(playlist_id)?;
-        let response = self
-            .call("getPlaylist.view", &[("id", playlist_id)])
-            .await?;
-        let entry_id = response
-            .get("playlist")
-            .and_then(|p| p.get("entry"))
-            .and_then(|e| e.get(index))
-            .and_then(|e| e.get("id"))
-            .and_then(Value::as_str);
-        if entry_id != Some(track_id) {
+        let params = [("id", playlist_id)];
+        let response = self.client.get("getPlaylist.view", &params).await?;
+        if response["playlist"]["entry"][index]["id"].as_str() != Some(track_id) {
             return Err(stale_playlist());
         }
         let index = index.to_string();

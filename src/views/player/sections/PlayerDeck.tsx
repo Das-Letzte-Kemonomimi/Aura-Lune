@@ -1,33 +1,32 @@
 import React, { useCallback } from 'react';
 import { DeckStage } from '../../../components/player/DeckStage';
-import type { PlaybackStatus } from '../../../types/player';
-import type { PlayerViewProps } from '../PlayerView';
-import { arePlayerDeckPropsEqual } from './playerDeckMemo';
 import { SegmentedControl } from '../../../components/ui';
+import type { PlayerViewProps } from '../PlayerView';
+import { visualModeItems } from './playerDisplayModel';
 
-export type PlayerDeckProps = Pick<PlayerViewProps, 'nowPlayingVisualMode' | 'handleSelectNowPlayingVisualMode' | 'loc' | 'language' | 'currentCover' | 'isCoverLoading' | 'currentPlayingTrack' | 'handlePlayPause' | 'vinylRpm' | 'handleSelectVinylRpm' | 'setIsLoFiModalOpen' | 'tapeType' | 'handleSelectTapeType' | 'tapeSpeed' | 'handleSelectTapeSpeed' | 'dspBadgeTitle'> & {
-  status: PlaybackStatus;
-};
+export type PlayerDeckProps = Pick<
+  PlayerViewProps,
+  | 'nowPlayingVisualMode'
+  | 'handleSelectNowPlayingVisualMode'
+  | 'loc'
+  | 'status'
+  | 'currentCover'
+  | 'isCoverLoading'
+  | 'currentPlayingTrack'
+  | 'handlePlayPause'
+  | 'vinylRpm'
+  | 'handleSelectVinylRpm'
+  | 'setIsLoFiModalOpen'
+  | 'tapeType'
+  | 'handleSelectTapeType'
+  | 'tapeSpeed'
+  | 'handleSelectTapeSpeed'
+  | 'dspBadgeTitle'
+>;
 
-const PlayerDeckBase: React.FC<PlayerDeckProps> = ({
-  currentCover,
-  currentPlayingTrack,
-  dspBadgeTitle,
-  handlePlayPause,
-  handleSelectNowPlayingVisualMode,
-  handleSelectTapeSpeed,
-  handleSelectTapeType,
-  handleSelectVinylRpm,
-  isCoverLoading,
-  language,
-  loc,
-  nowPlayingVisualMode,
-  setIsLoFiModalOpen,
-  status,
-  tapeSpeed,
-  tapeType,
-  vinylRpm,
-}) => {
+/** The display switch and the deck it shows. */
+export const PlayerDeck: React.FC<PlayerDeckProps> = React.memo((props) => {
+  const { currentPlayingTrack, loc, nowPlayingVisualMode, setIsLoFiModalOpen, status } = props;
   const openLoFi = useCallback(() => setIsLoFiModalOpen(true), [setIsLoFiModalOpen]);
   return (
     <div className="flex min-w-0 flex-col gap-2 py-3">
@@ -36,40 +35,31 @@ const PlayerDeckBase: React.FC<PlayerDeckProps> = ({
         size="sm"
         fullWidth
         value={nowPlayingVisualMode}
-        onChange={handleSelectNowPlayingVisualMode}
-        items={[
-          { value: 'cover', label: loc.player.displayCover },
-          { value: 'turntable', label: loc.player.displayVinyl },
-          { value: 'tape', label: loc.player.displayTape },
-          { value: 'vumeter', label: 'VU' },
-        ]}
+        onChange={props.handleSelectNowPlayingVisualMode}
+        items={visualModeItems(loc)}
       />
 
       <div className="player-deck-body">
         <DeckStage
           mode={nowPlayingVisualMode}
           loc={loc}
-          language={language}
           status={status}
-          coverUrl={currentCover}
-          isCoverLoading={isCoverLoading}
+          coverUrl={props.currentCover}
+          isCoverLoading={props.isCoverLoading}
           trackTitle={status.current_track?.title || currentPlayingTrack?.title}
           artistName={status.current_track?.artist || currentPlayingTrack?.artist}
           bpm={currentPlayingTrack?.bpm || null}
-          dspTitle={dspBadgeTitle}
-          vinylRpm={vinylRpm}
-          onVinylRpmChange={handleSelectVinylRpm}
-          tapeType={tapeType}
-          onTapeTypeChange={handleSelectTapeType}
-          tapeSpeed={tapeSpeed}
-          onTapeSpeedChange={handleSelectTapeSpeed}
-          onTogglePlayPause={handlePlayPause}
+          dspTitle={props.dspBadgeTitle}
+          vinylRpm={props.vinylRpm}
+          onVinylRpmChange={props.handleSelectVinylRpm}
+          tapeType={props.tapeType}
+          onTapeTypeChange={props.handleSelectTapeType}
+          tapeSpeed={props.tapeSpeed}
+          onTapeSpeedChange={props.handleSelectTapeSpeed}
+          onTogglePlayPause={props.handlePlayPause}
           onOpenLoFi={openLoFi}
         />
       </div>
     </div>
   );
-};
-
-/** See `statusUnchanged` in `playerDeckMemo.ts`: skips the ~20 Hz position changes. */
-export const PlayerDeck = React.memo(PlayerDeckBase, arePlayerDeckPropsEqual);
+});

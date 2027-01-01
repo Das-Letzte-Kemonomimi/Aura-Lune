@@ -16,7 +16,8 @@ async fn output_of(program: &str, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-pub(super) async fn probe_audio_backend() -> AudioBackendProbe {
+/// Asks the system which audio backend is running.
+pub async fn probe_audio_backend() -> AudioBackendProbe {
     if let Some(text) = output_of("pw-cli", &["info", "0"]).await {
         return AudioBackendProbe {
             name: "PipeWire".to_string(),

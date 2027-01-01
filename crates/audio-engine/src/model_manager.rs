@@ -1,63 +1,46 @@
 //! Machine-learning model manager and hardware acceleration detection.
 
+use crate::sync::LockExt;
 use domain::analysis::{AiModelInfo, AiTaskType, AnalysisCapabilities};
-use hex;
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::SystemTime;
 
-fn app_data_root() -> PathBuf {
-    #[cfg(windows)]
+/// The app's folder in the base directory that the variable `xdg` names, or else in `under_home`.
+#[cfg(not(windows))]
+fn app_root(xdg: &str, under_home: &str) -> PathBuf {
+    if let Ok(dir) = std::env::var(xdg)
+        && !dir.trim().is_empty()
     {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
-            return PathBuf::from(local).join("auralune");
-        }
-        crate::private_dir::fallback_base_dir()
+        return PathBuf::from(dir).join("auralune");
     }
-    #[cfg(not(windows))]
-    {
-        if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
-            && !xdg.trim().is_empty()
-        {
-            return PathBuf::from(xdg).join("auralune");
-        }
-        if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home)
-                .join(".local")
-                .join("share")
-                .join("auralune");
-        }
-        crate::private_dir::fallback_base_dir()
+    match std::env::var("HOME") {
+        Ok(home) => PathBuf::from(home).join(under_home).join("auralune"),
+        Err(_) => crate::private_dir::fallback_base_dir(),
+    }
+}
+
+/// Windows keeps data and caches in the same folder.
+#[cfg(windows)]
+fn app_root(_xdg: &str, _under_home: &str) -> PathBuf {
+    match std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+        Some(local) => PathBuf::from(local).join("auralune"),
+        None => crate::private_dir::fallback_base_dir(),
     }
 }
 
 fn app_cache_root() -> PathBuf {
-    #[cfg(windows)]
-    {
-        app_data_root()
-    }
-    #[cfg(not(windows))]
-    {
-        if let Ok(xdg) = std::env::var("XDG_CACHE_HOME")
-            && !xdg.trim().is_empty()
-        {
-            return PathBuf::from(xdg).join("auralune");
-        }
-        if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home).join(".cache").join("auralune");
-        }
-        crate::private_dir::fallback_base_dir()
-    }
+    app_root("XDG_CACHE_HOME", ".cache")
 }
 
 /// Returns the AI model storage directory.
 pub fn get_models_dir() -> PathBuf {
-    app_data_root().join("models")
+    app_root("XDG_DATA_HOME", ".local/share").join("models")
 }
 
 /// Returns the cache directory for separated audio tracks (stems).
@@ -115,13 +98,11 @@ pub fn install_checked_file(downloaded: &Path, destination: &Path, sha1: &str) -
 /// Entries kept by [`cached_file_sha256`].
 const FILE_HASH_CACHE_CAP: usize = 64;
 
-/// `(path, size, mtime) → SHA-256` of recently hashed files, most recent last.
-type FileHashCache = Mutex<VecDeque<((PathBuf, u64, SystemTime), String)>>;
+/// Path, size and modification time.
+type FileVersion = (PathBuf, u64, SystemTime);
 
-fn file_hash_cache() -> &'static FileHashCache {
-    static CACHE: OnceLock<FileHashCache> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(VecDeque::with_capacity(FILE_HASH_CACHE_CAP)))
-}
+/// The SHA-256 of recently hashed files, most recent last.
+static FILE_HASHES: Mutex<VecDeque<(FileVersion, String)>> = Mutex::new(VecDeque::new());
 
 /// [`calculate_file_sha256`] through a small process-wide LRU keyed by (path, size, mtime).
 ///
@@ -131,21 +112,20 @@ fn file_hash_cache() -> &'static FileHashCache {
 pub fn cached_file_sha256(path: &Path) -> io::Result<String> {
     let meta = fs::metadata(path)?;
     let key = (path.to_path_buf(), meta.len(), meta.modified()?);
-    if let Ok(mut cache) = file_hash_cache().lock()
-        && let Some(pos) = cache.iter().position(|(k, _)| *k == key)
-    {
-        let entry = cache.remove(pos).expect("position is in range");
-        let hash = entry.1.clone();
-        cache.push_back(entry);
-        return Ok(hash);
+    let known = {
+        let mut cache = FILE_HASHES.lock_safe();
+        let position = cache.iter().position(|(k, _)| *k == key);
+        position.and_then(|at| cache.remove(at))
+    };
+    let hash = match known {
+        Some((_, hash)) => hash,
+        None => calculate_file_sha256(path)?,
+    };
+    let mut cache = FILE_HASHES.lock_safe();
+    if cache.len() >= FILE_HASH_CACHE_CAP {
+        cache.pop_front();
     }
-    let hash = calculate_file_sha256(path)?;
-    if let Ok(mut cache) = file_hash_cache().lock() {
-        if cache.len() >= FILE_HASH_CACHE_CAP {
-            cache.pop_front();
-        }
-        cache.push_back((key, hash.clone()));
-    }
+    cache.push_back((key, hash.clone()));
     Ok(hash)
 }
 
@@ -226,7 +206,7 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
 /// left out unless a copy is on disk.
 pub fn list_available_models() -> Vec<AiModelInfo> {
     let mut catalog = get_default_model_catalog();
-    for model in catalog.iter_mut() {
+    for model in &mut catalog {
         model.is_installed = is_installed(model);
     }
     catalog.retain(|model| model.is_installed || model.download_url.is_some());
@@ -283,20 +263,14 @@ pub fn list_available_model_packs() -> Vec<domain::ModelPackInfo> {
     ]
 }
 
-/// Detects an available hardware (GPU) acceleration provider.
-pub fn detect_acceleration_provider() -> (bool, String) {
-    crate::gpu::detect_acceleration_provider()
-}
-
 /// Returns the system's music-analysis capabilities as reported to the UI.
 pub fn get_analysis_capabilities() -> AnalysisCapabilities {
-    let (gpu_available, provider) = detect_acceleration_provider();
-    let models = list_available_models();
-
+    let provider = crate::gpu::detect_acceleration_provider();
     AnalysisCapabilities {
-        gpu_available,
-        acceleration_provider: provider,
-        models,
+        gpu_available: provider.is_some(),
+        acceleration_provider: provider
+            .unwrap_or_else(|| "CPU (High-Performance Multi-threaded AVX2/AVX-512)".to_string()),
+        models: list_available_models(),
     }
 }
 

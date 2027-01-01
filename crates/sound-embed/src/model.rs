@@ -5,6 +5,7 @@ use crate::frontend::{FRAMES, MEL_BANDS, MelFrontend};
 use crate::tokenizer::{PAD_ID, Tokenizer};
 use std::path::Path;
 use std::sync::Arc;
+use tract_onnx::onnx;
 use tract_onnx::prelude::*;
 
 /// Tokens of a description; anything longer is cut.
@@ -21,7 +22,7 @@ fn run_error(error: TractError) -> EmbedError {
 }
 
 fn open(path: &Path) -> Result<InferenceModel, EmbedError> {
-    tract_onnx::onnx()
+    onnx()
         // The exports describe inner tensors with symbolic sizes that the fixed input
         // shapes already determine.
         .with_ignore_value_info(true)
@@ -42,7 +43,7 @@ fn compile(model: InferenceModel) -> Result<Plan, EmbedError> {
     ready.into_runnable().map_err(load_error)
 }
 
-/// The output called `name`, or the first one, scaled to unit length.
+/// The first output, scaled to unit length.
 fn run(plan: &Plan, inputs: TVec<TValue>) -> Result<Vec<f32>, EmbedError> {
     let outputs = plan.run(inputs).map_err(run_error)?;
     let output = outputs

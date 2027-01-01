@@ -1,3 +1,16 @@
+/** Key and tempo of a track; mirrors `audio_engine::analysis::TrackKeyBpm`. `manual` exists only in the UI. */
+export interface TrackKeyBpm {
+  bpm: number;
+  /** E.g. "A min". */
+  key_name: string;
+  /** E.g. "8A". */
+  camelot: string;
+  /** 0 = C … 11 = B. */
+  base_key_index: number;
+  is_minor: boolean;
+  source: 'tag' | 'acoustic' | 'database' | 'manual';
+}
+
 export interface ChordSegment {
   start_ms: number;
   end_ms: number;
@@ -173,10 +186,8 @@ function sliderToLinearGain(slider: number): number {
   if (v <= 0.75) {
     const norm = v / 0.75;
     return Math.pow(norm, 2.0);
-  } else {
-    const boostNorm = (v - 0.75) / 0.25;
-    return 1.0 + boostNorm * (2.0 - 1.0);
   }
+  return 1.0 + (v - 0.75) / 0.25;
 }
 
 export function sliderToDb(slider: number): number {

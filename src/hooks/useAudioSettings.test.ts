@@ -9,6 +9,8 @@ import { invokeMock as mockInvoke } from '../test/ipcMock';
 describe('useAudioSettings hook', () => {
   const loc = getTranslations('en');
   const showMessage = vi.fn();
+  const mount = () =>
+    renderHook(() => useAudioSettings({ showMessage, loc, loadLibrary: vi.fn(), updateTracks: vi.fn() }));
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -20,7 +22,7 @@ describe('useAudioSettings hook', () => {
     localStorage.setItem('auralune_replaygain_mode', 'Track');
     localStorage.setItem('auralune_replaygain_preamp', '2');
     localStorage.setItem('auralune_replaygain_fallback', '0');
-    const { result } = renderHook(() => useAudioSettings({ showMessage, loc }));
+    const { result } = mount();
 
     expect(result.current.replaygainFallbackGain).toBe(0);
     expect(mockInvoke).toHaveBeenCalledWith('set_replaygain_config', {
@@ -29,9 +31,7 @@ describe('useAudioSettings hook', () => {
   });
 
   it('initializes with default audio settings and loads config on mount', () => {
-    const { result } = renderHook(() =>
-      useAudioSettings({ showMessage, loc })
-    );
+    const { result } = mount();
 
     expect(result.current.cards).toEqual([]);
     expect(result.current.replaygainMode).toBe('Off');
@@ -87,9 +87,7 @@ describe('useAudioSettings hook', () => {
       return null;
     });
 
-    const { result } = renderHook(() =>
-      useAudioSettings({ showMessage, loc })
-    );
+    const { result } = mount();
 
     await act(async () => {
       await result.current.refreshDevices();
@@ -110,7 +108,7 @@ describe('useAudioSettings hook', () => {
   it('selects an output device and re-reads where the sound went', async () => {
     const outputs = { outputs: [], system_default: null, selected: 'hdmi', active: 'hdmi', can_select: true };
     mockInvoke.mockImplementation(async (cmd: string) => (cmd === 'list_audio_outputs' ? outputs : null));
-    const { result } = renderHook(() => useAudioSettings({ showMessage, loc }));
+    const { result } = mount();
 
     await act(async () => {
       await result.current.handleSelectOutput('hdmi');
@@ -121,9 +119,7 @@ describe('useAudioSettings hook', () => {
   });
 
   it('updates Crossfeed preset and settings correctly', async () => {
-    const { result } = renderHook(() =>
-      useAudioSettings({ showMessage, loc })
-    );
+    const { result } = mount();
 
     await act(async () => {
       await result.current.handleSetCrossfeed(true, 'JanMeier');
@@ -144,7 +140,7 @@ describe('useAudioSettings hook', () => {
   });
 
   it('has Autoplay on by default and saves it when toggled', async () => {
-    const { result } = renderHook(() => useAudioSettings({ showMessage, loc }));
+    const { result } = mount();
     expect(result.current.autoplayEnabled).toBe(true);
 
     await act(async () => {
@@ -160,7 +156,7 @@ describe('useAudioSettings hook', () => {
     mockInvoke.mockImplementation(async (command: string, args?: unknown) =>
       command === 'get_app_setting' && (args as { key: string }).key === 'autoplay_enabled' ? 'false' : null,
     );
-    const { result } = renderHook(() => useAudioSettings({ showMessage, loc }));
+    const { result } = mount();
 
     await waitFor(() => expect(result.current.autoplayEnabled).toBe(false));
   });

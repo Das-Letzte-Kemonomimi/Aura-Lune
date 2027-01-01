@@ -62,7 +62,7 @@ export const VinylTonearm: React.FC<VinylTonearmProps> = ({ angle, isPlaying }) 
       <g
         data-testid="vinyl-tonearm"
         className={cn(
-          'motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-out',
+          'motion-safe:transition-transform motion-safe:duration-ambient',
           isPlaying ? 'delay-300' : 'delay-0',
         )}
         // `view-box` spelled out so the origin is read in viewBox units in every engine (WebKitGTK included).
@@ -86,7 +86,7 @@ export const VinylTonearm: React.FC<VinylTonearmProps> = ({ angle, isPlaying }) 
           <rect x="-2.5" y="-4.6" width="5" height="3.8" rx="0.8" className="fill-accent-pink" />
           <circle
             r="2.6"
-            className={cn('fill-accent-pink transition-opacity duration-700', isPlaying ? 'opacity-50' : 'opacity-0')}
+            className={cn('fill-accent-pink transition-opacity duration-ambient', isPlaying ? 'opacity-50' : 'opacity-0')}
           />
           <circle r="0.8" fill="#fafafa" />
         </g>

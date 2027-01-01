@@ -9,7 +9,7 @@ import { resetLyricsStoreForTests } from './lyricsStore';
 describe('LyricsView messages', () => {
   beforeEach(() => {
     // jsdom has no layout, so no scrollTo
-    HTMLElement.prototype.scrollTo = vi.fn() as unknown as typeof HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = vi.fn();
     vi.useFakeTimers();
     resetLyricsStoreForTests();
     invokeMock.mockReset();
@@ -74,6 +74,32 @@ describe('LyricsView messages', () => {
     expect(screen.getByText(/\/music\/song\.lrc/)).toBeDefined();
   });
 
+  it('shows why saving failed, until the next attempt works', async () => {
+    const loc = getTranslations('en').lyricsView;
+    let fails = true;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_lyrics') {
+        return { lines: [{ time_ms: 1_000, text: 'one' }], plain_lyrics: null, is_synced: true, source: 'lrclib' };
+      }
+      if (cmd === 'save_lyrics_lrc' && fails) throw new Error('disk full');
+      return '/music/song.lrc';
+    });
+    render(
+      <LyricsView trackTitle="Song" trackArtist="Artist" trackPath="/music/song.flac" currentPositionMs={0} onSeek={vi.fn()} />,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    fireEvent.click(screen.getByRole('button', { name: loc.saveLrc }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('alert').textContent).toContain('disk full');
+
+    fails = false;
+    fireEvent.click(screen.getByRole('button', { name: loc.saveLrc }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(/\/music\/song\.lrc/)).toBeTruthy();
+  });
+
   it('drops overlapping line end markers when saving LRC and keeps later line ends', async () => {
     const loc = getTranslations('en').lyricsView;
     const overlapping = [
@@ -115,7 +141,7 @@ describe('LyricsView messages', () => {
     act(() => livePlayback.publish({ positionMs: 20_000 }));
     fireEvent.click(screen.getByRole('button', { name: loc.syncToggleOpen }));
     fireEvent.click(screen.getByRole('button', { name: 'second line' }));
-    fireEvent.click(screen.getByRole('button', { name: `${loc.clickAtTime}: [00:20.00]` }));
+    fireEvent.click(screen.getByRole('button', { name: `${loc.clickAtTime} [00:20.00]` }));
     invokeMock.mockClear();
     fireEvent.click(screen.getByRole('button', { name: loc.saveLrc }));
     await act(() => vi.advanceTimersByTimeAsync(0));
@@ -123,6 +149,44 @@ describe('LyricsView messages', () => {
     const secondSave = invokeMock.mock.calls.find(([cmd]) => cmd === 'save_lyrics_lrc');
     if (!secondSave) throw new Error('expected second save_lyrics_lrc call');
     expect((secondSave[1] as { lrcContent: string }).lrcContent).not.toContain('[00:14.00]');
+  });
+});
+
+describe('LyricsView manual sync', () => {
+  const answer = (...texts: string[]) =>
+    invokeMock.mockResolvedValue({
+      lines: texts.map((text, i) => ({ time_ms: (i + 1) * 1_000, text })),
+      plain_lyrics: null,
+      is_synced: true,
+      source: 'lrclib',
+    });
+
+  beforeEach(() => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    resetLyricsStoreForTests();
+  });
+  afterEach(() => {
+    cleanup();
+    act(() => livePlayback.reset());
+  });
+
+  it('names the line it sets next, also after a refresh that brings fewer lines', async () => {
+    const loc = getTranslations('en').lyricsView;
+    answer('one', 'two', 'three');
+    render(<LyricsView trackTitle="Song" trackArtist="Artist" currentPositionMs={0} onSeek={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'three' }));
+    fireEvent.click(screen.getByRole('button', { name: loc.syncToggleOpen }));
+    expect(screen.getByText('Sync Target (Line 1/3):')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'three' }));
+    expect(screen.getByText('Sync Target (Line 3/3):')).toBeTruthy();
+
+    answer('one', 'two');
+    fireEvent.click(screen.getByRole('button', { name: loc.refreshTooltip }));
+    expect(await screen.findByText('Sync Target (Line 2/2):')).toBeTruthy();
+
+    act(() => livePlayback.publish({ positionMs: 65_000 }));
+    fireEvent.click(screen.getByRole('button', { name: `${loc.clickAtTime} [01:05.00]` }));
+    expect(screen.getByText('[01:05.00]')).toBeTruthy();
   });
 });
 
@@ -138,7 +202,7 @@ describe('LyricsView following the song', () => {
     localStorage.clear();
     resetLyricsStoreForTests();
     scrollTo.mockClear();
-    HTMLElement.prototype.scrollTo = scrollTo as unknown as typeof HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = scrollTo;
     invokeMock.mockImplementation(async (cmd: string) =>
       cmd === 'get_lyrics' ? { lines: LINES, plain_lyrics: null, is_synced: true, source: 'lrclib' } : undefined,
     );

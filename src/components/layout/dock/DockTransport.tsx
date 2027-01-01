@@ -23,18 +23,19 @@ export const DockTransport: React.FC<DockTransportProps> = ({
   onNext,
   onCycleLoopMode,
 }) => {
-  const t = loc;
   const titled = useShortcutTitle(loc);
-  const loopTitle =
-    queue.loop_mode === 'Track' ? loc.player.loopTrack : queue.loop_mode === 'Queue' ? loc.player.loopQueue : loc.player.loopOff;
+  const shuffleTitle = queue.shuffle ? loc.player.shuffleOn : loc.player.shuffleOff;
+  const isPlaying = status.state === 'Playing';
+  const playTitle = isPlaying ? loc.bottomDock.pauseTooltip : loc.bottomDock.playTooltip;
+  const loopTitle = { Track: loc.player.loopTrack, Queue: loc.player.loopQueue, None: loc.player.loopOff }[queue.loop_mode];
 
   return (
     <div className="flex items-center gap-2 max-md:gap-1.5">
       <Chip
         pressed={queue.shuffle}
         onClick={onToggleShuffle}
-        aria-label={queue.shuffle ? loc.player.shuffleOn : loc.player.shuffleOff}
-        title={titled('shuffle', queue.shuffle ? loc.player.shuffleOn : loc.player.shuffleOff)}
+        aria-label={shuffleTitle}
+        title={titled('shuffle', shuffleTitle)}
         className={ROUND_TOGGLE}
       >
         <Shuffle className="size-4" />
@@ -42,8 +43,8 @@ export const DockTransport: React.FC<DockTransportProps> = ({
 
       <IconButton
         variant="transport"
-        label={t.bottomDock.prevTooltip}
-        title={titled('previousTrack', t.bottomDock.prevTooltip)}
+        label={loc.bottomDock.prevTooltip}
+        title={titled('previousTrack', loc.bottomDock.prevTooltip)}
         onClick={onPrevious}
       >
         <SkipBack />
@@ -53,20 +54,16 @@ export const DockTransport: React.FC<DockTransportProps> = ({
         variant="primary"
         size="lg"
         onClick={onPlayPause}
-        label={status.state === 'Playing' ? t.bottomDock.pauseTooltip : t.bottomDock.playTooltip}
-        title={titled('playPause', status.state === 'Playing' ? t.bottomDock.pauseTooltip : t.bottomDock.playTooltip)}
+        label={playTitle}
+        title={titled('playPause', playTitle)}
       >
-        {status.state === 'Playing' ? (
-          <Pause fill="currentColor" />
-        ) : (
-          <Play fill="currentColor" />
-        )}
+        {isPlaying ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
       </IconButton>
 
       <IconButton
         variant="transport"
-        label={t.bottomDock.nextTooltip}
-        title={titled('nextTrack', t.bottomDock.nextTooltip)}
+        label={loc.bottomDock.nextTooltip}
+        title={titled('nextTrack', loc.bottomDock.nextTooltip)}
         onClick={onNext}
       >
         <SkipForward />

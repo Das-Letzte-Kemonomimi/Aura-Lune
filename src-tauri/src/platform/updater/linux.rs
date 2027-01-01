@@ -6,47 +6,37 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 
-pub(super) fn detect_install_kind() -> InstallKind {
-    let appimage = std::env::var("APPIMAGE").ok();
-    let home = crate::platform::paths::home_dir();
-    let writable = appimage
-        .as_deref()
-        .is_some_and(|p| updater::appimage_is_writable(Path::new(p)));
+/// How the app is installed right now, for the moment before it is replaced.
+pub fn probe_install_kind() -> InstallKind {
     if crate::platform::env::is_flatpak() {
-        InstallKind::Flatpak
-    } else {
-        updater::classify_install(
-            appimage.as_deref(),
-            home.as_deref(),
-            writable,
-            cfg!(debug_assertions),
-        )
+        return InstallKind::Flatpak;
     }
+    let appimage = std::env::var("APPIMAGE").ok();
+    updater::classify_install(
+        appimage.as_deref(),
+        crate::platform::paths::home_dir().as_deref(),
+        appimage
+            .as_deref()
+            .is_some_and(|path| updater::appimage_is_writable(Path::new(path))),
+        cfg!(debug_assertions),
+    )
 }
 
-pub(super) async fn prefer_bazzite() -> bool {
+pub async fn prefer_bazzite() -> bool {
     tokio::fs::read_to_string("/etc/os-release")
         .await
-        .map(|s| updater::check::is_bazzite_like(&s))
-        .unwrap_or(false)
+        .is_ok_and(|s| updater::check::is_bazzite_like(&s))
 }
 
-pub(super) fn validate_asset_binary(path: &Path) -> bool {
-    use std::io::Read;
-    let mut magic = [0u8; 4];
-    std::fs::File::open(path)
-        .and_then(|mut f| f.read_exact(&mut magic))
-        .is_ok()
-        && magic == *b"\x7fELF"
-}
-
-pub(super) async fn finalize_install(
+pub async fn finalize_install(
     _kind: InstallKind,
     staging: &Path,
     target: &Path,
 ) -> Result<(), CommandError> {
-    let check_path = staging.to_path_buf();
-    let valid = tokio::task::spawn_blocking(move || validate_asset_binary(&check_path)).await?;
+    let file = staging.to_path_buf();
+    // A type 2 AppImage is an ELF file.
+    let valid =
+        tokio::task::spawn_blocking(move || updater::file_starts_with(&file, b"\x7fELF")).await?;
     if !valid {
         return Err(CommandError::validation(
             "The downloaded file is not a valid AppImage",
@@ -58,7 +48,9 @@ pub(super) async fn finalize_install(
         .map_err(|e| CommandError::from(e).context("Failed to replace the AppImage file"))
 }
 
-pub(super) fn restart_target(
+/// What to start the new version with: the `~/.local/bin/auralune` launcher (handles missing FUSE),
+/// the AppImage itself, or the staged Windows update payload.
+pub fn restart_target(
     _kind: InstallKind,
     home: Option<&Path>,
     appimage: Option<&str>,
@@ -69,10 +61,9 @@ pub(super) fn restart_target(
     launcher.or_else(|| appimage.filter(|p| !p.is_empty()).map(PathBuf::from))
 }
 
-pub(super) fn spawn_detached_restart(
-    _kind: InstallKind,
-    target: &Path,
-) -> Result<(), CommandError> {
+/// Starts a new instance in the background (in its own process group) after waiting for exit /
+/// lock release so the `single-instance` lock and file handles are gone before launch.
+pub fn spawn_detached_restart(_kind: InstallKind, target: &Path) -> Result<(), CommandError> {
     let mut cmd = crate::platform::env::host_command("sh");
     cmd.arg("-c")
         .arg("sleep 2; exec \"$0\"")
@@ -86,17 +77,19 @@ pub(super) fn spawn_detached_restart(
         .map_err(|e| CommandError::from(e).context("Failed to start the new version"))
 }
 
-// An AppImage is replaced as soon as it is downloaded, so quitting has nothing left to apply.
-pub(super) fn session_is_ending() -> bool {
+/// Nobody asks: an AppImage is replaced as soon as it is downloaded, so quitting has nothing left to
+/// apply.
+pub fn session_is_ending() -> bool {
     false
 }
 
-pub(super) fn apply_on_quit(_kind: InstallKind, _target: &Path) -> Result<(), CommandError> {
+/// Starts the helper that replaces the app once it has gone, without starting it again.
+pub fn apply_on_quit(_kind: InstallKind, _target: &Path) -> Result<(), CommandError> {
     Ok(())
 }
 
-pub(super) fn cleanup_stale_update_artifacts() {
-    if detect_install_kind() != InstallKind::AppImageManaged {
+pub fn cleanup_stale_update_artifacts() {
+    if probe_install_kind() != InstallKind::AppImageManaged {
         return;
     }
     let Some(appimage) = std::env::var("APPIMAGE").ok().filter(|p| !p.is_empty()) else {

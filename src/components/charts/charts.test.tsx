@@ -10,6 +10,8 @@ import { TrendChart } from './TrendChart';
 import { WeekHeatmap } from './WeekHeatmap';
 
 const headers: [string, string] = ['Category', 'Value'];
+const weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const shades = { less: 'Less', more: 'More' };
 
 function tableRows(container: HTMLElement) {
   return [...container.querySelectorAll('tbody tr')].map((tr) => [
@@ -154,9 +156,8 @@ describe('WeekHeatmap', () => {
     const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
     cells[0][9] = 100;
     cells[6][23] = 25;
-    const days = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
     const { container } = render(
-      <WeekHeatmap label="Week" tableHeaders={headers} cells={cells} weekdayLabels={days} />,
+      <WeekHeatmap label="Week" tableHeaders={headers} cells={cells} weekdayLabels={weekdays} legend={shades} />,
     );
     const cellEls = [...container.querySelectorAll<HTMLElement>('[data-tip]')];
     expect(cellEls).toHaveLength(168);
@@ -169,97 +170,57 @@ describe('WeekHeatmap', () => {
 });
 
 describe('CalendarHeatmap', () => {
-  it('draws one cell per day of the range and treats missing days as silent', () => {
+  const show = (props: Partial<React.ComponentProps<typeof CalendarHeatmap>>) => {
     const { container } = render(
       <CalendarHeatmap
         label="Calendar"
         tableHeaders={headers}
         start="2024-03-01"
         end="2024-03-31"
+        activeFrom="2024-03-01"
+        activeTo="2024-03-31"
         days={[
           { date: '2024-03-05', ms: 600 },
           { date: '2024-03-06', ms: 100 },
         ]}
+        weekdayLabels={weekdays}
+        formatDay={(date) => `Day ${date.slice(8)}`}
+        monthLabel={(date) => ({ '02': 'Feb', '03': 'Mar', '04': 'Apr' })[date.slice(5, 7)] ?? ''}
+        legend={shades}
+        {...props}
       />,
     );
-    const rects = [...container.querySelectorAll('rect')];
+    return { container, rects: [...container.querySelectorAll('rect')] };
+  };
+
+  it('draws one cell per day of the range and treats missing days as silent', () => {
+    const { rects } = show({});
     expect(rects).toHaveLength(31);
     expect(rects[4].getAttribute('fill-opacity')).toBe('1');
     expect(rects[5].getAttribute('fill-opacity')).toBe('0.3');
     expect(rects[0].getAttribute('fill-opacity')).toBe('0.08');
-    expect(rects[4].getAttribute('data-tip')).toBe('2024-03-05: 600');
+    expect(rects[4].getAttribute('data-tip')).toBe('Day 05: 600');
+    expect(rects[0].getAttribute('data-tip')).toBe('Day 01: 0');
   });
 
   it('labels weekdays and months and explains the shading with a legend', () => {
-    const { container } = render(
-      <CalendarHeatmap
-        label="c"
-        tableHeaders={headers}
-        start="2024-02-20"
-        end="2024-04-10"
-        days={[]}
-        weekdayLabels={['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']}
-        monthLabel={(date) => ({ '02': 'Feb', '03': 'Mar', '04': 'Apr' })[date.slice(5, 7)] ?? ''}
-        legend={{ less: 'Less', more: 'More' }}
-      />,
-    );
+    const { container } = show({ start: '2024-02-20', end: '2024-04-10' });
     const texts = [...container.querySelectorAll('svg text')].map((t) => t.textContent);
-    expect(texts).toEqual(expect.arrayContaining(['Mar', 'Apr', 'Mo', 'We', 'Fr']));
-    expect(texts).not.toContain('Tu');
-    // February is only a few days long here, so March takes over its label.
-    expect(texts).not.toContain('Feb');
+    // February is only a few days long here, so March takes over its label; every other row has a name.
+    expect(texts).toEqual(['Mar', 'Apr', 'Mo', 'We', 'Fr']);
     expect(container.textContent).toContain('Less');
     expect(container.textContent).toContain('More');
   });
 
-  it('draws the days outside the active range as faint grey squares without values', () => {
-    const { container } = render(
-      <CalendarHeatmap
-        label="c"
-        tableHeaders={headers}
-        start="2024-03-01"
-        end="2024-03-31"
-        activeFrom="2024-03-01"
-        activeTo="2024-03-10"
-        days={[{ date: '2024-03-05', ms: 600 }]}
-      />,
-    );
-    const rects = [...container.querySelectorAll('rect')];
+  it('draws the days outside the active range as faint squares without values', () => {
+    const { rects } = show({ activeTo: '2024-03-10' });
     expect(rects).toHaveLength(31);
-    const future = rects.filter((r) => r.classList.contains('fill-fg-muted'));
-    expect(future).toHaveLength(21);
-    expect(future.every((r) => r.getAttribute('data-tip') === null && r.getAttribute('fill-opacity') === '0.1')).toBe(true);
-    expect(rects[9].classList.contains('fill-fg-muted')).toBe(false);
-    expect(rects[10].classList.contains('fill-fg-muted')).toBe(true);
-  });
-
-  it('words the tooltip with the given date formatter', () => {
-    const { container } = render(
-      <CalendarHeatmap
-        label="c"
-        tableHeaders={headers}
-        start="2024-03-01"
-        end="2024-03-31"
-        days={[{ date: '2024-03-05', ms: 600 }]}
-        formatDay={(date) => `Day ${date.slice(8)}`}
-      />,
-    );
-    expect([...container.querySelectorAll('rect')][4].getAttribute('data-tip')).toBe('Day 05: 600');
-  });
-
-  it('draws no labels or legend unless asked to', () => {
-    const { container } = render(
-      <CalendarHeatmap label="c" tableHeaders={headers} start="2024-03-01" end="2024-03-31" days={[]} />,
-    );
-    expect(container.querySelectorAll('svg text')).toHaveLength(0);
-    expect(container.textContent).not.toContain('Less');
+    expect(rects.findIndex((rect) => !rect.hasAttribute('data-tip'))).toBe(10);
+    expect(rects.slice(10).every((r) => !r.hasAttribute('data-tip') && r.getAttribute('fill-opacity') === '0.1')).toBe(true);
   });
 
   it('renders no cells for an invalid range', () => {
-    const { container } = render(
-      <CalendarHeatmap label="c" tableHeaders={headers} start="2024-03-10" end="2024-03-01" days={[]} />,
-    );
-    expect(container.querySelectorAll('rect')).toHaveLength(0);
+    expect(show({ start: '2024-03-10', end: '2024-03-01' }).rects).toHaveLength(0);
   });
 });
 
@@ -320,16 +281,20 @@ describe('Sparkline', () => {
 });
 
 describe('CamelotWheel', () => {
+  const legend = { ...shades, rings: 'Outer: major', top: 'Most played' };
+
   it('shades the played keys, merges duplicates and ignores unknown notations', () => {
     const { container } = render(
       <CamelotWheel
         label="Keys"
         tableHeaders={headers}
+        legend={legend}
         keys={[
           { key: '8B', plays: 6 },
           { key: '8b', plays: 4 },
           { key: '5A', plays: 5 },
           { key: 'C major', plays: 99 },
+          { key: '13B', plays: 99 },
         ]}
       />,
     );
@@ -342,10 +307,6 @@ describe('CamelotWheel', () => {
     expect(titles).toContain('8B: 10');
     expect(titles).toContain('1A: 0');
   });
-});
-
-describe('CamelotWheel legend', () => {
-  const legend = { less: 'Less', more: 'More', rings: 'Outer: major', top: 'Most played' };
 
   it('names the most played keys and explains the rings and the shading', () => {
     const { container } = render(
@@ -393,28 +354,25 @@ describe('BarList', () => {
     expect(widths).toEqual(['100%', '25%']);
   });
 
-  it('renders row actions outside the selectable row', () => {
+  it('keeps the click on a row action apart from the row', () => {
     const onSelect = vi.fn();
     render(
       <BarList
         label="Tracks"
-        onSelect={onSelect}
-        items={[{ key: 1, label: 'A', value: 1, display: '1', actions: <button type="button">Play</button> }]}
+        items={[{ key: 1, label: 'A', value: 1, display: '1', onSelect, actions: <button type="button">Details</button> }]}
       />,
     );
-    const play = screen.getByRole('button', { name: 'Play' });
-    expect(play.parentElement?.closest('button')).toBeNull();
-    fireEvent.click(play);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'A' }));
+    expect(onSelect).toHaveBeenCalledOnce();
   });
 
-  it('shows rank chips only when there is a comparison and reports selection', () => {
-    const onSelect = vi.fn();
+  it('shows rank chips only when there is a comparison', () => {
     render(
       <BarList
         label="Artists"
         rankChipLabels={labels}
-        onSelect={onSelect}
         items={[
           { key: 'x', label: 'Up', value: 3, display: '3', movement: { kind: 'up', by: 2 } },
           { key: 'y', label: 'Fresh', value: 2, display: '2', movement: { kind: 'new' } },
@@ -424,8 +382,6 @@ describe('BarList', () => {
     );
     expect(screen.getByLabelText('up 2')).not.toBeNull();
     expect(screen.getByText('NEW')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Fresh/ }));
-    expect(onSelect).toHaveBeenCalledWith('y');
   });
 });
 

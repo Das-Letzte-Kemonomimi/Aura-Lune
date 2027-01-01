@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import {
-  normalizeFilterType,
   calculateBiquadResponseDb,
   freqToNormX,
   normXToFreq,
@@ -11,17 +10,6 @@ import {
 } from './parametricEqMath';
 
 describe('parametricEqMath - Biquad audio DSP math & frequency curve', () => {
-  it('normalizes various filter string aliases correctly', () => {
-    expect(normalizeFilterType('peak')).toBe('peak');
-    expect(normalizeFilterType('PEAK')).toBe('peak');
-    expect(normalizeFilterType('low-shelf')).toBe('low-shelf');
-    expect(normalizeFilterType('low_shelf')).toBe('low-shelf');
-    expect(normalizeFilterType('ls')).toBe('low-shelf');
-    expect(normalizeFilterType('high-shelf')).toBe('high-shelf');
-    expect(normalizeFilterType('hsq')).toBe('high-shelf');
-    expect(normalizeFilterType(undefined)).toBe('peak');
-  });
-
   it('calculates biquad peak response at center frequency', () => {
     // Peak filter at 1000 Hz with +6 dB gain and Q=1.0. At 1000 Hz, response should be approx +6 dB.
     const centerResponse = calculateBiquadResponseDb(1000, 'peak', 1000, 6, 1.0);

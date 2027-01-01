@@ -177,33 +177,18 @@ pub(super) fn drop_leading_credits(lines: &mut Vec<LyricLineDto>) {
 /// No song is longer than a day, so a later time is a damaged tag.
 const MAX_TIMESTAMP_MS: u64 = 24 * 60 * 60 * 1_000;
 
+/// Reads `mm:ss`, `mm:ss.xx`, `mm:ss.xxx` or `mm:ss:xx`.
 pub(super) fn parse_timestamp_tag(tag: &str) -> Option<u64> {
-    // Format mm:ss.xx or mm:ss.xxx or mm:ss:xx
-    let parts: Vec<&str> = tag.split(':').collect();
-    if parts.len() < 2 {
-        return None;
-    }
-
-    let minutes: u64 = parts[0].parse().ok()?;
-    let sec_parts: Vec<&str> = parts[1].split(&['.', ':'][..]).collect();
-
-    let seconds: u64 = sec_parts[0].parse().ok()?;
-    let millis: u64 = if sec_parts.len() > 1 {
-        let frac_str = sec_parts[1];
-        let digits: String = frac_str.chars().filter(|c| c.is_ascii_digit()).collect();
-        if digits.len() == 1 {
-            digits.parse::<u64>().ok()? * 100
-        } else if digits.len() == 2 {
-            digits.parse::<u64>().ok()? * 10
-        } else if digits.len() >= 3 {
-            digits[..3].parse::<u64>().ok()?
-        } else {
-            0
-        }
-    } else {
-        0
-    };
-
+    let (minutes, rest) = tag.split_once(':')?;
+    let (seconds, fraction) = rest.split_once(['.', ':']).unwrap_or((rest, ""));
+    let digits: String = fraction
+        .chars()
+        .filter(char::is_ascii_digit)
+        .take(3)
+        .collect();
+    let millis: u64 = format!("{digits:0<3}").parse().ok()?;
+    let minutes: u64 = minutes.parse().ok()?;
+    let seconds: u64 = seconds.parse().ok()?;
     minutes
         .checked_mul(60_000)?
         .checked_add(seconds.checked_mul(1_000)?)?

@@ -1,4 +1,4 @@
-import type { AutoEqForm } from '../utils/autoEqDatabase';
+import type { AutoEqForm, AutoEqProfile } from '../utils/autoEqDatabase';
 
 /** State of the downloaded online catalog (`autoeq_catalog_status`). */
 export interface AutoEqCatalogStatus {
@@ -30,5 +30,5 @@ export interface AutoEqCatalogPage {
 /** The 10-band profile of one entry (`autoeq_fetch_profile`). */
 export interface AutoEqRemoteProfile {
   preamp_db: number;
-  bands: number[];
+  bands: AutoEqProfile['bands'];
 }

@@ -1,13 +1,10 @@
-import React, { useState, useCallback } from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
+import { invoke } from '../../api/ipc';
 import type { Playlist } from '../../types/playlist';
 import { fmt } from '../../utils/fmt';
-import {
-  withPlaylistRenamed,
-  type PlaylistOrigins,
-} from '../../utils/playlistOrigins';
-
-import type { UsePlaylistManagerProps } from '../usePlaylistManager';
+import { withPlaylistRenamed } from '../../utils/playlistOrigins';
+import { useAttempt } from '../useAttempt';
+import type { PlaylistStore, UsePlaylistManagerOptions } from '../usePlaylistManager';
+import { useStableCallback } from '../useStableCallback';
 
 export interface CreatePlaylistInput {
   name?: string;
@@ -22,204 +19,144 @@ export interface UpdatePlaylistDetailsInput {
   pinned: boolean;
 }
 
-interface Options extends Pick<UsePlaylistManagerProps, 'loc' | 't' | 'showMessage' | 'closeAddToPlaylist'> {
-  selectedPlaylistIdRef: React.RefObject<number | null>;
-  setQueueOrigins: React.Dispatch<React.SetStateAction<PlaylistOrigins>>;
-  refreshPlaylists: () => Promise<Playlist[] | null>;
-  reloadPlaylistTracks: (playlistId: number) => Promise<void>;
+interface ImportedPlaylist {
+  playlist_name: string;
+  total_entries: number;
+  matched_tracks: number;
 }
 
 /** Creates, edits, copies, imports and exports playlists. */
-export function usePlaylistCrud({
-  loc,
-  t,
-  showMessage,
-  closeAddToPlaylist,
-  selectedPlaylistIdRef,
-  setQueueOrigins,
-  refreshPlaylists,
-  reloadPlaylistTracks,
-}: Options) {
-  const [newPlaylistName, setNewPlaylistName] = useState('');
+export function usePlaylistCrud(
+  { refreshPlaylists, setQueueOrigins }: PlaylistStore,
+  { loc, showMessage }: UsePlaylistManagerOptions,
+) {
+  const attempt = useAttempt({ showMessage, loc });
 
-  const handleCreatePlaylist = useCallback(async (input?: CreatePlaylistInput): Promise<number | null> => {
-    const rawName = input?.name ?? newPlaylistName;
-    const trimmed = rawName.trim();
-    if (!trimmed) {
-      showMessage(t.notifications.playlistNamePrompt, true);
+  /** Runs a change that needs a name and answers what it answers; `null` without a name or when it failed. */
+  const withName = async <T,>(rawName: string, change: (name: string) => Promise<T>): Promise<T | null> => {
+    const name = rawName.trim();
+    if (!name) {
+      showMessage(loc.notifications.playlistNamePrompt, true);
       return null;
     }
-    try {
+    let result: T | null = null;
+    await attempt(async () => {
+      result = await change(name);
+    });
+    return result;
+  };
+
+  const handleCreatePlaylist = useStableCallback((input: CreatePlaylistInput = {}) =>
+    withName(input.name ?? '', async (name) => {
       const playlistId = await invoke<number>('create_playlist', {
-        name: trimmed,
-        description: input?.description?.trim() ?? null,
-        pinned: input?.pinned ?? null,
+        name,
+        description: input.description?.trim() ?? null,
+        pinned: input.pinned ?? null,
       });
-      if (input?.coverFilePath) {
+      if (input.coverFilePath) {
         await invoke('set_playlist_cover', { playlistId, filePath: input.coverFilePath });
       }
-      if (input?.name === undefined) {
-        setNewPlaylistName('');
-      }
       await refreshPlaylists();
-      showMessage(fmt(t.notifications.playlistCreatedMsg, trimmed));
+      showMessage(fmt(loc.notifications.playlistCreatedMsg, name));
       return playlistId;
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-      return null;
-    }
-  }, [newPlaylistName, showMessage, t.notifications.playlistNamePrompt, t.notifications.playlistCreatedMsg, t.common.errorPrefix, refreshPlaylists]);
+    }),
+  );
 
-  const handleCreatePlaylistWithTracks = useCallback(async (name: string, trackIds: number[]) => {
-    const trimmed = name.trim();
-    if (!trimmed) {
-      showMessage(t.notifications.playlistNamePrompt, true);
-      return;
-    }
-    try {
-      const playlistId = await invoke<number>('create_playlist_from_tracks', {
-        name: trimmed,
-        trackIds,
-      });
-      closeAddToPlaylist?.();
+  /** Resolves to `false` when the playlist was not created. */
+  const handleCreatePlaylistWithTracks = useStableCallback(async (rawName: string, trackIds: number[]) => {
+    const isCreated = await withName(rawName, async (name) => {
+      await invoke('create_playlist_from_tracks', { name, trackIds });
       await refreshPlaylists();
-      if (selectedPlaylistIdRef.current === playlistId) {
-        await reloadPlaylistTracks(playlistId);
-      }
-      showMessage(fmt(t.notifications.playlistCreatedMsg, trimmed));
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [closeAddToPlaylist, refreshPlaylists, reloadPlaylistTracks, showMessage, t.common.errorPrefix, t.notifications.playlistCreatedMsg, t.notifications.playlistNamePrompt, selectedPlaylistIdRef]);
-
-  const handleUpdatePlaylistDetails = useCallback(async (
-    playlistId: number,
-    details: UpdatePlaylistDetailsInput,
-  ): Promise<boolean> => {
-    const trimmed = details.name.trim();
-    if (!trimmed) {
-      showMessage(t.notifications.playlistNamePrompt, true);
-      return false;
-    }
-    try {
-      await invoke('update_playlist_details', {
-        playlistId,
-        name: trimmed,
-        description: details.description.trim(),
-        pinned: details.pinned,
-      });
-      setQueueOrigins((prev) => withPlaylistRenamed(prev, playlistId, trimmed));
-      await refreshPlaylists();
-      showMessage(fmt(loc.notifications.playlistUpdatedMsg, trimmed));
+      showMessage(fmt(loc.notifications.playlistCreatedMsg, name));
       return true;
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-      return false;
-    }
-  }, [loc.notifications.playlistUpdatedMsg, refreshPlaylists, setQueueOrigins, showMessage, t.common.errorPrefix, t.notifications.playlistNamePrompt]);
+    });
+    return isCreated ?? false;
+  });
 
-  const handleTogglePinPlaylist = useCallback(async (pl: Playlist) => {
-    const nextPinned = !pl.pinned;
-    try {
-      await invoke('set_playlist_pinned', { playlistId: pl.id, pinned: nextPinned });
-      await refreshPlaylists();
-      showMessage(
-        fmt(nextPinned ? loc.notifications.playlistPinnedMsg : loc.notifications.playlistUnpinnedMsg, pl.name),
-      );
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [loc.notifications.playlistPinnedMsg, loc.notifications.playlistUnpinnedMsg, refreshPlaylists, showMessage, t.common.errorPrefix]);
+  const handleUpdatePlaylistDetails = useStableCallback(
+    async (playlistId: number, details: UpdatePlaylistDetailsInput): Promise<boolean> => {
+      const isSaved = await withName(details.name, async (name) => {
+        await invoke('update_playlist_details', {
+          playlistId,
+          name,
+          description: details.description.trim(),
+          pinned: details.pinned,
+        });
+        setQueueOrigins((prev) => withPlaylistRenamed(prev, playlistId, name));
+        await refreshPlaylists();
+        showMessage(fmt(loc.notifications.playlistUpdatedMsg, name));
+        return true;
+      });
+      return isSaved ?? false;
+    },
+  );
 
-  const handleDuplicatePlaylist = useCallback(async (pl: Playlist, newName: string): Promise<number | null> => {
-    const trimmed = newName.trim();
-    if (!trimmed) {
-      showMessage(t.notifications.playlistNamePrompt, true);
-      return null;
-    }
-    try {
-      const newId = await invoke<number>('duplicate_playlist', { playlistId: pl.id, newName: trimmed });
+  const handleTogglePinPlaylist = useStableCallback(async ({ id, name, pinned }: Playlist) => {
+    await attempt(async () => {
+      await invoke('set_playlist_pinned', { playlistId: id, pinned: !pinned });
       await refreshPlaylists();
-      showMessage(fmt(loc.notifications.playlistDuplicatedMsg, trimmed));
+      const { playlistPinnedMsg, playlistUnpinnedMsg } = loc.notifications;
+      showMessage(fmt(pinned ? playlistUnpinnedMsg : playlistPinnedMsg, name));
+    });
+  });
+
+  const handleDuplicatePlaylist = useStableCallback((playlist: Playlist, rawName: string) =>
+    withName(rawName, async (newName) => {
+      const newId = await invoke<number>('duplicate_playlist', { playlistId: playlist.id, newName });
+      await refreshPlaylists();
+      showMessage(fmt(loc.notifications.playlistDuplicatedMsg, newName));
       return newId;
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-      return null;
-    }
-  }, [loc.notifications.playlistDuplicatedMsg, refreshPlaylists, showMessage, t.common.errorPrefix, t.notifications.playlistNamePrompt]);
+    }),
+  );
 
-  const handlePickPlaylistCover = useCallback(async (playlistId: number) => {
-    try {
+  const handlePickPlaylistCover = useStableCallback(async (playlistId: number) => {
+    await attempt(async () => {
       const filePath = await invoke<string | null>('pick_custom_file', {
         title: loc.playlists.changeCover,
         filter: '*.png *.jpg *.jpeg *.webp *.gif|Image files (*.png, *.jpg, *.jpeg, *.webp, *.gif)',
       });
       if (!filePath) return;
-      await invoke<string>('set_playlist_cover', { playlistId, filePath });
+      await invoke('set_playlist_cover', { playlistId, filePath });
       await refreshPlaylists();
       showMessage(loc.notifications.playlistCoverUpdatedMsg);
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [loc.notifications.playlistCoverUpdatedMsg, loc.playlists.changeCover, refreshPlaylists, showMessage, t.common.errorPrefix]);
+    });
+  });
 
-  const handleClearPlaylistCover = useCallback(async (playlistId: number) => {
-    try {
+  const handleClearPlaylistCover = useStableCallback(async (playlistId: number) => {
+    await attempt(async () => {
       await invoke('clear_playlist_cover', { playlistId });
       await refreshPlaylists();
       showMessage(loc.notifications.playlistCoverClearedMsg);
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [loc.notifications.playlistCoverClearedMsg, refreshPlaylists, showMessage, t.common.errorPrefix]);
+    });
+  });
 
-  const handleExportPlaylistM3u8 = useCallback(async (pl: Playlist) => {
-    try {
-      const dest = await invoke<string | null>('pick_save_destination', {
-        defaultName: `${pl.name}.m3u8`,
+  const handleExportPlaylistM3u8 = useStableCallback(async (playlist: Playlist) => {
+    await attempt(async () => {
+      const exportPath = await invoke<string | null>('pick_save_destination', {
+        defaultName: `${playlist.name}.m3u8`,
         extension: 'm3u8',
       });
-      if (!dest) return;
+      if (!exportPath) return;
+      const args = { playlistId: playlist.id, exportPath, useRelativePaths: true };
+      showMessage(await invoke<string>('export_playlist_m3u8', args));
+    });
+  });
 
-      const msg = await invoke<string>('export_playlist_m3u8', {
-        playlistId: pl.id,
-        exportPath: dest,
-        useRelativePaths: true,
-      });
-      showMessage(msg);
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [showMessage, t.common.errorPrefix]);
-
-  const handleImportPlaylistM3u8 = useCallback(async () => {
-    try {
+  const handleImportPlaylistM3u8 = useStableCallback(async () => {
+    await attempt(async () => {
       const filePath = await invoke<string | null>('pick_custom_file', {
         title: loc.playlists.importM3u8,
         filter: '*.m3u *.m3u8|M3U playlist files (*.m3u, *.m3u8)',
       });
       if (!filePath) return;
-
-      const res = await invoke<{
-        playlist_id: number;
-        playlist_name: string;
-        total_entries: number;
-        matched_tracks: number;
-        missing_tracks: string[];
-      }>('import_playlist_m3u8', { filePath });
-
+      const imported = await invoke<ImportedPlaylist>('import_playlist_m3u8', { filePath });
       await refreshPlaylists();
-      showMessage(
-        fmt(loc.notifications.m3u8ImportSuccess, res.playlist_name, String(res.matched_tracks), String(res.total_entries))
-      );
-    } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
-    }
-  }, [loc.playlists.importM3u8, loc.notifications.m3u8ImportSuccess, refreshPlaylists, showMessage, t.common.errorPrefix]);
+      const { playlist_name: name, matched_tracks: matched, total_entries: total } = imported;
+      showMessage(fmt(loc.notifications.m3u8ImportSuccess, name, String(matched), String(total)));
+    });
+  });
 
   return {
-    newPlaylistName,
-    setNewPlaylistName,
     handleCreatePlaylist,
     handleCreatePlaylistWithTracks,
     handleUpdatePlaylistDetails,

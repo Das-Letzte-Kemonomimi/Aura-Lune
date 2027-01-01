@@ -213,16 +213,15 @@ fn group_tracks<'a>(
         let Some((title, title_key)) = track.album_id.and_then(|id| titles.get(&id)) else {
             continue;
         };
-        let scope = match album_artist_tag(track) {
-            Some(tag) => Scope::Tag(tagged[tag].key.clone()),
-            None => {
-                let place = (title_key.as_str(), album_dir_key(&track.path));
-                match folder_artists.get(&place) {
-                    Some(keys) if keys.len() == 1 => {
-                        Scope::Tag(keys.iter().copied().collect::<String>())
-                    }
-                    _ => Scope::Folder(place.1),
+        let scope = if let Some(tag) = album_artist_tag(track) {
+            Scope::Tag(tagged[tag].key.clone())
+        } else {
+            let place = (title_key.as_str(), album_dir_key(&track.path));
+            match folder_artists.get(&place) {
+                Some(keys) if keys.len() == 1 => {
+                    Scope::Tag(keys.iter().copied().collect::<String>())
                 }
+                _ => Scope::Folder(place.1),
             }
         };
         scopes.entry((title_key, scope)).or_default().push(Member {

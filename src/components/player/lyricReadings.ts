@@ -13,7 +13,7 @@ import type { RomajiMode } from './lyricsModel';
 import type { LyricsDto } from './lyricsStore';
 import { isJapaneseLyrics } from './lyricsTiming';
 
-export interface LyricTextPart {
+interface LyricTextPart {
   text: string;
   /** In hiragana; only for text written in kanji. */
   reading: string | null;
@@ -41,14 +41,13 @@ async function requestReadings(wanted: readonly string[]): Promise<void> {
   if (lines.length === 0) return;
   lines.forEach((line) => inFlight.add(line));
   try {
-    const words = (await invoke<LyricWord[][] | null>('annotate_lyrics', { lines })) ?? null;
-    dictionaryMissingStore.set(words === null);
-    if (words === null) return;
+    const words = await invoke<LyricWord[][] | null>('annotate_lyrics', { lines });
+    dictionaryMissingStore.set(!words);
+    if (!words) return;
     readingsStore.set((known) => {
-      const kept = known.size + lines.length > MAX_CACHED_LINES ? wanted.filter((line) => known.has(line)) : known.keys();
-      const next = new Map(Array.from(kept, (line) => [line, known.get(line)!]));
-      lines.forEach((line, i) => next.set(line, words[i]));
-      return next;
+      const isFull = known.size + lines.length > MAX_CACHED_LINES;
+      const kept = isFull ? [...known].filter(([line]) => wanted.includes(line)) : known;
+      return new Map([...kept, ...lines.map((line, i) => [line, words[i]] as const)]);
     });
   } catch (e: unknown) {
     // The lyrics are still shown, without readings.
@@ -107,10 +106,7 @@ export function useJapaneseLyrics(lyrics: LyricsDto | null, mode: RomajiMode): J
     return byLine;
   }, [lines, readings, mode]);
 
-  const needsDictionary = useMemo(
-    () => missing && !installed && (lines?.some(hasKanji) ?? false),
-    [missing, installed, lines],
-  );
+  const needsDictionary = missing && !installed && (lines?.some(hasKanji) ?? false);
   const japanese = lines !== null;
   return { japanese, lang: lyrics?.language ?? (japanese ? 'ja' : undefined), readings, romaji, needsDictionary };
 }

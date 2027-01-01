@@ -77,8 +77,8 @@ describe('AI models', () => {
     expect(card('analysis').getByText(fmt(loc.aiModels.downloading, 40))).toBeTruthy();
 
     await act(async () => backend.finishDownload());
-    expect(card('settings').getByText(loc.aiModels.installed)).toBeTruthy();
-    expect(card('analysis').getByText(loc.aiModels.installed)).toBeTruthy();
+    expect(card('settings').getByText(new RegExp(`^${loc.aiModels.installed}`))).toBeTruthy();
+    expect(card('analysis').getByText(new RegExp(`^${loc.aiModels.installed}`))).toBeTruthy();
   });
 
   it('removes a model after asking', async () => {
@@ -86,9 +86,10 @@ describe('AI models', () => {
     render(<AiModelList loc={loc} title="Models" />);
     const card = within(await screen.findByTestId('ai-model-clap_sound'));
 
-    fireEvent.click(card.getByRole('button', { name: loc.aiModels.deleteWeightsTooltip }));
+    fireEvent.click(card.getByRole('button', { name: loc.aiModels.deleteModel }));
+    const question = within(card.getByRole('dialog', { name: loc.aiModels.deleteModel }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: loc.common.remove }));
+      fireEvent.click(question.getByRole('button', { name: loc.aiModels.deleteModel }));
     });
 
     expect(invokeMock).toHaveBeenCalledWith('delete_ai_model', { modelId: 'clap_sound' });
@@ -100,11 +101,12 @@ describe('AI models', () => {
     invokeMock.mockImplementation(async (command: string) => (command === 'list_ai_models' ? [retired] : undefined));
     render(<AiModelList loc={loc} title="Models" />);
     const card = within(await screen.findByTestId('ai-model-old_model'));
-    expect(card.getByText(loc.aiModels.unusedModel)).toBeTruthy();
+    expect(card.getByText(new RegExp(loc.aiModels.unusedModel))).toBeTruthy();
 
-    fireEvent.click(card.getByRole('button', { name: loc.aiModels.deleteWeightsTooltip }));
+    fireEvent.click(card.getByRole('button', { name: loc.aiModels.deleteModel }));
+    const question = within(card.getByRole('dialog', { name: loc.aiModels.deleteModel }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: loc.common.remove }));
+      fireEvent.click(question.getByRole('button', { name: loc.aiModels.deleteModel }));
     });
 
     expect(invokeMock).toHaveBeenCalledWith('delete_ai_model', { modelId: 'old_model' });

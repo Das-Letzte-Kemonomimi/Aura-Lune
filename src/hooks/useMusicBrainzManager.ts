@@ -1,186 +1,114 @@
-import React, { useState, useCallback } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
-import type { AlbumRecord, ReleaseCandidateDto, TrackRecord } from '../types/library';
+import React, { useRef, useState } from 'react';
+import { invoke } from '../api/ipc';
+import type { AlbumRecord, AlbumWithStatsRecord, ReleaseCandidateDto, TrackRecord } from '../types/library';
 import type { PlaybackStatus } from '../types/player';
-import type { Translations } from '../i18n';
-import { albumsByName, findAlbum } from '../utils/albumLookup';
 import { fmt } from '../utils/fmt';
+import { useAttempt, type Messenger } from './useAttempt';
 import { useStableCallback } from './useStableCallback';
 
-export interface UseMusicBrainzManagerOptions {
-  setAlbums: React.Dispatch<React.SetStateAction<AlbumRecord[]>>;
+export interface UseMusicBrainzManagerOptions extends Messenger {
+  setAlbums: React.Dispatch<React.SetStateAction<AlbumWithStatsRecord[]>>;
   loadLibrary: () => Promise<void>;
-  showMessage: (msg: string, isError?: boolean) => void;
-  loc: Translations;
-  status?: PlaybackStatus;
-  albums?: AlbumRecord[];
-  currentAlbum?: AlbumRecord | null;
-  currentPlayingTrack?: TrackRecord | null;
-  setTrackDirectCover?: React.Dispatch<React.SetStateAction<string | null>>;
+  status: PlaybackStatus;
+  currentAlbum: AlbumRecord | null;
+  currentPlayingTrack: TrackRecord | null;
+  setTrackDirectCover: (cover: string) => void;
 }
 
+/** Covers chosen by hand: a MusicBrainz release for an album, or an image file. */
 export function useMusicBrainzManager({
   setAlbums,
   loadLibrary,
   showMessage,
   loc,
   status,
-  albums,
   currentAlbum,
   currentPlayingTrack,
   setTrackDirectCover,
 }: UseMusicBrainzManagerOptions) {
+  const attempt = useAttempt({ showMessage, loc });
   const [selectedAlbumForMb, setSelectedAlbumForMb] = useState<AlbumRecord | null>(null);
   const [mbSearchTitle, setMbSearchTitle] = useState('');
   const [mbSearchArtist, setMbSearchArtist] = useState('');
-  const [mbCandidates, setMbCandidates] = useState<ReleaseCandidateDto[]>([]);
+  /** What the last search found; `null` until one succeeded for this album. */
+  const [mbCandidates, setMbCandidates] = useState<ReleaseCandidateDto[] | null>(null);
   const [isSearchingMb, setIsSearchingMb] = useState(false);
   const [isFetchingCover, setIsFetchingCover] = useState(false);
+  /** Moves on with every search and every opened album, whose dialog the older answers are not for. */
+  const searchRef = useRef(0);
 
-  const handleOpenMbModal = useCallback((album: AlbumRecord) => {
+  const handleOpenMbModal = useStableCallback((album: AlbumRecord) => {
+    searchRef.current += 1;
+    setIsSearchingMb(false);
     setSelectedAlbumForMb(album);
     setMbSearchTitle(album.title);
     setMbSearchArtist(album.album_artist);
-    setMbCandidates([]);
-  }, []);
+    setMbCandidates(null);
+  });
 
-  const handleSearchMusicBrainz = useCallback(async () => {
-    if (!mbSearchTitle.trim()) {
+  const handleSearchMusicBrainz = useStableCallback(async () => {
+    const album = mbSearchTitle.trim();
+    if (!album) {
       showMessage(loc.notifications.mbSearchPrompt, true);
       return;
     }
+    const search = ++searchRef.current;
     setIsSearchingMb(true);
-    try {
-      const candidates = await invoke<ReleaseCandidateDto[]>('search_musicbrainz_releases', {
-        album: mbSearchTitle.trim(),
-        artist: mbSearchArtist.trim(),
-      });
+    await attempt(async () => {
+      const artist = mbSearchArtist.trim();
+      const candidates = await invoke<ReleaseCandidateDto[]>('search_musicbrainz_releases', { album, artist });
+      if (searchRef.current !== search) return;
       setMbCandidates(candidates);
-      if (candidates.length === 0) {
-        showMessage(loc.notifications.mbNoMatches, true);
-      } else {
-        showMessage(fmt(loc.notifications.mbFoundReleases, String(candidates.length)));
-      }
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    } finally {
-      setIsSearchingMb(false);
-    }
-  }, [loc.common.errorPrefix, loc.notifications.mbFoundReleases, loc.notifications.mbNoMatches, loc.notifications.mbSearchPrompt, mbSearchArtist, mbSearchTitle, showMessage]);
-
-  const handleSelectCandidateAndFetchCover = useCallback(async (candidate: ReleaseCandidateDto) => {
-    if (!selectedAlbumForMb) return;
-    setIsFetchingCover(true);
-    try {
-      const coverDataUri = await invoke<string>('fetch_and_apply_cover', {
-        albumId: selectedAlbumForMb.id,
-        mbid: candidate.mbid,
-      });
-
-      setAlbums((prev) =>
-        prev.map((a) =>
-          a.id === selectedAlbumForMb.id
-            ? { ...a, cover_path: coverDataUri, release_mbid: candidate.mbid }
-            : a
-        )
-      );
-
-      showMessage(fmt(loc.notifications.caaCoverDownloaded, selectedAlbumForMb.title));
-      const updatedId = selectedAlbumForMb.id;
-      setSelectedAlbumForMb(null);
-      if (updatedId <= 0) {
-        await loadLibrary();
-      }
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    } finally {
-      setIsFetchingCover(false);
-    }
-  }, [loadLibrary, loc.common.errorPrefix, loc.notifications.caaCoverDownloaded, selectedAlbumForMb, setAlbums, showMessage]);
-
-  const handleAutoFetchCover = useCallback(async (album: AlbumRecord) => {
-    try {
-      showMessage(fmt(loc.notifications.mbSearchingCover, album.title));
-      const coverDataUri = await invoke<string | null>('auto_fetch_album_cover', {
-        albumId: album.id,
-        albumTitle: album.title,
-        artist: album.album_artist,
-      });
-
-      if (coverDataUri) {
-        setAlbums((prev) =>
-          prev.map((a) => (a.id === album.id ? { ...a, cover_path: coverDataUri } : a))
-        );
-        showMessage(fmt(loc.notifications.mbCoverMatched, album.title));
-        if (album.id <= 0) {
-          await loadLibrary();
-        }
-      } else {
-        showMessage(loc.notifications.mbCoverLowScore, true);
-        handleOpenMbModal(album);
-      }
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
-  }, [handleOpenMbModal, loadLibrary, loc.common.errorPrefix, loc.notifications.mbCoverLowScore, loc.notifications.mbCoverMatched, loc.notifications.mbSearchingCover, setAlbums, showMessage]);
-
-  const handleFetchCurrentTrackCover = useStableCallback(async () => {
-    const curTrack = status?.current_track;
-    if (!curTrack) {
-      showMessage(loc.notifications.noCurrentTrackForCover, true);
-      return;
-    }
-    const albumTitle = curTrack.album || curTrack.title;
-    const artist = curTrack.artist || 'Unknown';
-
-    const foundAlbum =
-      currentAlbum || findAlbum(albumsByName(albums ?? []), albumTitle, currentPlayingTrack?.album_artist || artist);
-
-    if (foundAlbum) {
-      await handleAutoFetchCover(foundAlbum);
-    } else {
-      const tempAlbum: AlbumRecord = {
-        id: 0,
-        title: albumTitle,
-        album_artist: artist,
-        year: null,
-        cover_path: null,
-        release_mbid: null,
-      };
-      handleOpenMbModal(tempAlbum);
-    }
+      if (candidates.length === 0) showMessage(loc.notifications.mbNoMatches, true);
+      else showMessage(fmt(loc.notifications.mbFoundReleases, String(candidates.length)));
+    });
+    if (searchRef.current === search) setIsSearchingMb(false);
   });
 
-  const handleUploadCustomCoverDirect = useStableCallback(async (album?: AlbumRecord | null) => {
-    try {
-      const selectedPath = await invoke<string | null>('pick_image_file');
-      if (selectedPath) {
-        const targetAlbumId = album?.id || currentAlbum?.id || 0;
-        const targetTitle = album?.title || currentAlbum?.title || status?.current_track?.album || status?.current_track?.title || 'Unknown Album';
-        const targetArtist = album?.album_artist || currentAlbum?.album_artist || status?.current_track?.artist || 'Unknown Artist';
+  /** Puts a saved cover on its album in the list. */
+  const showCover = (albumId: number, cover: Partial<AlbumRecord>) =>
+    setAlbums((prev) => prev.map((album) => (album.id === albumId ? { ...album, ...cover } : album)));
 
-        const coverDataUri = await invoke<string>('apply_custom_cover_file', {
-          albumId: targetAlbumId,
-          filePath: selectedPath,
-          albumTitle: targetTitle,
-          artist: targetArtist,
-          trackId: currentPlayingTrack?.id || null,
-        });
+  const handleSelectCandidateAndFetchCover = useStableCallback(async ({ mbid }: ReleaseCandidateDto) => {
+    const album = selectedAlbumForMb;
+    if (!album) return;
+    setIsFetchingCover(true);
+    await attempt(async () => {
+      const cover = await invoke<string>('fetch_and_apply_cover', { albumId: album.id, mbid });
+      showCover(album.id, { cover_path: cover, release_mbid: mbid });
+      showMessage(fmt(loc.notifications.caaCoverDownloaded, album.title));
+      // The dialog may be open for another album by now.
+      setSelectedAlbumForMb((open) => (open === album ? null : open));
+      if (album.id <= 0) await loadLibrary();
+    });
+    setIsFetchingCover(false);
+  });
 
-        if (targetAlbumId > 0) {
-          setAlbums((prev) =>
-            prev.map((a) => (a.id === targetAlbumId ? { ...a, cover_path: coverDataUri } : a))
-          );
-        }
-        if (setTrackDirectCover) {
-          setTrackDirectCover(coverDataUri);
-        }
-        showMessage(fmt(loc.covers.customCoverSaved, targetTitle));
-        await loadLibrary();
-      }
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
+  const playingUri = useStableCallback(() => status.current_track?.uri);
+
+  /** Asks for an image file and makes it the cover of `album`, or of what plays. */
+  const handleUploadCustomCoverDirect = useStableCallback(async (chosen?: AlbumRecord | null) => {
+    await attempt(async () => {
+      const uri = playingUri();
+      const playing = status.current_track;
+      const album = chosen ?? currentAlbum;
+      const filePath = await invoke<string | null>('pick_image_file');
+      if (!filePath) return;
+      const albumId = album?.id ?? 0;
+      const albumTitle = album?.title || playing?.album || playing?.title || 'Unknown Album';
+      const cover = await invoke<string>('apply_custom_cover_file', {
+        albumId,
+        filePath,
+        albumTitle,
+        artist: album?.album_artist || playing?.artist || 'Unknown Artist',
+        trackId: currentPlayingTrack?.id ?? null,
+      });
+      if (albumId > 0) showCover(albumId, { cover_path: cover });
+      // The next song may have started while the file was being chosen.
+      if (playingUri() === uri) setTrackDirectCover(cover);
+      showMessage(fmt(loc.covers.customCoverSaved, albumTitle));
+      await loadLibrary();
+    });
   });
 
   return {
@@ -191,14 +119,11 @@ export function useMusicBrainzManager({
     mbSearchArtist,
     setMbSearchArtist,
     mbCandidates,
-    setMbCandidates,
     isSearchingMb,
     isFetchingCover,
     handleOpenMbModal,
     handleSearchMusicBrainz,
     handleSelectCandidateAndFetchCover,
-    handleAutoFetchCover,
-    handleFetchCurrentTrackCover,
     handleUploadCustomCoverDirect,
   };
 }

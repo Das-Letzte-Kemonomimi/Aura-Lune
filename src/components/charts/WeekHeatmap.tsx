@@ -4,21 +4,22 @@ import { cssVars } from '../../utils/cssVars';
 import { textTones } from '../ui/tones';
 import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
+import { HeatLegend, type HeatLegendWords } from './HeatLegend';
 import { HEAT_OPACITY, defaultFormat, type ChartBaseProps } from './chartTypes';
 import { intensityLevel, maxOf } from './scale';
 
-export interface WeekHeatmapProps extends ChartBaseProps {
+interface WeekHeatmapProps extends ChartBaseProps {
   /** `cells[weekday][hour]`, Monday first, 7 x 24. */
   cells: readonly (readonly number[])[];
   /** Seven weekday names, Monday first. */
   weekdayLabels: readonly string[];
-  /** Words for the ends of the "less to more" legend; the legend is skipped without them. */
-  legend?: { less: string; more: string };
+  legend: HeatLegendWords;
 }
 
 /** Hours that get a label above the grid; each label spans the six columns up to the next one. */
 const HOUR_TICKS = [0, 6, 12, 18] as const;
 
+const hourName = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 const heatPercent = (value: number, max: number) => `${Math.round(HEAT_OPACITY[intensityLevel(value, max)] * 100)}%`;
 
 /**
@@ -52,34 +53,26 @@ export const WeekHeatmap = React.memo(function WeekHeatmap({
         ))}
         {cells.map((row, weekday) => (
           <React.Fragment key={weekday}>
-            <span className="flex items-center pr-2 text-ui text-fg-muted">{weekdayLabels[weekday] ?? ''}</span>
+            <span className="flex items-center pr-2 text-ui text-fg-muted">{weekdayLabels[weekday]}</span>
             {row.map((value, hour) => (
               <span
                 key={hour}
                 className="chart-mark chart-mark-fade min-w-0 rounded-sm bg-current/(--heat)"
                 // The level is the colour's alpha, not `opacity`, which the hover and entrance styles own.
                 style={cssVars({ '--heat': heatPercent(value, max), '--i': hour, '--stagger': '15ms' })}
-                data-tip={`${weekdayLabels[weekday] ?? ''} ${String(hour).padStart(2, '0')}:00: ${formatValue(value)}`}
+                data-tip={`${weekdayLabels[weekday]} ${hourName(hour)}: ${formatValue(value)}`}
               />
             ))}
           </React.Fragment>
         ))}
       </div>
-      {legend && (
-        <div className="flex items-center justify-end gap-1.5 text-xxs" aria-hidden="true">
-          <span className="text-fg-muted">{legend.less}</span>
-          {HEAT_OPACITY.map((opacity) => (
-            <span key={opacity} className="size-2.5 rounded-xs bg-current" style={{ opacity }} />
-          ))}
-          <span className="text-fg-muted">{legend.more}</span>
-        </div>
-      )}
+      <HeatLegend words={legend} className="justify-end text-xxs" />
       <ChartTable
         caption={label}
         headers={tableHeaders}
         rows={cells.flatMap((row, weekday) =>
-          row.map((value, hour): [string, string] => [
-            `${weekdayLabels[weekday] ?? ''} ${String(hour).padStart(2, '0')}:00`,
+          row.map((value, hour) => [
+            `${weekdayLabels[weekday]} ${hourName(hour)}`,
             formatValue(value),
           ]),
         )}

@@ -27,4 +27,23 @@ describe('QueueDrawerHost', () => {
 
     expect(handleToggleAutoplay).toHaveBeenCalledTimes(1);
   });
+
+  it('closes for the save dialog, which would otherwise open over it', () => {
+    const setIsQueueOpen = vi.fn();
+    const setIsSaveQueueModalOpen = vi.fn();
+    const item = { id: 'q1', track_id: 1, title: 'Song', artist: 'Artist', album: 'Album', uri: '/music/song.flac', duration_ms: 1000 };
+    render(
+      <TestAppContexts
+        modals={{ isQueueOpen: true, setIsQueueOpen, setIsSaveQueueModalOpen }}
+        playback={{ queue: { items: [item], current_index: null } as never }}
+      >
+        <QueueDrawerHost />
+      </TestAppContexts>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: loc.queue.saveAsPlaylist }));
+
+    expect(setIsQueueOpen).toHaveBeenCalledWith(false);
+    expect(setIsSaveQueueModalOpen).toHaveBeenCalledWith(true);
+  });
 });

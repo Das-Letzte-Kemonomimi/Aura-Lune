@@ -60,11 +60,10 @@ pub async fn autoeq_search_catalog(
         form: form.as_deref().map(parse_form).transpose()?,
         source: source.filter(|s| !s.is_empty()),
     };
-    state
+    Ok(state
         .autoeq
         .search(&query, offset as usize, limit as usize)
-        .await
-        .map_err(CommandError::from)
+        .await?)
 }
 
 /// The 10-band profile of one catalog entry (downloaded once, then cached).

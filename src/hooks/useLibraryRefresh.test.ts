@@ -3,7 +3,6 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { invokeMock } from '../test/ipcMock';
 import { LIBRARY_REFRESH_PROGRESS_EVENT, useLibraryRefresh } from './useLibraryRefresh';
 import en from '../locales/en.json';
-import type { Translations } from '../i18n';
 import type { LibraryRefreshProgress, LibraryRefreshSummary } from '../types/library';
 
 const listenState = vi.hoisted(() => ({
@@ -17,7 +16,7 @@ vi.mock('@tauri-apps/api/event', () => ({
   }),
 }));
 
-const loc = en as unknown as Translations;
+const loc = en;
 
 const summary: LibraryRefreshSummary = {
   tracks_checked: 12,

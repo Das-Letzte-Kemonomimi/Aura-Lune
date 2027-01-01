@@ -4,7 +4,7 @@ import type { Translations } from '../../../i18n';
 import type { ReleaseCoverSummary } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
 
-export interface ReleaseCoversSummaryProps {
+interface ReleaseCoversSummaryProps {
   summary: ReleaseCoverSummary;
   onDismiss: () => void;
   loc: Translations;
@@ -22,7 +22,7 @@ export function ReleaseCoversSummary({ summary, onDismiss, loc }: ReleaseCoversS
   const lines = others.filter(([, count]) => count > 0);
   const isComplete = !summary.cancelled && summary.failed + summary.unanswered === 0;
   return (
-    <Card highlight="cyan" role="status">
+    <Card role="status">
       <div className="flex items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-ui font-semibold">
           {isComplete ? <Check size={14} className="text-accent-green" /> : <ImageDown size={14} />}

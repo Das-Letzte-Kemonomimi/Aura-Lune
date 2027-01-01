@@ -56,20 +56,18 @@ export const SETTINGS_TABS: readonly { id: SettingsTab; group: SettingsNavGroupI
   { id: 'about', group: 'system' },
 ];
 
-const SETTINGS_TAB_IDS: ReadonlySet<string> = new Set(SETTINGS_TABS.map((t) => t.id));
-
 /** Tab ids from before the settings reorganisation (stored or passed by old entry points). */
-const LEGACY_SETTINGS_TABS: Readonly<Record<string, SettingsTab>> = {
-  themes: 'appearance',
-  devices: 'audio',
-  backup: 'data',
-};
+const LEGACY_SETTINGS_TABS: ReadonlyMap<unknown, SettingsTab> = new Map([
+  ['themes', 'appearance'],
+  ['devices', 'audio'],
+  ['backup', 'data'],
+]);
 
 /** Maps any stored or legacy tab id to a current one; unknown values fall back to `general`. */
 export function normalizeSettingsTab(value: unknown): SettingsTab {
-  if (typeof value !== 'string') return 'general';
-  if (SETTINGS_TAB_IDS.has(value)) return value as SettingsTab;
-  return LEGACY_SETTINGS_TABS[value] ?? 'general';
+  const known = SETTINGS_TABS.find(({ id }) => id === value);
+  if (known) return known.id;
+  return LEGACY_SETTINGS_TABS.get(value) ?? 'general';
 }
 
 const MAIN_TABS: ReadonlySet<string> = new Set<MainTabType>([

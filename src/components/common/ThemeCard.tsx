@@ -1,9 +1,9 @@
 import type { Translations } from '../../i18n';
 import type { Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
-import { Badge, OptionCard } from '../ui';
+import { OptionCard } from '../ui';
 
-export interface ThemeCardProps {
+interface ThemeCardProps {
   theme: Theme;
   active: boolean;
   onSelect: (id: string) => void;
@@ -23,11 +23,8 @@ export function ThemeCard({ theme, active, onSelect, loc }: ThemeCardProps) {
 
   return (
     <OptionCard pressed={active} onClick={() => onSelect(theme.id)} className="w-full gap-2 overflow-hidden px-3 py-2.5">
-      <span className="flex w-full min-w-0 items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-sm font-bold text-fg">{theme.name}</span>
-        {active && <Badge tone="purple">{loc.settings.themeCurrent}</Badge>}
-      </span>
-      <span className="w-full text-xs leading-snug text-fg-muted">{theme.attribution || 'Auralune Theme'}</span>
+      <span className="w-full truncate text-sm font-bold text-fg">{theme.name}</span>
+      {theme.attribution && <span className="w-full text-xs leading-snug text-fg-muted">{theme.attribution}</span>}
       {/* Token colour swatches (runtime theme colours) */}
       <span className="mt-auto flex items-center gap-1.5 pt-1">
         {swatches.map((swatch) => (

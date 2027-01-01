@@ -2,7 +2,7 @@ import React from 'react';
 import { Button } from '../../../components/ui';
 import { JUMP_LETTERS } from './alphaIndexModel';
 
-export interface AlphaJumpRailProps {
+interface AlphaJumpRailProps {
   /** First list index of each letter present in the current list. */
   letterIndex: ReadonlyMap<string, number>;
   onJump: (index: number) => void;

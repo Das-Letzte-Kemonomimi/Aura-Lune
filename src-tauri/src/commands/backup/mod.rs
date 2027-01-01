@@ -83,12 +83,7 @@ pub async fn create_backup_file(
         return Err(CommandError::validation("Choose what to back up"));
     }
     let mut interface = interface.cleaned();
-    if !parts.contains(&BackupPart::Settings) {
-        interface.settings.clear();
-    }
-    if !parts.contains(&BackupPart::Sound) {
-        interface.sound.clear();
-    }
+    interface.keep_only(&parts);
     let backup = Backup {
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         created_at: crate::clock::since_epoch().as_secs() as i64,
@@ -144,12 +139,7 @@ async fn open_parts(
     let mut opened = open_backup(path).await?;
     let backup = &mut opened.backup;
     backup.contents.keep_only(parts);
-    if !parts.contains(&BackupPart::Settings) {
-        backup.interface.settings.clear();
-    }
-    if !parts.contains(&BackupPart::Sound) {
-        backup.interface.sound.clear();
-    }
+    backup.interface.keep_only(parts);
     if backup.contents.parts().is_empty() {
         return Err(CommandError::validation(
             "The backup does not have the chosen parts",

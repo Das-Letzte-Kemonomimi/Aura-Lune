@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import {
   useLibraryState,
   useModalActions,
@@ -9,34 +10,39 @@ import {
 import { isMainTab } from '../../../types/navigation';
 import { fmt } from '../../../utils/fmt';
 import { AppHeader } from '../AppHeader';
-import { useAppHeaderProps } from '../useAppHeaderProps';
 
 /** The top bar. */
 export function AppHeaderHost() {
-  const { updateManager, appIconStyle, language, loc } = usePreferencesState();
+  const { updateManager, appIconStyle, loc } = usePreferencesState();
   const { activeTab } = useShellState();
   const { setActiveTab } = useShellActions();
   const { isSettingsOpen } = useModalState();
   const { setIsSettingsOpen, setIsCommandPaletteOpen } = useModalActions();
   const { librarySummary, playlists } = useLibraryState();
+  const openCommandPalette = useCallback(() => setIsCommandPaletteOpen(true), [setIsCommandPaletteOpen]);
+  const openSettings = useCallback(() => setIsSettingsOpen(true), [setIsSettingsOpen]);
 
-  const props = useAppHeaderProps({
-    updateAvailable: updateManager.hasUpdate,
-    updateTitle: updateManager.installed
-      ? updateManager.previousVersion
-        ? fmt(loc.updates.previousReady, updateManager.previousVersion)
-        : loc.updates.badgeInstalledTitle
-      : fmt(loc.updates.badgeTitle, updateManager.info?.latest_version ?? ''),
-    themeManager: { appIconStyle },
-    modalManager: { isSettingsOpen, setIsSettingsOpen, setIsCommandPaletteOpen },
-    // Tabs that redirect to Settings are replaced with `player` right away (`useShellDomain`).
-    activeTab: isMainTab(activeTab) ? activeTab : 'player',
-    setActiveTab,
-    librarySummary,
-    playlists,
-    language,
-    loc,
-  });
+  const { hasUpdate, installed, previousVersion, info } = updateManager;
+  let updateTitle: string | null = null;
+  if (installed) {
+    updateTitle = previousVersion ? fmt(loc.updates.previousReady, previousVersion) : loc.updates.badgeInstalledTitle;
+  } else if (hasUpdate) {
+    updateTitle = fmt(loc.updates.badgeTitle, info?.latest_version ?? '');
+  }
 
-  return <AppHeader {...props} />;
+  return (
+    <AppHeader
+      updateTitle={updateTitle}
+      appIconStyle={appIconStyle}
+      // Tabs that redirect to Settings are replaced with `player` right away (`useShellDomain`).
+      activeTab={isMainTab(activeTab) ? activeTab : 'player'}
+      onSelectTab={setActiveTab}
+      trackCount={librarySummary.total_tracks}
+      playlistCount={playlists.length}
+      loc={loc}
+      onOpenCommandPalette={openCommandPalette}
+      isSettingsOpen={isSettingsOpen}
+      onOpenSettings={openSettings}
+    />
+  );
 }

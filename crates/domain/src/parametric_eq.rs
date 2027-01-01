@@ -18,25 +18,9 @@ pub enum ParametricFilterType {
 }
 
 impl ParametricFilterType {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Peak => "peak",
-            Self::LowShelf => "low-shelf",
-            Self::HighShelf => "high-shelf",
-        }
-    }
-
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::Peak => "PK",
-            Self::LowShelf => "LSC",
-            Self::HighShelf => "HSC",
-        }
-    }
-
-    pub fn from_code(code: &str) -> Option<Self> {
-        let normalized = code.trim().to_uppercase();
-        match normalized.as_str() {
+    /// Reads the upper-case name of a type in an EqualizerAPO file.
+    fn from_code(code: &str) -> Option<Self> {
+        match code {
             "PK" | "PEAK" | "BELL" => Some(Self::Peak),
             "LSC" | "LSQ" | "LS" | "LOW_SHELF" | "LOWSHELF" => Some(Self::LowShelf),
             "HSC" | "HSQ" | "HS" | "HIGH_SHELF" | "HIGHSHELF" => Some(Self::HighShelf),
@@ -79,35 +63,45 @@ impl ParametricBand {
         gain_db: f64,
         q: f64,
     ) -> Self {
-        let finite = |v: f64, fallback: f64| if v.is_finite() { v } else { fallback };
         Self {
             id: id.into(),
             filter_type,
-            freq: finite(freq, 1000.0).clamp(MIN_PARAMETRIC_FREQ, MAX_PARAMETRIC_FREQ),
-            gain_db: finite(gain_db, 0.0).clamp(MIN_PARAMETRIC_GAIN_DB, MAX_PARAMETRIC_GAIN_DB),
-            q: finite(q, 1.0).clamp(MIN_PARAMETRIC_Q, MAX_PARAMETRIC_Q),
+            freq,
+            gain_db,
+            q,
             enabled: true,
+        }
+        .clamped()
+    }
+
+    /// The band with every value inside its valid range.
+    fn clamped(self) -> Self {
+        Self {
+            freq: finite(self.freq, 1000.0).clamp(MIN_PARAMETRIC_FREQ, MAX_PARAMETRIC_FREQ),
+            gain_db: finite(self.gain_db, 0.0)
+                .clamp(MIN_PARAMETRIC_GAIN_DB, MAX_PARAMETRIC_GAIN_DB),
+            q: finite(self.q, 1.0).clamp(MIN_PARAMETRIC_Q, MAX_PARAMETRIC_Q),
+            ..self
         }
     }
 
     /// Computes the bandwidth in Hz (bandwidth = freq / Q) for GStreamer.
     pub fn bandwidth_hz(&self) -> f64 {
-        let freq = if self.freq.is_finite() {
-            self.freq.clamp(MIN_PARAMETRIC_FREQ, MAX_PARAMETRIC_FREQ)
-        } else {
-            1000.0
-        };
-        let q = if self.q.is_finite() {
-            self.q.clamp(MIN_PARAMETRIC_Q, MAX_PARAMETRIC_Q)
-        } else {
-            1.0
-        };
-        (freq / q).clamp(1.0, 20000.0)
+        let band = self.clone().clamped();
+        (band.freq / band.q).clamp(1.0, 20000.0)
     }
 }
 
+fn finite(value: f64, fallback: f64) -> f64 {
+    if value.is_finite() { value } else { fallback }
+}
+
+fn clamp_preamp(db: f64) -> f64 {
+    finite(db, 0.0).clamp(MIN_PREAMP_DB, MAX_PREAMP_DB)
+}
+
 /// Full state of the multi-band parametric equaliser.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ParametricEqState {
     /// Whether the parametric equaliser is on
     pub enabled: bool,
@@ -117,16 +111,6 @@ pub struct ParametricEqState {
     pub bands: Vec<ParametricBand>,
 }
 
-impl Default for ParametricEqState {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            preamp_db: 0.0,
-            bands: Vec::new(),
-        }
-    }
-}
-
 /// `app_settings` key under which the host persists the parametric EQ state (JSON).
 pub const PARAMETRIC_EQ_SETTING_KEY: &str = "parametric_eq_state";
 
@@ -134,70 +118,20 @@ pub const PARAMETRIC_EQ_SETTING_KEY: &str = "parametric_eq_state";
 const MAX_RESTORED_BANDS: usize = 64;
 
 impl ParametricEqState {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     /// Restores a state saved as JSON, clamping every value to its valid range.
     ///
     /// Returns `None` for malformed JSON so a corrupt setting falls back to the
     /// default (PEQ off) instead of failing start-up.
     pub fn from_saved_json(json: &str) -> Option<Self> {
         let mut state: Self = serde_json::from_str(json).ok()?;
-        state.preamp_db = if state.preamp_db.is_finite() {
-            state.preamp_db.clamp(MIN_PREAMP_DB, MAX_PREAMP_DB)
-        } else {
-            0.0
-        };
+        state.preamp_db = clamp_preamp(state.preamp_db);
         state.bands.truncate(MAX_RESTORED_BANDS);
-        for band in &mut state.bands {
-            let finite = |v: f64, fallback: f64| if v.is_finite() { v } else { fallback };
-            band.freq = finite(band.freq, 1000.0).clamp(MIN_PARAMETRIC_FREQ, MAX_PARAMETRIC_FREQ);
-            band.gain_db =
-                finite(band.gain_db, 0.0).clamp(MIN_PARAMETRIC_GAIN_DB, MAX_PARAMETRIC_GAIN_DB);
-            band.q = finite(band.q, 1.0).clamp(MIN_PARAMETRIC_Q, MAX_PARAMETRIC_Q);
-        }
-        Some(state)
-    }
-
-    /// Creates a new state with the default set of 5 general-purpose parametric bands.
-    pub fn with_default_bands() -> Self {
-        Self {
-            enabled: false,
-            preamp_db: 0.0,
-            bands: vec![
-                ParametricBand::new("band-1", ParametricFilterType::LowShelf, 80.0, 0.0, 0.707),
-                ParametricBand::new("band-2", ParametricFilterType::Peak, 250.0, 0.0, 1.414),
-                ParametricBand::new("band-3", ParametricFilterType::Peak, 1000.0, 0.0, 1.414),
-                ParametricBand::new("band-4", ParametricFilterType::Peak, 4000.0, 0.0, 1.414),
-                ParametricBand::new(
-                    "band-5",
-                    ParametricFilterType::HighShelf,
-                    10000.0,
-                    0.0,
-                    0.707,
-                ),
-            ],
-        }
-    }
-
-    /// Computes the maximum combined gain (preamp + max band gain) to detect clipping risk.
-    pub fn max_effective_boost_db(&self) -> f64 {
-        let max_band_gain = self
+        state.bands = state
             .bands
-            .iter()
-            .filter(|b| b.enabled)
-            .map(|b| b.gain_db.max(0.0))
-            .fold(0.0f64, f64::max);
-        self.preamp_db + max_band_gain
-    }
-
-    /// Resets every band to 0.0 dB and the preamp to 0.0 dB.
-    pub fn reset_flat(&mut self) {
-        self.preamp_db = 0.0;
-        for band in &mut self.bands {
-            band.gain_db = 0.0;
-        }
+            .into_iter()
+            .map(ParametricBand::clamped)
+            .collect();
+        Some(state)
     }
 
     /// Parses a text configuration in the EqualizerAPO / AutoEQ / Peace format.
@@ -210,101 +144,18 @@ impl ParametricEqState {
     pub fn parse_equalizer_apo(text: &str) -> Result<Self, DomainError> {
         let mut preamp_db = 0.0;
         let mut bands = Vec::new();
-        let mut band_counter = 1;
-
-        for line in text.lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
-                continue;
-            }
-
-            // 1. Parse Preamp
-            if trimmed.to_lowercase().starts_with("preamp:") {
-                let parts: Vec<&str> = trimmed.split(':').collect();
-                if parts.len() >= 2 {
-                    let val_str = parts[1]
-                        .trim()
-                        .trim_end_matches("dB")
-                        .trim_end_matches("db")
-                        .trim();
-                    if let Ok(val) = val_str.parse::<f64>() {
-                        preamp_db = val.clamp(MIN_PREAMP_DB, MAX_PREAMP_DB);
-                    }
+        for line in text.lines().map(str::trim) {
+            // `Filter ON PK ...` without a colon is read as well.
+            let (key, body) = line.split_once(':').unwrap_or((line, line));
+            let key = key.to_lowercase();
+            if key == "preamp" {
+                let number = body.trim().trim_end_matches(char::is_alphabetic).trim_end();
+                if let Ok(db) = number.parse() {
+                    preamp_db = clamp_preamp(db);
                 }
-                continue;
-            }
-
-            // 2. Parse Filter lines
-            // Examples:
-            // Filter 1: ON PK Fc 31.0 Hz Gain 4.8 dB Q 1.41
-            // Filter: ON LSC Fc 105 Hz Gain 3.5 dB Q 0.71
-            if trimmed.to_lowercase().starts_with("filter") {
-                let colon_pos = trimmed.find(':');
-                let filter_body = if let Some(pos) = colon_pos {
-                    trimmed[pos + 1..].trim()
-                } else {
-                    // No colon, e.g. "Filter ON PK..."
-                    trimmed.strip_prefix("Filter").unwrap_or(trimmed).trim()
-                };
-
-                let tokens: Vec<&str> = filter_body.split_whitespace().collect();
-                if tokens.is_empty() {
-                    continue;
-                }
-
-                let mut enabled = true;
-                let mut filter_type = ParametricFilterType::Peak;
-                let mut freq = 1000.0;
-                let mut gain_db = 0.0;
-                let mut q = 1.414;
-
-                let mut i = 0;
-                while i < tokens.len() {
-                    let token = tokens[i].to_uppercase();
-
-                    if token == "ON" {
-                        enabled = true;
-                        i += 1;
-                    } else if token == "OFF" {
-                        enabled = false;
-                        i += 1;
-                    } else if let Some(ftype) = ParametricFilterType::from_code(&token) {
-                        filter_type = ftype;
-                        i += 1;
-                    } else if token == "FC" && i + 1 < tokens.len() {
-                        if let Ok(f) = tokens[i + 1].parse::<f64>() {
-                            freq = f;
-                        }
-                        i += 2;
-                        // Skip an optional "Hz"
-                        if i < tokens.len() && tokens[i].eq_ignore_ascii_case("hz") {
-                            i += 1;
-                        }
-                    } else if token == "GAIN" && i + 1 < tokens.len() {
-                        if let Ok(g) = tokens[i + 1].parse::<f64>() {
-                            gain_db = g;
-                        }
-                        i += 2;
-                        // Skip an optional "dB"
-                        if i < tokens.len() && tokens[i].eq_ignore_ascii_case("db") {
-                            i += 1;
-                        }
-                    } else if token == "Q" && i + 1 < tokens.len() {
-                        if let Ok(val) = tokens[i + 1].parse::<f64>() {
-                            q = val;
-                        }
-                        i += 2;
-                    } else {
-                        i += 1;
-                    }
-                }
-
-                let band_id = format!("band-{band_counter}");
-                band_counter += 1;
-
-                let mut band = ParametricBand::new(band_id, filter_type, freq, gain_db, q);
-                band.enabled = enabled;
-                bands.push(band);
+            } else if key.starts_with("filter") && !body.trim().is_empty() {
+                let id = format!("band-{}", bands.len() + 1);
+                bands.push(Self::parse_filter(id, body));
             }
         }
 
@@ -319,6 +170,41 @@ impl ParametricEqState {
             preamp_db,
             bands,
         })
+    }
+
+    /// Reads `ON PK Fc 35 Hz Gain 4.8 dB Q 1.41`. Words it does not know, such as the units, are
+    /// skipped, and a value that is missing keeps its default.
+    fn parse_filter(id: String, body: &str) -> ParametricBand {
+        let mut band = ParametricBand {
+            id,
+            filter_type: ParametricFilterType::Peak,
+            freq: 1000.0,
+            gain_db: 0.0,
+            q: 1.414,
+            enabled: true,
+        };
+        let mut words = body.split_whitespace();
+        while let Some(word) = words.next() {
+            let word = word.to_uppercase();
+            let value = match word.as_str() {
+                "ON" | "OFF" => {
+                    band.enabled = word == "ON";
+                    continue;
+                }
+                "FC" => &mut band.freq,
+                "GAIN" => &mut band.gain_db,
+                "Q" => &mut band.q,
+                code => {
+                    band.filter_type =
+                        ParametricFilterType::from_code(code).unwrap_or(band.filter_type);
+                    continue;
+                }
+            };
+            if let Some(Ok(number)) = words.next().map(str::parse) {
+                *value = number;
+            }
+        }
+        band.clamped()
     }
 }
 
@@ -335,104 +221,97 @@ pub struct ParametricEqPreset {
 }
 
 impl ParametricEqPreset {
+    fn new(
+        id: &str,
+        name: &str,
+        description: &str,
+        preamp_db: f64,
+        bands: Vec<ParametricBand>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            description: description.into(),
+            state: ParametricEqState {
+                enabled: true,
+                preamp_db,
+                bands,
+            },
+        }
+    }
+
     pub fn default_presets() -> Vec<Self> {
+        let low_shelf = |id, freq, gain_db, q| {
+            ParametricBand::new(id, ParametricFilterType::LowShelf, freq, gain_db, q)
+        };
+        let peak = |id, freq, gain_db, q| {
+            ParametricBand::new(id, ParametricFilterType::Peak, freq, gain_db, q)
+        };
+        let high_shelf = |id, freq, gain_db, q| {
+            ParametricBand::new(id, ParametricFilterType::HighShelf, freq, gain_db, q)
+        };
+        let mut flat = Self::new(
+            "flat",
+            "Flat",
+            "Neutral, unaltered frequency response.",
+            0.0,
+            vec![
+                low_shelf("band-1", 80.0, 0.0, 0.707),
+                peak("band-2", 250.0, 0.0, 1.414),
+                peak("band-3", 1000.0, 0.0, 1.414),
+                peak("band-4", 4000.0, 0.0, 1.414),
+                high_shelf("band-5", 10000.0, 0.0, 0.707),
+            ],
+        );
+        flat.state.enabled = false;
         vec![
-            Self {
-                id: "flat".into(),
-                name: "Flat".into(),
-                description: "Neutral, unaltered frequency response.".into(),
-                state: ParametricEqState::with_default_bands(),
-            },
-            Self {
-                id: "harman".into(),
-                name: "Harman Target".into(),
-                description: "Punchy bass and a clear top end modelled on the Harman target curve."
-                    .into(),
-                state: ParametricEqState {
-                    enabled: true,
-                    preamp_db: -5.5,
-                    bands: vec![
-                        ParametricBand::new("p1", ParametricFilterType::LowShelf, 105.0, 5.2, 0.71),
-                        ParametricBand::new("p2", ParametricFilterType::Peak, 200.0, -1.5, 1.4),
-                        ParametricBand::new("p3", ParametricFilterType::Peak, 1200.0, -2.0, 1.8),
-                        ParametricBand::new("p4", ParametricFilterType::Peak, 3000.0, 3.5, 2.0),
-                        ParametricBand::new(
-                            "p5",
-                            ParametricFilterType::HighShelf,
-                            8000.0,
-                            -1.0,
-                            0.71,
-                        ),
-                    ],
-                },
-            },
-            Self {
-                id: "vocal-clarity".into(),
-                name: "Vocal Clarity".into(),
-                description:
-                    "Boosts the speech and vocal range (1 kHz - 3.5 kHz) and trims muddy bass."
-                        .into(),
-                state: ParametricEqState {
-                    enabled: true,
-                    preamp_db: -3.0,
-                    bands: vec![
-                        ParametricBand::new(
-                            "p1",
-                            ParametricFilterType::LowShelf,
-                            120.0,
-                            -2.5,
-                            0.71,
-                        ),
-                        ParametricBand::new("p2", ParametricFilterType::Peak, 400.0, -1.0, 1.2),
-                        ParametricBand::new("p3", ParametricFilterType::Peak, 2400.0, 3.0, 1.8),
-                        ParametricBand::new("p4", ParametricFilterType::Peak, 4500.0, 2.0, 2.0),
-                        ParametricBand::new(
-                            "p5",
-                            ParametricFilterType::HighShelf,
-                            10000.0,
-                            1.5,
-                            0.71,
-                        ),
-                    ],
-                },
-            },
-            Self {
-                id: "sub-bass-punch".into(),
-                name: "Sub-Bass Punch".into(),
-                description: "Lifts the lowest registers (30-80 Hz) without clouding the midrange."
-                    .into(),
-                state: ParametricEqState {
-                    enabled: true,
-                    preamp_db: -6.0,
-                    bands: vec![
-                        ParametricBand::new("p1", ParametricFilterType::Peak, 45.0, 5.8, 1.2),
-                        ParametricBand::new("p2", ParametricFilterType::LowShelf, 90.0, 2.5, 0.71),
-                        ParametricBand::new("p3", ParametricFilterType::Peak, 250.0, -2.0, 1.5),
-                        ParametricBand::new("p4", ParametricFilterType::Peak, 1000.0, 0.0, 1.0),
-                        ParametricBand::new(
-                            "p5",
-                            ParametricFilterType::HighShelf,
-                            12000.0,
-                            1.0,
-                            0.71,
-                        ),
-                    ],
-                },
-            },
-            Self {
-                id: "de-esser".into(),
-                name: "De-Esser".into(),
-                description: "Precisely cuts harsh sibilance (s/sh/ch sounds) around 6-8 kHz."
-                    .into(),
-                state: ParametricEqState {
-                    enabled: true,
-                    preamp_db: 0.0,
-                    bands: vec![
-                        ParametricBand::new("p1", ParametricFilterType::Peak, 6200.0, -4.5, 3.5),
-                        ParametricBand::new("p2", ParametricFilterType::Peak, 7800.0, -3.5, 3.0),
-                    ],
-                },
-            },
+            flat,
+            Self::new(
+                "harman",
+                "Harman Target",
+                "Punchy bass and a clear top end modelled on the Harman target curve.",
+                -5.5,
+                vec![
+                    low_shelf("p1", 105.0, 5.2, 0.71),
+                    peak("p2", 200.0, -1.5, 1.4),
+                    peak("p3", 1200.0, -2.0, 1.8),
+                    peak("p4", 3000.0, 3.5, 2.0),
+                    high_shelf("p5", 8000.0, -1.0, 0.71),
+                ],
+            ),
+            Self::new(
+                "vocal-clarity",
+                "Vocal Clarity",
+                "Boosts the speech and vocal range (1 kHz - 3.5 kHz) and trims muddy bass.",
+                -3.0,
+                vec![
+                    low_shelf("p1", 120.0, -2.5, 0.71),
+                    peak("p2", 400.0, -1.0, 1.2),
+                    peak("p3", 2400.0, 3.0, 1.8),
+                    peak("p4", 4500.0, 2.0, 2.0),
+                    high_shelf("p5", 10000.0, 1.5, 0.71),
+                ],
+            ),
+            Self::new(
+                "sub-bass-punch",
+                "Sub-Bass Punch",
+                "Lifts the lowest registers (30-80 Hz) without clouding the midrange.",
+                -6.0,
+                vec![
+                    peak("p1", 45.0, 5.8, 1.2),
+                    low_shelf("p2", 90.0, 2.5, 0.71),
+                    peak("p3", 250.0, -2.0, 1.5),
+                    peak("p4", 1000.0, 0.0, 1.0),
+                    high_shelf("p5", 12000.0, 1.0, 0.71),
+                ],
+            ),
+            Self::new(
+                "de-esser",
+                "De-Esser",
+                "Precisely cuts harsh sibilance (s/sh/ch sounds) around 6-8 kHz.",
+                0.0,
+                vec![peak("p1", 6200.0, -4.5, 3.5), peak("p2", 7800.0, -3.5, 3.0)],
+            ),
         ]
     }
 }

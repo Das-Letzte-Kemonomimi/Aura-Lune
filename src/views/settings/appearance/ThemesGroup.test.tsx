@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { getTranslations } from '../../../i18n';
 import type { ListedTheme } from '../../../types/theme';
 import { fmt } from '../../../utils/fmt';
@@ -34,34 +34,30 @@ function renderGroup() {
   return actions;
 }
 
-const openMenu = (name: string) => {
-  const trigger = screen.getByRole('button', { name: fmt(t.actions, name) });
-  fireEvent.click(trigger);
-  return within(screen.getByRole('menu'));
-};
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 afterEach(cleanup);
 
 describe('ThemesGroup', () => {
   it('exports a theme without selecting it', () => {
     const actions = renderGroup();
-    fireEvent.click(openMenu('Mine').getByRole('menuitem', { name: t.export }));
+    click(fmt(t.export, 'Mine'));
     expect(actions.onExportTheme).toHaveBeenCalledWith(own);
     expect(actions.onSelectTheme).not.toHaveBeenCalled();
   });
 
   it('deletes an own theme after a question', () => {
     const actions = renderGroup();
-    fireEvent.click(openMenu('Mine').getByRole('menuitem', { name: t.delete }));
+    click(fmt(t.delete, 'Mine'));
     expect(actions.onDeleteTheme).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: t.deleteConfirm }));
+    click(t.deleteConfirm);
     expect(actions.onDeleteTheme).toHaveBeenCalledWith(own);
   });
 
   it('restores a built-in theme after a question', () => {
     const actions = renderGroup();
-    fireEvent.click(openMenu('Cyber-Kitsune').getByRole('menuitem', { name: t.restore }));
-    fireEvent.click(screen.getByRole('button', { name: t.restoreConfirm }));
+    click(fmt(t.restore, 'Cyber-Kitsune'));
+    click(t.restoreConfirm);
     expect(actions.onRestoreTheme).toHaveBeenCalledWith(shipped);
     expect(actions.onDeleteTheme).not.toHaveBeenCalled();
   });

@@ -149,3 +149,20 @@ fn a_second_text_at_the_same_time_is_a_translation() {
     // The same text twice is not a translation.
     assert_eq!(lines[1].translation.as_deref(), Some("The moon"));
 }
+
+#[test]
+fn hundredths_may_follow_a_dot_or_a_colon() {
+    for (tag, ms) in [
+        ("00:12.5", 12_500),
+        ("00:12.50", 12_500),
+        ("00:12.345", 12_345),
+        ("00:12:50", 12_500),
+        ("00:12", 12_000),
+    ] {
+        assert_eq!(
+            parse_lrc_content(&format!("[{tag}]one"))[0].time_ms,
+            ms,
+            "{tag}"
+        );
+    }
+}

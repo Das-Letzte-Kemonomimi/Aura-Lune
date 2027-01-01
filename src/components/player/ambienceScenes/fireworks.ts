@@ -1,6 +1,7 @@
+import { rgba, stamp, withStops, type Rgb } from '../canvasArt';
 import { ParticlePool } from '../spectrum/particlePool';
 import { countFor } from './detail';
-import { bakeLight, bakeSprite, createSprites, type Rgb } from './sprites';
+import { bakeLight, bakeSprite, createSprites } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 type Shape = 'round' | 'willow' | 'ring';
@@ -45,17 +46,16 @@ const FLASH_RADIUS = 46;
 const FLASH_FRAMES = 16;
 const BURST_FRAMES = 150;
 
-const rgba = ([red, green, blue]: Rgb, alpha: number) => `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-
 /** A glowing head on the right and a tail that thins out to the left. */
 function paintSpark(ctx: CanvasRenderingContext2D, [core, glow]: readonly [Rgb, Rgb], resolution: number) {
   const tail = -SPARK_LENGTH / 2;
   const head = SPARK_LENGTH / 2 - SPARK_HEIGHT / 2;
-  const gradient = ctx.createLinearGradient(tail, 0, head, 0);
-  gradient.addColorStop(0, rgba(glow, 0));
-  gradient.addColorStop(0.5, rgba(glow, 0.28));
-  gradient.addColorStop(0.9, rgba(glow, 0.8));
-  gradient.addColorStop(1, rgba(core, 1));
+  const gradient = withStops(ctx.createLinearGradient(tail, 0, head, 0), [
+    [0, rgba(glow, 0)],
+    [0.5, rgba(glow, 0.28)],
+    [0.9, rgba(glow, 0.8)],
+    [1, rgba(core, 1)],
+  ]);
   ctx.fillStyle = gradient;
   ctx.shadowColor = rgba(glow, 0.8);
   ctx.shadowBlur = 2.5 * resolution;
@@ -151,26 +151,23 @@ export function fireworksScene(stage: AmbienceStage): AmbienceScene {
 
     for (const r of rockets) {
       step(r, k);
-      const spark = baked.sparks[r.color];
-      if (r.phase === 'rising' && spark) {
+      if (r.phase === 'rising') {
         // Slightly unsteady, and dimmer the closer it is to its burst.
         ctx.globalAlpha = Math.min(1, 0.35 + r.timer / 60);
         ctx.setTransform(0, -resolution, resolution, 0, (r.x + Math.sin(r.y * 0.09) * 0.7) * resolution, r.y * resolution);
-        ctx.drawImage(spark, SPARK_HEIGHT / 2 - SPARK_LENGTH, -SPARK_HEIGHT / 2, SPARK_LENGTH, SPARK_HEIGHT);
+        ctx.drawImage(baked.sparks[r.color], SPARK_HEIGHT / 2 - SPARK_LENGTH, -SPARK_HEIGHT / 2, SPARK_LENGTH, SPARK_HEIGHT);
       }
-      const flash = baked.flashes[r.color];
       const flashAge = BURST_FRAMES - r.timer;
-      if (r.phase === 'burst' && flashAge < FLASH_FRAMES && flash) {
+      if (r.phase === 'burst' && flashAge < FLASH_FRAMES) {
         ctx.setTransform(resolution, 0, 0, resolution, r.x * resolution, r.y * resolution);
         ctx.globalAlpha = 0.3 * (1 - flashAge / FLASH_FRAMES);
-        ctx.drawImage(flash, -FLASH_RADIUS, -FLASH_RADIUS, FLASH_RADIUS * 2, FLASH_RADIUS * 2);
+        stamp(ctx, baked.flashes[r.color], 0, 0, FLASH_RADIUS);
       }
     }
 
     for (let i = 0; i < sparks.capacity; i += 1) {
       const life = sparks.life[i];
-      const sprite = baked.sparks[sparks.color[i]];
-      if (life <= 0 || !sprite) continue;
+      if (life <= 0) continue;
       const vx = sparks.vx[i];
       const vy = sparks.vy[i];
       const speed = Math.max(1, Math.hypot(vx, vy));
@@ -184,10 +181,7 @@ export function fireworksScene(stage: AmbienceStage): AmbienceScene {
       const tail = (speed * (Math.exp(DRAG * seconds) - 1)) / DRAG;
       const along = (resolution * Math.max(0.12, tail / SPARK_LENGTH)) / speed;
       ctx.setTransform(vx * along, vy * along, -vy * across, vx * across, sparks.x[i] * resolution, sparks.y[i] * resolution);
-      ctx.drawImage(sprite, SPARK_HEIGHT / 2 - SPARK_LENGTH, -SPARK_HEIGHT / 2, SPARK_LENGTH, SPARK_HEIGHT);
+      ctx.drawImage(baked.sparks[sparks.color[i]], SPARK_HEIGHT / 2 - SPARK_LENGTH, -SPARK_HEIGHT / 2, SPARK_LENGTH, SPARK_HEIGHT);
     }
-    ctx.globalAlpha = 1;
-    ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
   };
 }

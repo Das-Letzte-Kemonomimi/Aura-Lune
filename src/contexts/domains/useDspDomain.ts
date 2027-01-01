@@ -29,12 +29,13 @@ export function useDspDomain({ player, preferences, library }: UseDspDomainOptio
     showMessage,
     loc,
   });
-  const effects = useAudioMasteringEffects({ status, setStatus, showMessage, loc });
+  const effects = useAudioMasteringEffects({ showMessage, loc });
   const { handleResetBitPerfect, handleTurnOffStage } = useBitPerfectReset({ status, setStatus, showMessage, loc, dsp, effects, audio });
   const { handleApplySignatureProfile } = useSignatureProfiles({
-    engine: status.engine,
+    status,
     setStatus,
     persistDspSettings: dsp.persistDspSettings,
+    setActiveDspVibe: dsp.setActiveDspVibe,
     applyLimiter: effects.applyLimiter,
     applyStereoWidener: effects.applyStereoWidener,
     applyCrossfeed: audio.applyCrossfeed,

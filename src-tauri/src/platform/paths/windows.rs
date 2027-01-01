@@ -8,9 +8,11 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::GUID;
 
-pub(super) const REQUIRES_HANDLE_RELEASE_BEFORE_WRITE: bool = true;
+/// Whether GStreamer holds an exclusive/sharing-locked handle on the open audio file that must be
+/// released (`State::Null`) before modifying tags or renaming the file.
+pub const REQUIRES_HANDLE_RELEASE_BEFORE_WRITE: bool = true;
 
-pub(super) fn home_dir() -> Option<PathBuf> {
+pub fn home_dir() -> Option<PathBuf> {
     if let Some(profile) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(profile));
     }
@@ -21,7 +23,7 @@ pub(super) fn home_dir() -> Option<PathBuf> {
     Some(PathBuf::from(joined))
 }
 
-pub(super) fn app_dirs() -> Vec<PathBuf> {
+pub fn app_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     for var in ["LOCALAPPDATA", "APPDATA"] {
         if let Some(base) = std::env::var_os(var).filter(|v| !v.is_empty()) {
@@ -45,29 +47,32 @@ fn known_folder(id: &GUID) -> Option<PathBuf> {
     path.filter(|s| !s.is_empty()).map(PathBuf::from)
 }
 
-pub(super) fn default_music_dir() -> Option<PathBuf> {
+pub fn default_music_dir() -> Option<PathBuf> {
     known_folder(&FOLDERID_Music).or_else(|| home_dir().map(|h| h.join("Music")))
 }
 
-pub(super) fn song_downloads_dir() -> Option<PathBuf> {
+/// Where downloaded songs go when the user chose no folder.
+pub fn song_downloads_dir() -> Option<PathBuf> {
     default_music_dir().map(|music| music.join(SONG_DOWNLOADS_DIR_NAME))
 }
 
-pub(super) fn default_downloads_dir() -> Option<PathBuf> {
+pub fn default_downloads_dir() -> Option<PathBuf> {
     known_folder(&FOLDERID_Downloads).or_else(|| home_dir().map(|h| h.join("Downloads")))
 }
 
-pub(super) fn default_pictures_dir() -> Option<PathBuf> {
+pub fn default_pictures_dir() -> Option<PathBuf> {
     known_folder(&FOLDERID_Pictures).or_else(|| home_dir().map(|h| h.join("Pictures")))
 }
 
-pub(super) fn log_dir() -> Option<PathBuf> {
+/// Directory of the rotating session and crash logs.
+pub fn log_dir() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .filter(|v| !v.is_empty())
         .or_else(|| std::env::var_os("APPDATA").filter(|v| !v.is_empty()))
         .map(|base| PathBuf::from(base).join(APP_IDENTIFIER).join("logs"))
 }
 
-pub(super) fn system_sample_track_paths() -> &'static [&'static str] {
+/// Places of an installed sample track, looked at before the embedded one is extracted.
+pub fn system_sample_track_paths() -> &'static [&'static str] {
     &[]
 }

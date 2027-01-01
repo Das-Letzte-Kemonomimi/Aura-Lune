@@ -2,7 +2,10 @@
 import summaries from 'virtual:changelog-summaries';
 import type { ReleaseEntry, ReleaseNotes } from './changelogModel';
 
-const noteFiles = import.meta.glob<ReleaseNotes>('../../data/changelog/**/*.json', { import: 'default' });
+const noteFiles: Partial<Record<string, () => Promise<ReleaseNotes>>> = import.meta.glob<ReleaseNotes>(
+  '../../data/changelog/**/*.json',
+  { import: 'default' },
+);
 
 /** Every entry, newest first. The notes of the next release come first, under this build's version. */
 export const releaseEntries: ReleaseEntry[] = [

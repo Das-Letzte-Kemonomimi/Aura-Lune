@@ -524,3 +524,47 @@ fn shuffling_upcoming_songs_keeps_the_played_ones_and_the_playing_one_in_place()
     upcoming.sort_unstable();
     assert_eq!(upcoming, (4..40).collect::<Vec<_>>());
 }
+
+/// A shuffled queue of six songs that plays the third one of its order.
+fn shuffled_queue_in_the_middle() -> PlaybackQueue {
+    let mut q = queue_playing(6, 4);
+    q.set_shuffle(true);
+    q.shuffle_order = vec![4, 1, 5, 0, 3, 2];
+    q.next();
+    q.next();
+    q
+}
+
+fn play_order(q: &PlaybackQueue) -> Vec<&str> {
+    q.shuffle_order
+        .iter()
+        .map(|&i| q.items[i].id.as_str())
+        .collect()
+}
+
+#[test]
+fn cleanups_while_shuffling_follow_the_play_order_and_not_the_rows() {
+    let mut q = shuffled_queue_in_the_middle();
+    assert_eq!(q.cleanup(QueueCleanupAction::RemovePlayed), 2);
+    assert_eq!(play_order(&q), ["q-5", "q-0", "q-3", "q-2"]);
+    assert_eq!(current_id(&q), Some("q-5"));
+
+    let mut q = shuffled_queue_in_the_middle();
+    assert_eq!(q.cleanup(QueueCleanupAction::ClearUpcoming), 3);
+    assert_eq!(play_order(&q), ["q-4", "q-1", "q-5"]);
+    assert_eq!(current_id(&q), Some("q-5"));
+
+    let mut q = shuffled_queue_in_the_middle();
+    assert_eq!(q.cleanup(QueueCleanupAction::ShuffleUpcoming), 3);
+    assert_eq!(play_order(&q)[..3], ["q-4", "q-1", "q-5"]);
+}
+
+#[test]
+fn songs_added_while_shuffling_do_not_bring_the_played_ones_back() {
+    let mut q = shuffled_queue_in_the_middle();
+
+    q.extend(items(9).into_iter().skip(6));
+
+    assert_eq!(play_order(&q)[..3], ["q-4", "q-1", "q-5"]);
+    assert_eq!(q.peek_upcoming(20).len(), 6);
+}

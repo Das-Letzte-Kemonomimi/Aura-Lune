@@ -60,17 +60,27 @@ fn client(base_url: &str, tag: &str) -> CoverArtArchiveClient {
     CoverArtArchiveClient::with_search_base_urls(dir, base_url, base_url)
 }
 
+async fn search(
+    client: &CoverArtArchiveClient,
+    album: &str,
+    artist: &str,
+) -> Vec<metadata::CoverCandidateDto> {
+    client
+        .search_cover_candidates_for_album(album, artist, &Default::default(), None)
+        .await
+}
+
 #[tokio::test]
 async fn ladder_falls_back_to_the_primary_artist() {
     let base_url = spawn_mock(ef_only_for_primary_artist).await;
     let client = client(&base_url, "primary");
 
-    let candidates = client
-        .search_cover_candidates(
-            "ef - a tale of memories. ORIGINAL SOUNDTRACK",
-            "TENMON & Eiichiro Yanagi",
-        )
-        .await;
+    let candidates = search(
+        &client,
+        "ef - a tale of memories. ORIGINAL SOUNDTRACK",
+        "TENMON & Eiichiro Yanagi",
+    )
+    .await;
 
     let best = candidates
         .first()
@@ -85,7 +95,13 @@ async fn short_album_with_multi_artist_still_finds_the_cover() {
     let client = client(&base_url, "short");
 
     let best = client
-        .find_best_cover("ef", "TENMON & Eiichiro Yanagi", None, None)
+        .find_best_cover_for_album(
+            "ef",
+            "TENMON & Eiichiro Yanagi",
+            None,
+            &Default::default(),
+            None,
+        )
         .await
         .expect("typing only `ef` must find the soundtrack");
     assert!(best.title.starts_with("ef - a tale of memories"));
@@ -96,14 +112,18 @@ async fn picker_lists_a_wrong_result_but_auto_pick_rejects_it() {
     let base_url = spawn_mock(unrelated_album_for_everything).await;
     let client = client(&base_url, "wrong");
 
-    let listed = client
-        .search_cover_candidates("Kein Blick zurueck", "In Extremo")
-        .await;
+    let listed = search(&client, "Kein Blick zurueck", "In Extremo").await;
     assert_eq!(listed.len(), 1);
     assert!(listed[0].match_score < metadata::AUTO_ACCEPT_SCORE);
 
     let picked = client
-        .find_best_cover("Kein Blick zurueck", "In Extremo", None, None)
+        .find_best_cover_for_album(
+            "Kein Blick zurueck",
+            "In Extremo",
+            None,
+            &Default::default(),
+            None,
+        )
         .await;
     assert!(
         picked.is_none(),
@@ -249,7 +269,13 @@ async fn single_track_falls_back_to_deezer_when_itunes_misses() {
     let client = client(&base_url, "deezer_song");
 
     let picked = client
-        .find_best_cover("Unknown Album", "Auralune", Some("Kitsune Starlight"), None)
+        .find_best_cover_for_album(
+            "Unknown Album",
+            "Auralune",
+            Some("Kitsune Starlight"),
+            &Default::default(),
+            None,
+        )
         .await
         .expect("Deezer track search should supply cover when iTunes returns no results");
     assert_eq!(picked.full_url, "https://cdn.example/dz/1000.jpg");
@@ -297,8 +323,7 @@ async fn single_flight_dedupes_concurrent_searches_and_wakes_waiters_cleanly() {
     for _ in 0..6 {
         let c = client.clone();
         handles.push(tokio::spawn(async move {
-            c.search_cover_candidates("Single Flight Album", "Auralune")
-                .await
+            search(&c, "Single Flight Album", "Auralune").await
         }));
     }
 
@@ -314,17 +339,14 @@ async fn single_flight_dedupes_concurrent_searches_and_wakes_waiters_cleanly() {
 
     // Dropping an aborted leader mid-flight must not wedge a subsequent caller either.
     let c1 = client.clone();
-    let leader = tokio::spawn(async move {
-        c1.search_cover_candidates("Aborted Album", "Auralune")
-            .await
-    });
+    let leader = tokio::spawn(async move { search(&c1, "Aborted Album", "Auralune").await });
     tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     leader.abort();
     let _ = leader.await;
 
     let recovered = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        client.search_cover_candidates("Aborted Album", "Auralune"),
+        search(&client, "Aborted Album", "Auralune"),
     )
     .await
     .expect("subsequent search after aborted leader must not hang");
@@ -397,26 +419,26 @@ async fn unreachable_store() -> String {
 #[tokio::test]
 async fn only_answering_stores_count_as_a_response() {
     let offline = client(&unreachable_store().await, "offline");
-    offline.search_cover_candidates("Album", "Artist").await;
+    search(&offline, "Album", "Artist").await;
     assert_eq!(offline.answered_requests(), 0);
 
     let base_url = spawn_mock(unrelated_album_for_everything).await;
     let online = client(&base_url, "online");
-    online.search_cover_candidates("Album", "Artist").await;
+    search(&online, "Album", "Artist").await;
     assert!(online.answered_requests() > 0);
 }
 
 #[tokio::test]
 async fn requests_without_an_answer_still_count_as_sent() {
     let offline = client(&unreachable_store().await, "sent_offline");
-    offline.search_cover_candidates("Album", "Artist").await;
+    search(&offline, "Album", "Artist").await;
     assert_eq!(offline.answered_requests(), 0);
     assert!(offline.sent_requests() > 0);
 
     let limiting =
         spawn_mock_with_status("429 Too Many Requests", unrelated_album_for_everything).await;
     let limited = client(&limiting, "sent_limited");
-    limited.search_cover_candidates("Album", "Artist").await;
+    search(&limited, "Album", "Artist").await;
     assert_eq!(limited.answered_requests(), 0);
     assert!(limited.sent_requests() > 0);
 }
@@ -425,11 +447,11 @@ async fn requests_without_an_answer_still_count_as_sent() {
 async fn a_cached_search_sends_nothing() {
     let base_url = spawn_mock(unrelated_album_for_everything).await;
     let client = client(&base_url, "sent_cached");
-    let first = client.search_cover_candidates("Album", "Artist").await;
+    let first = search(&client, "Album", "Artist").await;
     let sent = client.sent_requests();
     assert!(sent > 0);
 
-    let second = client.search_cover_candidates("Album", "Artist").await;
+    let second = search(&client, "Album", "Artist").await;
 
     assert_eq!(second, first);
     assert_eq!(client.sent_requests(), sent);
@@ -441,12 +463,12 @@ async fn own_sent_requests_do_not_include_other_handles() {
     let shared = client(&base_url, "sent_own");
     let own = shared.counting_own_answers();
 
-    shared.search_cover_candidates("Album", "Artist").await;
+    search(&shared, "Album", "Artist").await;
     let sent_by_shared = shared.sent_requests();
     assert!(sent_by_shared > 0);
     assert_eq!(own.sent_requests(), 0);
 
-    own.search_cover_candidates("Another Album", "Artist").await;
+    search(&own, "Another Album", "Artist").await;
     assert!(own.sent_requests() > 0);
     assert_eq!(shared.sent_requests(), sent_by_shared + own.sent_requests());
 }
@@ -454,10 +476,10 @@ async fn own_sent_requests_do_not_include_other_handles() {
 #[tokio::test]
 async fn a_search_that_no_store_answered_is_not_cached() {
     let offline = client(&unreachable_store().await, "uncached_offline");
-    offline.search_cover_candidates("Album", "Artist").await;
+    search(&offline, "Album", "Artist").await;
     let sent = offline.sent_requests();
 
-    offline.search_cover_candidates("Album", "Artist").await;
+    search(&offline, "Album", "Artist").await;
 
     assert!(offline.sent_requests() > sent, "the stores are asked again");
 }
@@ -466,12 +488,12 @@ async fn a_search_that_no_store_answered_is_not_cached() {
 async fn an_answered_search_does_not_vouch_for_the_next_one() {
     let base_url = spawn_mock_refusing_lost().await;
     let client = client(&base_url, "uncached_after_answer");
-    client.search_cover_candidates("Found", "Artist").await;
+    search(&client, "Found", "Artist").await;
     assert!(client.answered_requests() > 0);
 
-    client.search_cover_candidates("Lost", "Artist").await;
+    search(&client, "Lost", "Artist").await;
     let sent = client.sent_requests();
-    client.search_cover_candidates("Lost", "Artist").await;
+    search(&client, "Lost", "Artist").await;
 
     assert!(client.sent_requests() > sent, "the stores are asked again");
 }
@@ -483,10 +505,40 @@ async fn a_handle_made_from_a_handle_counts_for_both() {
     let pass = shared.counting_own_answers();
     let album = pass.counting_own_answers();
 
-    album.search_cover_candidates("Album", "Artist").await;
+    search(&album, "Album", "Artist").await;
 
     assert!(album.sent_requests() > 0);
     assert_eq!(pass.sent_requests(), album.sent_requests());
     assert_eq!(shared.sent_requests(), album.sent_requests());
     assert_eq!(pass.counting_own_answers().sent_requests(), 0);
+}
+
+/// Deezer leaves the large picture empty for some albums.
+fn song_without_the_large_cover(request_line: &str) -> String {
+    if request_line.contains("/search/track") {
+        r#"{"data":[{"title":"Omnia","artist":{"name":"In Extremo"},"album":{"title":"Raue Spree","cover_xl":null,"cover_big":"https://cdn.example/500.jpg","cover_medium":null}}]}"#.to_string()
+    } else {
+        r#"{"results":[]}"#.to_string()
+    }
+}
+
+#[tokio::test]
+async fn a_missing_large_cover_gives_way_to_a_smaller_one() {
+    let base_url = spawn_mock(song_without_the_large_cover).await;
+    let cover = client(&base_url, "null_cover")
+        .find_song_cover("In Extremo", "Omnia")
+        .await
+        .expect("the smaller cover is there");
+    assert_eq!(cover.full_url, "https://cdn.example/500.jpg");
+    assert_eq!(cover.thumbnail_url, "https://cdn.example/500.jpg");
+}
+
+#[tokio::test]
+async fn a_store_over_its_request_limit_has_not_answered() {
+    let base_url =
+        spawn_mock(|_| r#"{"error":{"code":4,"message":"Quota limit exceeded"}}"#.to_string())
+            .await;
+    let client = client(&base_url, "quota");
+    assert!(search(&client, "Album", "Artist").await.is_empty());
+    assert!(client.went_unanswered());
 }

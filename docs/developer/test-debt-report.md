@@ -141,7 +141,7 @@ Not one test failed in every run. The files, by how often they failed in the fiv
 - **`media_protocol::handle_request` (8).** Generic over the Tauri runtime; the same two routes apply. Worth doing first among the open items: it is the boundary between the WebView and the disk.
 - **Desktop integration (11).** The MPRIS handler needs a D-Bus session in the test; the control socket can be driven with a temporary runtime folder, as `waybar_and_ipc_test.rs` does for the status file.
 - **Providers and metadata (13, 14).** `tests/common/mod.rs` in `providers` already has the recording local server; these need fixtures of server answers.
-- **Frontend handlers.** The dialogs with the most handlers that never ran: `StemMixerModal` (15 of 16), `TrackBookmarksModal` (16 of 22), `CoverArtPickerModal` (12 of 14), the command palette's system actions (23 of 29), `QueueRowContextMenu` (15 of 16).
+- **Frontend handlers.** The dialogs with the most handlers that never ran: `StemMixerPanel` (formerly `StemMixerModal`; 15 of 16), `TrackBookmarksModal` (16 of 22), `CoverArtPickerModal` (12 of 14), the command palette's system actions (23 of 29), `QueueRowContextMenu` (15 of 16).
 
 ## Final run
 

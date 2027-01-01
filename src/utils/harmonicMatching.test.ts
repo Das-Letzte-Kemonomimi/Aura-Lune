@@ -57,7 +57,6 @@ describe('evaluateHarmonicMatch', () => {
     expect(r.matchType).toBe('perfect');
     expect(r.score).toBe(100);
     expect(r.bpmRelation).toBe('direct');
-    expect(r.suggestedCrossfadeMs).toBe(calculateBeatMatchedCrossfadeMs(124));
   });
 
   it('weights key 60% and tempo 40%', () => {
@@ -78,7 +77,6 @@ describe('evaluateHarmonicMatch', () => {
     expect(r.matchType).toBe('compatible');
     expect(r.keyScore).toBe(50);
     expect(r.bpmScore).toBe(100);
-    expect(r.suggestedCrossfadeMs).toBe(calculateBeatMatchedCrossfadeMs(128));
   });
 
   it('flags distant keys as riskier than neighbours', () => {

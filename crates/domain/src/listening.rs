@@ -58,6 +58,15 @@ impl EndReason {
     }
 }
 
+/// How and where an event ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlayEnd {
+    /// Wall-clock Unix seconds.
+    pub at: i64,
+    pub position_ms: u64,
+    pub reason: EndReason,
+}
+
 /// One playback tick, as seen by the tracker.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlaybackSample {
@@ -90,13 +99,11 @@ pub struct PlayUpdate {
     pub play_key: String,
     pub track_id: i64,
     pub started_at: i64,
-    /// Set only on the final update of the event.
-    pub ended_at: Option<i64>,
     pub utc_offset_min: i32,
     pub listened_ms: u64,
     pub track_duration_ms: u64,
-    pub end_position_ms: Option<u64>,
-    pub end_reason: Option<EndReason>,
+    /// Set only on the final update of the event.
+    pub end: Option<PlayEnd>,
     pub counted: bool,
     pub seek_count: u32,
     pub pause_count: u32,
@@ -109,8 +116,6 @@ pub struct PlayUpdate {
     pub stems_active: bool,
     /// This snapshot is the first one that reached the play threshold.
     pub became_counted: bool,
-    /// The final snapshot of the event.
-    pub finished: bool,
 }
 
 /// Listened time after which an event counts as a play.
@@ -157,91 +162,52 @@ fn new_play_key(wall_secs: i64, now_ms: u64) -> String {
 #[derive(Debug)]
 struct ActiveEvent {
     play_key: String,
-    queue_item_id: String,
     track_id: i64,
-    /// `None` until the first playing tick, so a track that only sat paused has no start.
-    started_at: Option<i64>,
-    utc_offset_min: i32,
+    /// Wall-clock start and the UTC offset then. `None` until the first playing tick, so a track
+    /// that only sat paused has no start.
+    started: Option<(i64, i32)>,
     listened_ms: u64,
     unflushed_ms: u64,
+    /// The last duration that was known, 0 while none was.
     duration_ms: u64,
-    last_position_ms: u64,
-    last_playing: bool,
     seek_count: u32,
     pause_count: u32,
     counted: bool,
-    shuffle: bool,
-    loop_mode: LoopMode,
-    dsp_engine: String,
-    tempo_ratio: f64,
-    pitch_semitones: f64,
-    eq_enabled: bool,
-    stems_active: bool,
-    outro_ms: u64,
+    /// The latest tick: the context of an event may change while its track plays.
+    last: PlaybackSample,
 }
 
 impl ActiveEvent {
-    fn open(sample: &PlaybackSample, queue_item_id: String, track_id: i64) -> Self {
-        let mut event = Self {
+    fn open(sample: &PlaybackSample, track_id: i64) -> Self {
+        Self {
             play_key: new_play_key(sample.wall_secs, sample.now_ms),
-            queue_item_id,
             track_id,
-            started_at: None,
-            utc_offset_min: sample.utc_offset_min,
+            started: None,
             listened_ms: 0,
             unflushed_ms: 0,
             duration_ms: sample.duration_ms,
-            last_position_ms: sample.position_ms,
-            last_playing: sample.playing,
             seek_count: 0,
             pause_count: 0,
             counted: false,
-            shuffle: sample.shuffle,
-            loop_mode: sample.loop_mode,
-            dsp_engine: sample.dsp_engine.clone(),
-            tempo_ratio: sample.tempo_ratio,
-            pitch_semitones: sample.pitch_semitones,
-            eq_enabled: sample.eq_enabled,
-            stems_active: sample.stems_active,
-            outro_ms: sample.outro_ms,
-        };
-        event.copy_context(sample);
-        event
-    }
-
-    /// Context that may change while a track plays: the latest values win.
-    fn copy_context(&mut self, sample: &PlaybackSample) {
-        if sample.duration_ms > 0 {
-            self.duration_ms = sample.duration_ms;
+            last: sample.clone(),
         }
-        self.shuffle = sample.shuffle;
-        self.loop_mode = sample.loop_mode;
-        self.dsp_engine.clone_from(&sample.dsp_engine);
-        self.tempo_ratio = sample.tempo_ratio;
-        self.pitch_semitones = sample.pitch_semitones;
-        self.eq_enabled = sample.eq_enabled;
-        self.stems_active = sample.stems_active;
-        self.outro_ms = sample.outro_ms;
     }
 
     fn near_end(&self) -> bool {
         let mut from = completed_position_ms(self.duration_ms);
-        if self.outro_ms > 0 {
+        if self.last.outro_ms > 0 {
             // The last sample before the change can be one tick old.
             let moves_on = self
                 .duration_ms
-                .saturating_sub(self.outro_ms + MAX_TICK_GAP_MS);
+                .saturating_sub(self.last.outro_ms + MAX_TICK_GAP_MS);
             from = from.min(moves_on);
         }
-        self.duration_ms > 0 && self.last_position_ms >= from
+        self.duration_ms > 0 && self.last.position_ms >= from
     }
 
-    fn snapshot(
-        &mut self,
-        ended: Option<(i64, EndReason)>,
-        became_counted: bool,
-    ) -> Option<PlayUpdate> {
-        let started_at = self.started_at?;
+    /// What to store of the event now: nothing before any of it was heard.
+    fn snapshot(&mut self, end: Option<PlayEnd>, became_counted: bool) -> Option<PlayUpdate> {
+        let (started_at, utc_offset_min) = self.started?;
         if self.listened_ms == 0 {
             return None;
         }
@@ -250,24 +216,21 @@ impl ActiveEvent {
             play_key: self.play_key.clone(),
             track_id: self.track_id,
             started_at,
-            ended_at: ended.map(|(at, _)| at),
-            utc_offset_min: self.utc_offset_min,
+            utc_offset_min,
             listened_ms: self.listened_ms,
             track_duration_ms: self.duration_ms,
-            end_position_ms: ended.map(|_| self.last_position_ms),
-            end_reason: ended.map(|(_, reason)| reason),
+            end,
             counted: self.counted,
             seek_count: self.seek_count,
             pause_count: self.pause_count,
-            shuffle: self.shuffle,
-            loop_mode: self.loop_mode,
-            dsp_engine: self.dsp_engine.clone(),
-            tempo_ratio: self.tempo_ratio,
-            pitch_semitones: self.pitch_semitones,
-            eq_enabled: self.eq_enabled,
-            stems_active: self.stems_active,
+            shuffle: self.last.shuffle,
+            loop_mode: self.last.loop_mode,
+            dsp_engine: self.last.dsp_engine.clone(),
+            tempo_ratio: self.last.tempo_ratio,
+            pitch_semitones: self.last.pitch_semitones,
+            eq_enabled: self.last.eq_enabled,
+            stems_active: self.last.stems_active,
             became_counted,
-            finished: ended.is_some(),
         })
     }
 }
@@ -296,60 +259,52 @@ impl ListeningTracker {
         let elapsed = raw_delta.min(MAX_TICK_GAP_MS);
         let mut out = Vec::new();
 
-        let (Some(item_id), Some(track_id)) = (sample.queue_item_id.as_ref(), sample.track_id)
-        else {
+        let Some(track_id) = sample.track_id.filter(|_| sample.queue_item_id.is_some()) else {
             out.extend(self.finish_active(sample.wall_secs, None));
             return out;
         };
 
-        let same_item = self
-            .active
-            .as_ref()
-            .is_some_and(|a| a.queue_item_id == *item_id && a.track_id == track_id);
-        if same_item {
-            let restarted = self.active.as_ref().is_some_and(|a| {
-                a.near_end()
-                    && sample.position_ms < LOOP_RESTART_MAX_POS_MS
-                    && sample.position_ms < a.last_position_ms
-            });
-            if restarted {
+        if let Some(active) = &self.active {
+            let same_item =
+                active.track_id == track_id && active.last.queue_item_id == sample.queue_item_id;
+            let restarted = active.near_end()
+                && sample.position_ms < LOOP_RESTART_MAX_POS_MS
+                && sample.position_ms < active.last.position_ms;
+            if !same_item {
+                out.extend(self.finish_active(sample.wall_secs, None));
+            } else if restarted {
                 out.extend(self.finish_active(sample.wall_secs, Some(EndReason::Completed)));
             }
-        } else {
-            out.extend(self.finish_active(sample.wall_secs, None));
         }
-
         let Some(active) = self.active.as_mut() else {
             // A fresh event: this tick only anchors it, so no time is credited yet.
-            self.active = Some(ActiveEvent::open(sample, item_id.clone(), track_id));
+            self.active = Some(ActiveEvent::open(sample, track_id));
             return out;
         };
 
-        let jump = active.last_position_ms.abs_diff(sample.position_ms);
+        let jump = active.last.position_ms.abs_diff(sample.position_ms);
         if jump > raw_delta + SEEK_JUMP_SLACK_MS {
             active.seek_count += 1;
         }
-        if active.last_playing && !sample.playing {
+        if active.last.playing && !sample.playing {
             active.pause_count += 1;
         }
-        active.copy_context(sample);
-        active.last_position_ms = sample.position_ms;
-        active.last_playing = sample.playing;
+        if sample.duration_ms > 0 {
+            active.duration_ms = sample.duration_ms;
+        }
+        active.last.clone_from(sample);
 
         if sample.playing {
-            if active.started_at.is_none() {
-                active.started_at = Some(sample.wall_secs);
-                active.utc_offset_min = sample.utc_offset_min;
-            }
+            active
+                .started
+                .get_or_insert((sample.wall_secs, sample.utc_offset_min));
             active.listened_ms += elapsed;
             active.unflushed_ms += elapsed;
         }
 
         let became_counted =
             !active.counted && active.listened_ms >= play_threshold_ms(active.duration_ms);
-        if became_counted {
-            active.counted = true;
-        }
+        active.counted |= became_counted;
         if became_counted || active.unflushed_ms >= FLUSH_EVERY_MS {
             out.extend(active.snapshot(None, became_counted));
         }
@@ -367,16 +322,18 @@ impl ListeningTracker {
     /// Closes the open event; `reason = None` classifies it from its position and listened time.
     fn finish_active(&mut self, wall_secs: i64, reason: Option<EndReason>) -> Option<PlayUpdate> {
         let mut active = self.active.take()?;
+        let position_ms = active.last.position_ms;
         let reason = reason.unwrap_or_else(|| {
             if active.near_end() {
                 return EndReason::Completed;
             }
-            classify_end(
-                active.last_position_ms,
-                active.listened_ms,
-                active.duration_ms,
-            )
+            classify_end(position_ms, active.listened_ms, active.duration_ms)
         });
-        active.snapshot(Some((wall_secs, reason)), false)
+        let end = PlayEnd {
+            at: wall_secs,
+            position_ms,
+            reason,
+        };
+        active.snapshot(Some(end), false)
     }
 }

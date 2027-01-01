@@ -6,7 +6,7 @@ import type { LyricReadings } from './lyricReadings';
 import type { LyricLineDto } from './lyricsStore';
 import { textWeight } from './lyricsTiming';
 
-export interface VocalStretch {
+interface VocalStretch {
   start_ms: number;
   end_ms: number;
 }
@@ -205,7 +205,7 @@ function placeOnVocals(
   chosen.reverse();
   return lines.map((line, i) => {
     const startMs = starts[chosen[i]].ms;
-    const nextMs = chosen[i + 1] === undefined ? Infinity : starts[chosen[i + 1]].ms;
+    const nextMs = i === last ? Infinity : starts[chosen[i + 1]].ms;
     const lastSung = stretches.findLast((stretch) => stretch.start_ms < nextMs && stretch.end_ms > startMs);
     const endMs = lastSung && lastSung.end_ms < nextMs ? lastSung.end_ms : null;
     return timedLine(line, startMs, endMs);

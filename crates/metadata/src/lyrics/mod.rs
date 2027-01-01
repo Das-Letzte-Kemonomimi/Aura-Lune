@@ -19,7 +19,7 @@ pub use local::{find_embedded_lyrics, find_local_lrc, find_local_lyrics};
 pub use lrc::parse_lrc_content;
 pub use lrclib::{LrclibAnswer, LrclibClient};
 
-use cache::{CachedLyrics, LyricsCacheKey, lyrics_cache};
+use cache::{CachedLyrics, LYRICS_CACHE, LyricsCacheKey};
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 use std::time::Instant;
@@ -77,10 +77,10 @@ pub async fn fetch_lyrics_online_or_local(
     }
 
     let cache_key = LyricsCacheKey::new(artist, title, album, duration_sec);
-    if let Ok(mut guard) = lyrics_cache().lock()
+    if let Ok(mut guard) = LYRICS_CACHE.lock()
         && let Some(cached) = guard.get(&cache_key, Instant::now())
     {
-        return cached;
+        return cached.lyrics;
     }
 
     // One client for the whole process (connection pool) instead of a new one per track.
@@ -95,13 +95,11 @@ pub async fn fetch_lyrics_online_or_local(
 
     // An incomplete answer (the search failed) is asked for again next time.
     if answer.complete
-        && let Ok(mut guard) = lyrics_cache().lock()
+        && let Ok(mut guard) = LYRICS_CACHE.lock()
     {
-        let entry = match &answer.lyrics {
-            Some(dto) => CachedLyrics::Hit(dto.clone()),
-            None => CachedLyrics::NegativeMiss {
-                cached_at: Instant::now(),
-            },
+        let entry = CachedLyrics {
+            lyrics: answer.lyrics.clone(),
+            cached_at: Instant::now(),
         };
         guard.insert(cache_key, entry);
     }

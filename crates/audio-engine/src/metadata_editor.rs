@@ -1,9 +1,7 @@
-use crate::TagError;
-use crate::tag_file::save_tags;
+use crate::{TagError, tag_file};
 use domain::genre::{join_genres, split_genres};
 use domain::release_year::release_year;
 use lofty::file::{TaggedFile, TaggedFileExt};
-use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey, ItemValue, Tag, TagItem, TagType};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -28,51 +26,24 @@ pub struct TrackMetadataFullDto {
 
 /// Reads a file's full metadata with lofty.
 pub fn read_track_metadata(path: &str) -> Result<TrackMetadataFullDto, TagError> {
-    let tagged_file = Probe::open(path)
-        .map_err(|e| TagError::Open {
-            path: path.to_string(),
-            message: e.to_string(),
-        })?
-        .read()
-        .map_err(|e| TagError::Read(e.to_string()))?;
-
-    let tag = match tagged_file.primary_tag() {
-        Some(primary) => primary,
-        None => match tagged_file.first_tag() {
-            Some(first) => first,
-            None => {
-                return Ok(TrackMetadataFullDto::default());
-            }
-        },
+    let file = tag_file::open(Path::new(path))?;
+    let Some(tag) = tag_file::main_tag(&file) else {
+        return Ok(TrackMetadataFullDto::default());
     };
-
-    let title = tag.title().map(|s| s.to_string()).unwrap_or_default();
-    let artist = tag.artist().map(|s| s.to_string()).unwrap_or_default();
-    let album = tag.album().map(|s| s.to_string());
-    let genre = join_genres(tag.get_strings(ItemKey::Genre));
-    let composer = join_genres(tag.get_strings(ItemKey::Composer));
-    let year = tag_year(tag);
-    let track_no = tag.track();
-    let track_total = tag.track_total();
-    let disc_no = tag.disk();
-    let disc_total = tag.disk_total();
-    let comment = tag.comment().map(|s| s.to_string());
-
-    let album_artist = tag.get_string(ItemKey::AlbumArtist).map(|s| s.to_string());
-
+    let text = |key| tag.get_string(key).map(str::to_string);
     Ok(TrackMetadataFullDto {
-        title,
-        artist,
-        album,
-        album_artist,
-        year,
-        genre,
-        composer,
-        track_no,
-        track_total,
-        disc_no,
-        disc_total,
-        comment,
+        title: text(ItemKey::TrackTitle).unwrap_or_default(),
+        artist: text(ItemKey::TrackArtist).unwrap_or_default(),
+        album: text(ItemKey::AlbumTitle),
+        album_artist: text(ItemKey::AlbumArtist),
+        year: tag_year(tag),
+        genre: join_genres(tag.get_strings(ItemKey::Genre)),
+        composer: join_genres(tag.get_strings(ItemKey::Composer)),
+        track_no: tag.track(),
+        track_total: tag.track_total(),
+        disc_no: tag.disk(),
+        disc_total: tag.disk_total(),
+        comment: text(ItemKey::Comment),
     })
 }
 
@@ -145,28 +116,20 @@ fn apply_edits(tag: &mut Tag, meta: &TrackMetadataFullDto) {
 
     write_year(tag, meta.year);
 
-    if meta.track_no != tag.track() {
-        match meta.track_no {
-            Some(number) => tag.set_track(number),
-            None => tag.remove_track(),
-        }
-    }
-    if meta.track_total != tag.track_total() {
-        match meta.track_total {
-            Some(total) => tag.set_track_total(total),
-            None => tag.remove_track_total(),
-        }
-    }
-    if meta.disc_no != tag.disk() {
-        match meta.disc_no {
-            Some(number) => tag.set_disk(number),
-            None => tag.remove_disk(),
-        }
-    }
-    if meta.disc_total != tag.disk_total() {
-        match meta.disc_total {
-            Some(total) => tag.set_disk_total(total),
-            None => tag.remove_disk_total(),
+    let numbers = [
+        (ItemKey::TrackNumber, tag.track(), meta.track_no),
+        (ItemKey::TrackTotal, tag.track_total(), meta.track_total),
+        (ItemKey::DiscNumber, tag.disk(), meta.disc_no),
+        (ItemKey::DiscTotal, tag.disk_total(), meta.disc_total),
+    ];
+    for (key, current, edited) in numbers {
+        match edited {
+            // The file may spell the number differently ("01").
+            _ if edited == current => {}
+            Some(number) => {
+                tag.insert_text(key, number.to_string());
+            }
+            None => tag.remove_key(key),
         }
     }
 }
@@ -180,13 +143,8 @@ fn can_save_year(file: &TaggedFile, kind: TagType) -> bool {
 
 /// Writes the modified tags to the audio file.
 pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(), TagError> {
-    let mut tagged_file = Probe::open(path)
-        .map_err(|e| TagError::Open {
-            path: path.to_string(),
-            message: e.to_string(),
-        })?
-        .read()
-        .map_err(|e| TagError::Read(e.to_string()))?;
+    let path = Path::new(path);
+    let mut tagged_file = tag_file::open(path)?;
 
     if let Some(primary) = tagged_file.primary_tag_mut() {
         apply_edits(primary, meta);
@@ -206,8 +164,5 @@ pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(
         }
     }
 
-    save_tags(&tagged_file, Path::new(path)).map_err(|e| TagError::Write {
-        path: path.to_string(),
-        message: e.to_string(),
-    })
+    tag_file::save_tags(&tagged_file, path)
 }

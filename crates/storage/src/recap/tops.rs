@@ -1,14 +1,14 @@
 //! Recap top lists (tracks, artists, albums, genres) with rank movement against the previous period.
 
 use super::dto::{RecapTopsDto, TopItemDto};
-use super::genres::{GENRE_SQL, ranked_genres};
+use super::genres::ranked_genres;
+use super::share;
 use crate::StorageError;
 use crate::sql_helpers::{ARTIST_NAME, PRIMARY_ARTIST_JOIN, own_cover_sql};
 use domain::album_grouping::UNKNOWN_ALBUM;
 use domain::playlist::TrackCoverRef;
 use domain::recap_range::ResolvedRange;
-use sqlx::sqlite::SqliteRow;
-use sqlx::{Row, SqliteConnection};
+use sqlx::{FromRow, Row, SqliteConnection};
 use std::collections::HashMap;
 
 const TOP_LIMIT: usize = 10;
@@ -20,7 +20,6 @@ enum Kind {
     Track,
     Artist,
     Album,
-    Genre,
 }
 
 impl Kind {
@@ -93,7 +92,6 @@ impl Kind {
                 GROUP BY a.id
                 "#
             ),
-            Kind::Genre => GENRE_SQL.to_string(),
         }
     }
 }
@@ -101,57 +99,37 @@ impl Kind {
 /// Plays first, then listening time, then a stable key.
 const RANK_ORDER: &str = "plays DESC, ms DESC, key ASC";
 
-/// The ranked rows of the window: the first `TOP_LIMIT`, or every genre, ordered by listening time.
+/// The first `TOP_LIMIT` rows of the window.
 async fn ranked(
     conn: &mut SqliteConnection,
     kind: Kind,
     from: i64,
     to: i64,
 ) -> Result<Vec<(String, TopItemDto)>, StorageError> {
-    if matches!(kind, Kind::Genre) {
-        return ranked_genres(conn, from, to).await;
-    }
-    let sql = format!("{} ORDER BY {RANK_ORDER} LIMIT {TOP_LIMIT};", kind.sql());
+    // The key is an id for tracks and albums, and text for artists.
+    let sql = format!(
+        "SELECT *, CAST(key AS TEXT) AS key_text FROM ({})
+         ORDER BY {RANK_ORDER} LIMIT {TOP_LIMIT};",
+        kind.sql()
+    );
     let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(from)
         .bind(to)
-        .fetch_all(&mut *conn)
+        .fetch_all(conn)
         .await?;
     rows.iter()
         .map(|row| {
-            let key = row_key(row)?;
-            let own_cover = match row.try_get("own_cover_of")? {
-                Some(track_id) => Some(TrackCoverRef {
+            let mut item = TopItemDto::from_row(row)?;
+            if let Some(track_id) = row.try_get("own_cover_of")? {
+                item.own_cover = Some(TrackCoverRef {
                     track_id,
                     modified_time: row.try_get("modified_time")?,
                     file_size: row.try_get("file_size")?,
-                }),
-                None => None,
-            };
-            let item = TopItemDto {
-                id: row.try_get("id")?,
-                name: row.try_get("name")?,
-                subtitle: row.try_get("subtitle")?,
-                plays: row.try_get("plays")?,
-                listened_ms: row.try_get("ms")?,
-                share: 0.0,
-                prev_rank: None,
-                album_id: row.try_get("album_id")?,
-                cover_path: row.try_get("cover_path")?,
-                own_cover,
-            };
-            Ok((key, item))
+                });
+            }
+            Ok((row.try_get("key_text")?, item))
         })
-        .collect::<Result<_, sqlx::Error>>()
-        .map_err(StorageError::from)
-}
-
-/// The key is an integer id for tracks and albums, text otherwise.
-fn row_key(row: &SqliteRow) -> Result<String, sqlx::Error> {
-    match row.try_get::<String, _>("key") {
-        Ok(text) => Ok(text),
-        Err(_) => Ok(row.try_get::<i64, _>("key")?.to_string()),
-    }
+        .collect()
 }
 
 /// Where the items with these keys ranked in the window; those not in it are left out.
@@ -162,30 +140,35 @@ async fn ranks_of(
     from: i64,
     to: i64,
 ) -> Result<HashMap<String, u32>, StorageError> {
-    if matches!(kind, Kind::Genre) {
-        return Ok(ranked_genres(conn, from, to)
-            .await?
-            .into_iter()
-            .zip(1..)
-            .map(|((key, _), rank)| (key, rank))
-            .collect());
-    }
     let sql = format!(
-        "SELECT key, rank FROM (
+        "SELECT CAST(key AS TEXT), rank FROM (
              SELECT key, ROW_NUMBER() OVER (ORDER BY {RANK_ORDER}) AS rank FROM ({})
          ) WHERE CAST(key AS TEXT) IN (SELECT value FROM json_each(?3));",
         kind.sql()
     );
-    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+    let ranks: Vec<(String, u32)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(from)
         .bind(to)
         .bind(serde_json::to_string(keys)?)
-        .fetch_all(&mut *conn)
+        .fetch_all(conn)
         .await?;
-    rows.iter()
-        .map(|row| Ok((row_key(row)?, row.try_get("rank")?)))
-        .collect::<Result<_, sqlx::Error>>()
-        .map_err(StorageError::from)
+    Ok(ranks.into_iter().collect())
+}
+
+/// The list with the share of the listening time and the earlier rank of each item.
+fn finished(
+    items: impl IntoIterator<Item = (String, TopItemDto)>,
+    previous: &HashMap<String, u32>,
+    total_ms: i64,
+) -> Vec<TopItemDto> {
+    items
+        .into_iter()
+        .map(|(key, item)| TopItemDto {
+            share: share(item.listened_ms, total_ms),
+            prev_rank: previous.get(&key).copied(),
+            ..item
+        })
+        .collect()
 }
 
 async fn top_list(
@@ -193,7 +176,7 @@ async fn top_list(
     kind: Kind,
     range: &ResolvedRange,
     total_ms: i64,
-) -> Result<(Vec<TopItemDto>, i64), StorageError> {
+) -> Result<Vec<TopItemDto>, StorageError> {
     let current = ranked(conn, kind, range.from, range.to).await?;
     let keys: Vec<&str> = current.iter().map(|(key, _)| key.as_str()).collect();
     let previous = if range.has_previous() && !keys.is_empty() {
@@ -201,24 +184,7 @@ async fn top_list(
     } else {
         HashMap::new()
     };
-
-    let rest_ms = current
-        .iter()
-        .skip(TOP_LIMIT)
-        .map(|(_, item)| item.listened_ms)
-        .sum();
-    let top = current
-        .into_iter()
-        .take(TOP_LIMIT)
-        .map(|(key, mut item)| {
-            if total_ms > 0 {
-                item.share = item.listened_ms as f64 / total_ms as f64;
-            }
-            item.prev_rank = previous.get(&key).copied();
-            item
-        })
-        .collect();
-    Ok((top, rest_ms))
+    Ok(finished(current, &previous, total_ms))
 }
 
 pub(super) async fn recap_tops(
@@ -226,12 +192,23 @@ pub(super) async fn recap_tops(
     range: &ResolvedRange,
     total_ms: i64,
 ) -> Result<RecapTopsDto, StorageError> {
-    let (genres, genres_other_ms) = top_list(conn, Kind::Genre, range, total_ms).await?;
+    let mut genres = ranked_genres(conn, range.from, range.to).await?;
+    let others = genres.split_off(genres.len().min(TOP_LIMIT));
+    let previous_genres = if range.has_previous() && !genres.is_empty() {
+        ranked_genres(conn, range.prev_from, range.prev_to).await?
+    } else {
+        Vec::new()
+    };
+    let genre_ranks = previous_genres
+        .into_iter()
+        .zip(1..)
+        .map(|((key, _), rank)| (key, rank))
+        .collect();
     Ok(RecapTopsDto {
-        tracks: top_list(conn, Kind::Track, range, total_ms).await?.0,
-        artists: top_list(conn, Kind::Artist, range, total_ms).await?.0,
-        albums: top_list(conn, Kind::Album, range, total_ms).await?.0,
-        genres,
-        genres_other_ms,
+        tracks: top_list(conn, Kind::Track, range, total_ms).await?,
+        artists: top_list(conn, Kind::Artist, range, total_ms).await?,
+        albums: top_list(conn, Kind::Album, range, total_ms).await?,
+        genres: finished(genres, &genre_ranks, total_ms),
+        genres_other_ms: others.iter().map(|(_, item)| item.listened_ms).sum(),
     })
 }

@@ -4,26 +4,26 @@ import { cssVars } from '../../utils/cssVars';
 import { textTones } from '../ui/tones';
 import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
+import { HeatLegend, type HeatLegendWords } from './HeatLegend';
 import { HEAT_OPACITY, defaultFormat, type ChartBaseProps } from './chartTypes';
-import { calendarCells, intensityLevel, maxOf } from './scale';
+import { calendarCells, intensityLevel, maxOf, type CalendarCell } from './scale';
 
-export interface CalendarHeatmapProps extends ChartBaseProps {
+interface CalendarHeatmapProps extends ChartBaseProps {
   /** Listening per local day; days that are missing count as silent. */
   days: readonly { date: string; ms: number }[];
   /** First and last day to draw, `YYYY-MM-DD` (a month or a whole year). */
   start: string;
   end: string;
   /** The days that belong to the data (inclusive): squares outside them are drawn as faint, empty placeholders. */
-  activeFrom?: string;
-  activeTo?: string;
-  /** Seven short weekday names, Monday first; every other row is labelled. Without them the rows are unlabelled. */
-  weekdayLabels?: readonly string[];
-  /** Readable form of a `YYYY-MM-DD` date for the tooltip; the raw date is shown without it. */
-  formatDay?: (date: string) => string;
-  /** Short month name for a `YYYY-MM-DD` date; month labels are skipped without it. */
-  monthLabel?: (date: string) => string;
-  /** Words for the ends of the "less to more" legend; the legend is skipped without them. */
-  legend?: { less: string; more: string };
+  activeFrom: string;
+  activeTo: string;
+  /** Seven short weekday names, Monday first; every other row is labelled. */
+  weekdayLabels: readonly string[];
+  /** Readable form of a `YYYY-MM-DD` date for the tooltip. */
+  formatDay: (date: string) => string;
+  /** Short month name for a `YYYY-MM-DD` date. */
+  monthLabel: (date: string) => string;
+  legend: HeatLegendWords;
 }
 
 const CELL = 9;
@@ -36,6 +36,19 @@ const COLUMN_PX = 26;
 /** A month label needs about this many columns of room before the next one. */
 const MONTH_LABEL_COLUMNS = 3;
 const LABELLED_ROWS = [0, 2, 4];
+
+/** The first day of each month that gets a label: where the month starts, unless the last label is too close. */
+function monthMarks(grid: readonly CalendarCell[]): CalendarCell[] {
+  const starts = grid.filter((cell, i) => i === 0 || cell.date.slice(0, 7) !== grid[i - 1].date.slice(0, 7));
+  const marks: CalendarCell[] = [];
+  for (const cell of starts) {
+    const previous = marks.at(-1);
+    if (!previous || cell.col - previous.col >= MONTH_LABEL_COLUMNS) marks.push(cell);
+    // A first, partial month yields to the month that follows it; later labels just skip.
+    else if (marks.length === 1) marks[0] = cell;
+  }
+  return marks;
+}
 
 /** A GitHub-style grid of days: one column per week, Monday at the top, with weekday and month labels. */
 export const CalendarHeatmap = React.memo(function CalendarHeatmap({
@@ -54,104 +67,54 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
   monthLabel,
   legend,
 }: CalendarHeatmapProps) {
-  const { grid, byDate, max } = useMemo(() => {
-    const lookup = new Map(days.map((d) => [d.date, d.ms]));
-    return { grid: calendarCells(start, end), byDate: lookup, max: maxOf(days.map((d) => d.ms)) };
-  }, [days, start, end]);
-  const columns = grid.length > 0 ? grid[grid.length - 1].col + 1 : 0;
-  const offsetX = weekdayLabels ? WEEKDAY_W : 0;
-  const offsetY = monthLabel ? MONTH_H : 0;
-
-  // One label where a new month starts, unless the previous label is too close.
-  const monthMarks = useMemo(() => {
-    if (!monthLabel) return [];
-    const marks: { col: number; text: string }[] = [];
-    let lastMonth = '';
-    for (const cell of grid) {
-      const month = cell.date.slice(0, 7);
-      if (month === lastMonth) continue;
-      lastMonth = month;
-      const previous = marks[marks.length - 1];
-      if (previous && cell.col - previous.col < MONTH_LABEL_COLUMNS) {
-        // A first, partial month yields to the month that follows it; later labels just skip.
-        if (marks.length === 1) marks[0] = { col: cell.col, text: monthLabel(cell.date) };
-        continue;
-      }
-      marks.push({ col: cell.col, text: monthLabel(cell.date) });
-    }
-    return marks;
-  }, [grid, monthLabel]);
+  const byDate = useMemo(() => new Map(days.map((d) => [d.date, d.ms])), [days]);
+  const grid = useMemo(() => calendarCells(start, end), [start, end]);
+  const months = useMemo(() => monthMarks(grid), [grid]);
+  const max = maxOf(days.map((d) => d.ms));
+  const columns = (grid.at(-1)?.col ?? 0) + 1;
 
   return (
     <ChartFrame hover="lift" className={cn(textTones[tone], className)}>
       <svg
-        viewBox={`0 0 ${offsetX + Math.max(1, columns) * STEP} ${offsetY + 7 * STEP}`}
+        viewBox={`0 0 ${WEEKDAY_W + columns * STEP} ${MONTH_H + 7 * STEP}`}
         className="h-auto w-full"
         style={{
-          maxWidth: `${Math.max(1, columns) * COLUMN_PX + (offsetX ? WEEKDAY_W * 2 : 0)}px`,
+          maxWidth: `${columns * COLUMN_PX + WEEKDAY_W * 2}px`,
           ...cssVars({ '--stagger': '12ms' }),
         }}
         aria-hidden="true"
       >
-        {monthMarks.map((mark) => (
-          <text key={mark.col} x={offsetX + mark.col * STEP} y={7} className="fill-fg-muted" fontSize={7}>
-            {mark.text}
+        {months.map(({ col, date }) => (
+          <text key={col} x={WEEKDAY_W + col * STEP} y={7} className="fill-fg-muted" fontSize={7}>
+            {monthLabel(date)}
           </text>
         ))}
-        {weekdayLabels &&
-          LABELLED_ROWS.map((row) => (
-            <text key={row} x={0} y={offsetY + row * STEP + CELL - 1} className="fill-fg-muted" fontSize={7}>
-              {weekdayLabels[row] ?? ''}
-            </text>
-          ))}
-        {grid.map((cell) => {
-          if ((activeFrom !== undefined && cell.date < activeFrom) || (activeTo !== undefined && cell.date > activeTo)) {
-            return (
-              <rect
-                key={cell.date}
-                x={offsetX + cell.col * STEP}
-                y={offsetY + cell.row * STEP}
-                width={CELL}
-                height={CELL}
-                rx={2}
-                className="chart-mark chart-mark-fade fill-fg-muted"
-                style={cssVars({ '--i': cell.col })}
-                fillOpacity={0.1}
-              />
-            );
-          }
-          const ms = byDate.get(cell.date) ?? 0;
+        {LABELLED_ROWS.map((row) => (
+          <text key={row} x={0} y={MONTH_H + row * STEP + CELL - 1} className="fill-fg-muted" fontSize={7}>
+            {weekdayLabels[row]}
+          </text>
+        ))}
+        {grid.map(({ date, col, row }) => {
+          const isActive = date >= activeFrom && date <= activeTo;
+          const ms = byDate.get(date) ?? 0;
           return (
             <rect
-              key={cell.date}
-              x={offsetX + cell.col * STEP}
-              y={offsetY + cell.row * STEP}
+              key={date}
+              x={WEEKDAY_W + col * STEP}
+              y={MONTH_H + row * STEP}
               width={CELL}
               height={CELL}
               rx={2}
-              fill="currentColor"
-              fillOpacity={HEAT_OPACITY[intensityLevel(ms, max)]}
-              className="chart-mark chart-mark-fade"
-              style={cssVars({ '--i': cell.col })}
-              data-tip={`${formatDay ? formatDay(cell.date) : cell.date}: ${formatValue(ms)}`}
+              className={cn('chart-mark chart-mark-fade', isActive ? 'fill-current' : 'fill-fg-muted')}
+              style={cssVars({ '--i': col })}
+              fillOpacity={isActive ? HEAT_OPACITY[intensityLevel(ms, max)] : 0.1}
+              data-tip={isActive ? `${formatDay(date)}: ${formatValue(ms)}` : undefined}
             />
           );
         })}
       </svg>
-      {legend && (
-        <div className="mt-2 flex items-center gap-1.5 text-xxs" aria-hidden="true">
-          <span className="text-fg-muted">{legend.less}</span>
-          {HEAT_OPACITY.map((opacity) => (
-            <span key={opacity} className="size-2.5 rounded-xs bg-current" style={{ opacity }} />
-          ))}
-          <span className="text-fg-muted">{legend.more}</span>
-        </div>
-      )}
-      <ChartTable
-        caption={label}
-        headers={tableHeaders}
-        rows={days.map((d): [string, string] => [d.date, formatValue(d.ms)])}
-      />
+      <HeatLegend words={legend} className="mt-2 text-xxs" />
+      <ChartTable caption={label} headers={tableHeaders} rows={days.map((d) => [d.date, formatValue(d.ms)])} />
     </ChartFrame>
   );
 });

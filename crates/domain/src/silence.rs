@@ -44,23 +44,11 @@ pub const MIN_TRAILING_SILENCE_MS: u64 = 1_000;
 /// Margin before the first sound, so the attack of the first note is not cut.
 pub const LEADING_PREROLL_MS: u64 = 100;
 
-/// Finds the sound boundaries in mono `f32` samples (range -1.0..=1.0).
+/// Finds the sound boundaries in mono `f32` samples (range -1.0..=1.0) that come in chunks (e.g.
+/// straight from the decoder), with constant memory, so the whole track need not be kept.
 ///
 /// The signal is split into [`SILENCE_WINDOW_MS`] windows; a window is "sound" when its
-/// RMS level in dBFS exceeds `threshold_db`. Returns `None` when the whole signal is silence.
-/// `end_ms` is always set: the caller decides whether the analysis covered the whole track.
-pub fn find_silence_bounds(
-    samples: &[f32],
-    sample_rate: u32,
-    threshold_db: f64,
-) -> Option<SilenceBounds> {
-    let mut scanner = SilenceScanner::new(sample_rate, threshold_db);
-    scanner.push(samples);
-    scanner.finish()
-}
-
-/// Streaming version of [`find_silence_bounds`]: samples come in chunks (e.g. straight
-/// from the decoder), with constant memory, so the whole track need not be kept.
+/// RMS level in dBFS exceeds `threshold_db`.
 #[derive(Debug, Clone)]
 pub struct SilenceScanner {
     sample_rate: u32,
@@ -105,7 +93,9 @@ impl SilenceScanner {
         self.samples_seen
     }
 
-    /// Finishes the analysis (with an incomplete last window) and returns the sound boundaries.
+    /// Finishes the analysis (with an incomplete last window) and returns the sound boundaries, or
+    /// `None` when the whole signal is silence. `end_ms` is always set: the caller decides whether
+    /// the analysis covered the whole track.
     pub fn finish(mut self) -> Option<SilenceBounds> {
         if self.window_len > 0 {
             self.close_window();

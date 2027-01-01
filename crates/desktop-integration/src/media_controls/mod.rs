@@ -8,18 +8,20 @@ use std::sync::Arc;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{AuraluneMprisHandler, MprisController, MprisMediaControls};
+use linux::MprisController;
 
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
-pub use windows::SmtcMediaControls;
+use windows::SmtcMediaControls;
 
 mod late;
 pub use late::LateMediaControls;
 
+#[cfg(not(target_os = "windows"))]
 mod noop;
-pub use noop::NoopMediaControls;
+#[cfg(not(target_os = "windows"))]
+use noop::NoopMediaControls;
 
 /// Track metadata published to the OS media control surface.
 #[derive(Debug, Clone, Default)]
@@ -38,9 +40,6 @@ impl MediaTrackInfo {
     }
 }
 
-/// Compatibility alias for existing callers.
-pub type MprisTrackInfo = MediaTrackInfo;
-
 /// Non-blocking, stateful OS media controls interface.
 ///
 /// Implementations enqueue updates internally so callers never block or need to branch on OS
@@ -54,15 +53,6 @@ pub trait MediaControls: Send + Sync {
     fn backend_name(&self) -> &'static str;
 }
 
-/// Starts the platform's OS media controls backend, falling back cleanly to [`NoopMediaControls`]
-/// when the desktop session does not expose one (e.g. headless Linux without D-Bus).
-pub async fn start_media_controls(
-    engine: Arc<AudioEngine>,
-    bridge: Arc<dyn PlaybackHostBridge>,
-) -> Arc<dyn MediaControls> {
-    start_media_controls_with_window(engine, bridge, None).await
-}
-
 /// Starts the backend in the background and returns controls that can be used right away.
 pub fn start_media_controls_in_background(
     runtime: &tokio::runtime::Handle,
@@ -73,14 +63,18 @@ pub fn start_media_controls_in_background(
     let controls = Arc::new(LateMediaControls::default());
     let late = Arc::clone(&controls);
     runtime.spawn(async move {
-        late.attach(start_media_controls_with_window(engine, bridge, raw_window_handle).await);
+        late.attach(connect(engine, bridge, raw_window_handle).await);
     });
     controls
 }
 
-/// Starts the platform's OS media controls backend bound to the host window handle when required
-/// (e.g. `HWND` for Windows SMTC), falling back cleanly to [`NoopMediaControls`] if unavailable.
-pub async fn start_media_controls_with_window(
+/// Connects to the platform's OS media controls, bound to the host window handle when required
+/// (e.g. `HWND` for Windows SMTC), falling back cleanly to no-op controls if unavailable.
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(clippy::unused_async, reason = "only the D-Bus service is awaited")
+)]
+async fn connect(
     engine: Arc<AudioEngine>,
     bridge: Arc<dyn PlaybackHostBridge>,
     raw_window_handle: Option<isize>,
@@ -88,7 +82,7 @@ pub async fn start_media_controls_with_window(
     #[cfg(target_os = "linux")]
     {
         let _ = raw_window_handle;
-        match MprisController::start_with_bridge(engine, bridge).await {
+        match MprisController::start(engine, bridge).await {
             Ok(controller) => {
                 tracing::info!(
                     "Initialised the MPRIS D-Bus service: org.mpris.MediaPlayer2.auralune"

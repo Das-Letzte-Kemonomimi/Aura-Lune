@@ -4,16 +4,10 @@ export function maxOf(values: readonly number[]): number {
   return values.reduce((max, v) => (v > max ? v : max), 0);
 }
 
-/** Each value as a `0..1` fraction of the largest one; all zeros when nothing is positive. */
-export function normalize(values: readonly number[]): number[] {
-  const max = maxOf(values);
-  return values.map((v) => (max > 0 && v > 0 ? v / max : 0));
-}
-
-/** A heat level `0..levels`: 0 only for an empty cell, otherwise at least 1. */
-export function intensityLevel(value: number, max: number, levels = 4): number {
+/** A heat level 0–4: 0 only for an empty cell, otherwise at least 1. */
+export function intensityLevel(value: number, max: number): number {
   if (value <= 0 || max <= 0) return 0;
-  return Math.min(levels, Math.max(1, Math.ceil((value / max) * levels)));
+  return Math.min(4, Math.max(1, Math.ceil((value / max) * 4)));
 }
 
 /** Point on a circle; angles are in degrees, 0 at 12 o'clock and increasing clockwise. */
@@ -48,7 +42,7 @@ export function ringSegmentPath(
   ].join(' ');
 }
 
-export interface SparklineGeometry {
+interface SparklineGeometry {
   /** `x,y` pairs for a polyline. */
   points: string;
   /** A closed path under the line, for a soft fill. */
@@ -94,7 +88,7 @@ function formatDate(utcMs: number): string {
 }
 
 /** Weekday of a `YYYY-MM-DD` date, Monday = 0. */
-export function weekdayOf(date: string): number {
+function weekdayOf(date: string): number {
   return (new Date(parseDate(date)).getUTCDay() + 6) % 7;
 }
 
@@ -109,18 +103,4 @@ export function calendarCells(start: string, end: string): CalendarCell[] {
     cells.push({ date: formatDate(ms), col: Math.floor((i + offset) / 7), row: (i + offset) % 7 });
   }
   return cells;
-}
-
-export interface CamelotPosition {
-  /** 1-12, the hour on the wheel. */
-  number: number;
-  /** `A` = minor (inner ring), `B` = major (outer ring). */
-  letter: 'A' | 'B';
-}
-
-/** Parses Camelot notation such as `8B` or `12A`; `null` for anything else. */
-export function parseCamelot(key: string): CamelotPosition | null {
-  const match = /^(1[0-2]|[1-9])([AB])$/i.exec(key.trim());
-  if (!match) return null;
-  return { number: Number(match[1]), letter: match[2].toUpperCase() as 'A' | 'B' };
 }

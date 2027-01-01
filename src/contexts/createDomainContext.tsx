@@ -11,11 +11,12 @@ export type StateOf<T> = { [K in keyof T as IsAction<T[K]> extends true ? never 
 
 function splitDomain<T extends object>(value: T): { state: StateOf<T>; actions: ActionsOf<T> } {
   const entries = Object.entries(value);
-  return {
-    // `typeof` draws the same line at runtime that the two types draw at compile time.
-    state: Object.fromEntries(entries.filter(([, v]) => typeof v !== 'function')) as StateOf<T>,
-    actions: Object.fromEntries(entries.filter(([, v]) => typeof v === 'function')) as ActionsOf<T>,
+  const split = {
+    state: Object.fromEntries(entries.filter(([, v]) => typeof v !== 'function')),
+    actions: Object.fromEntries(entries.filter(([, v]) => typeof v === 'function')),
   };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `typeof` draws the same line that the two types draw
+  return split as { state: StateOf<T>; actions: ActionsOf<T> };
 }
 
 /**

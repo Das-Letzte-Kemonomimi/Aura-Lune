@@ -1,11 +1,11 @@
 import React from 'react';
-import { X } from '../../../components/ui/icons';
+import { Music, X } from '../../../components/ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
 import type { SampleTrackDto } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { Button, IconButton, TextField } from '../../../components/ui';
 
-export type QuickLoadFormProps = Pick<PlayerViewProps, 'loc' | 'filePath' | 'setFilePath' | 'handleLoadFile'> & {
+type QuickLoadFormProps = Pick<PlayerViewProps, 'loc' | 'filePath' | 'setFilePath' | 'handleLoadFile' | 'showMessage'> & {
   onClose: () => void;
 };
 
@@ -13,7 +13,7 @@ const SINE_WAV = 'tests/fixtures/test_sine_440hz.wav';
 const SINE_OPUS = 'tests/fixtures/test_sine_440hz.opus';
 
 /** Plays a file by its path, or the bundled sample song. */
-export const QuickLoadForm: React.FC<QuickLoadFormProps> = ({ loc, filePath, setFilePath, handleLoadFile, onClose }) => {
+export const QuickLoadForm: React.FC<QuickLoadFormProps> = ({ loc, filePath, setFilePath, handleLoadFile, showMessage, onClose }) => {
   const loadAndClose = (path: string) => {
     setFilePath(path);
     void handleLoadFile(path);
@@ -27,7 +27,7 @@ export const QuickLoadForm: React.FC<QuickLoadFormProps> = ({ loc, filePath, set
         void handleLoadFile(sample.path);
       }
     } catch (e: unknown) {
-      console.warn('Failed to load sample track Skrzydła Białe:', errorMessage(e));
+      showMessage(errorMessage(e), true);
     }
     onClose();
   };
@@ -66,7 +66,8 @@ export const QuickLoadForm: React.FC<QuickLoadFormProps> = ({ loc, filePath, set
         <span className="mb-1.5 block text-xs text-fg-secondary">{loc.player.testSamples}</span>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={loadSample} className="flex-1">
-            🌸 Skrzydła Białe
+            <Music />
+            Skrzydła Białe
           </Button>
           {import.meta.env.DEV && (
             <>

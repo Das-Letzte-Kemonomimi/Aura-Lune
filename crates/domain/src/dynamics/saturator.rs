@@ -15,26 +15,6 @@ pub enum SaturatorMode {
     Overdrive,
 }
 
-impl SaturatorMode {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Off => "Off",
-            Self::TubeWarmth => "TubeWarmth",
-            Self::TapeSaturation => "TapeSaturation",
-            Self::Overdrive => "Overdrive",
-        }
-    }
-
-    pub fn display_name(&self) -> &'static str {
-        match self {
-            Self::Off => "Off (Bypass)",
-            Self::TubeWarmth => "Tube Warmth",
-            Self::TapeSaturation => "Tape Saturation",
-            Self::Overdrive => "Harmonic Saturation (Overdrive)",
-        }
-    }
-}
-
 /// Analogue saturation configuration (Tube & Tape Saturator)
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SaturatorConfig {
@@ -97,50 +77,6 @@ impl SaturatorConfig {
             },
         }
     }
-
-    /// Processes a single F32 audio sample using the current saturation mode
-    #[inline(always)]
-    pub fn process_sample(&self, sample: f32) -> f32 {
-        if !sample.is_finite() {
-            return 0.0;
-        }
-        if !self.enabled || self.mode == SaturatorMode::Off {
-            return sample;
-        }
-
-        let cfg = self.clamped();
-        let drive = cfg.drive;
-        let warmth = cfg.warmth;
-        let mix = cfg.mix;
-
-        let saturated = match self.mode {
-            SaturatorMode::Off => sample,
-            SaturatorMode::TapeSaturation => {
-                // Symmetric tape saturation (hyperbolic tangent curve)
-                let x = sample * drive;
-                let norm = (2.0 / std::f32::consts::PI) * x.atan();
-                // Subtle softening of the extreme peaks
-                norm / (1.0 + 0.1 * drive)
-            }
-            SaturatorMode::TubeWarmth => {
-                // Asymmetric tube saturation (adds the 2nd harmonic)
-                let x = sample * drive;
-                let asym = if x >= 0.0 {
-                    x / (1.0 + x * (0.4 + 0.3 * warmth))
-                } else {
-                    x / (1.0 - x * (0.2 + 0.1 * warmth))
-                };
-                asym / (1.0 + 0.15 * drive)
-            }
-            SaturatorMode::Overdrive => {
-                // Harder hyperbolic saturation
-                let x = sample * drive;
-                x.tanh() / (drive * 0.4).max(1.0)
-            }
-        };
-
-        (1.0 - mix) * sample + mix * saturated
-    }
 }
 
 /// A [`SaturatorConfig`] ready to run over whole buffers.
@@ -162,13 +98,15 @@ impl PreparedSaturator {
         self.mode == SaturatorMode::Off
     }
 
-    /// Same result as [`SaturatorConfig::process_sample`] on every sample (within rounding).
+    /// Shapes every sample; one that is not finite becomes silence.
     pub fn process_samples_in_place(&self, samples: &mut [f32]) {
         let drive = self.drive;
         match self.mode {
             SaturatorMode::Off => {}
+            // Symmetric, with the extreme peaks softened.
             SaturatorMode::TapeSaturation => self.shape(samples, |s| (s * drive).atan()),
             SaturatorMode::Overdrive => self.shape(samples, |s| (s * drive).tanh()),
+            // Asymmetric, which adds the second harmonic.
             SaturatorMode::TubeWarmth => {
                 let (positive, negative) = (self.tube_positive, self.tube_negative);
                 self.shape(samples, |s| {

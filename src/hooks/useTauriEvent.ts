@@ -14,6 +14,7 @@ import type { TauriEventName } from '../api/events.generated';
  * @param handler   called with the event `payload`
  * @param enabled   lets the subscription be disabled conditionally (e.g. while a modal is closed)
  */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- names the payload, which only the caller knows
 export function useTauriEvent<T>(
   eventName: TauriEventName,
   handler: (payload: T) => void,
@@ -40,7 +41,7 @@ export function useTauriEvent<T>(
           unlisten = fn;
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         console.warn(`Failed to register the listener for event ${eventName}:`, err);
       });
 

@@ -50,7 +50,7 @@ fn a_song_shows_its_front_cover_not_the_first_picture() {
     let song = root.join("song.opus");
     fs::copy(fixtures.join("test_sine_440hz.opus"), &song).unwrap();
 
-    let mut file = lofty::probe::Probe::open(&song).unwrap().read().unwrap();
+    let mut file = Probe::open(&song).unwrap().read().unwrap();
     let tag = file.primary_tag_mut().unwrap();
     for (kind, color) in [
         (PictureType::CoverBack, [250, 0, 0]),

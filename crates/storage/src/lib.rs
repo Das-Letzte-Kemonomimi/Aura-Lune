@@ -26,6 +26,11 @@
 //! - `track_search`: the search box, on top of the `tracks_fts` index.
 //! - [`stems`]: stem separation results and multitrack mix projects (Moises-like).
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
 pub mod analysis;
 mod artist_aliases;
 pub mod autoplay;
@@ -92,9 +97,7 @@ pub use library_query::{
     AlbumWithStatsRecord, ArtistSummary, ArtistTracks, FacetColumn, FacetSelection, LibraryFacets,
     LibrarySummary, LibraryTrackGroup, LibraryTrackPage, LibraryTrackQuery,
 };
-pub use library_reconcile::{
-    ArtistIndexEntry, GROUPING_RULES_VERSION, ReconcileSummary, TrackArtist,
-};
+pub use library_reconcile::{GROUPING_RULES_VERSION, ReconcileSummary, TrackArtist};
 pub use models::*;
 pub use online_matches::{LibraryMatch, MatchBasis, OnlineItem, OnlineKind};
 pub use recap::*;
@@ -104,7 +107,8 @@ pub use smart_playlists::SmartTrackRow;
 pub use sound_profiles::DeviceSoundProfile;
 pub use tempo_keys::{PendingTempoKey, TempoKeyCounts};
 
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
+use sqlx::Transaction;
+use sqlx::sqlite::{Sqlite, SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -118,13 +122,27 @@ pub struct Database {
 }
 
 impl Database {
-    /// Performance pragmas applied to **every** pool connection (they are per connection):
-    /// a page cache of up to 64 MB, temp tables in RAM, 256 MB mmap and a 64 MB WAL journal limit.
-    fn with_performance_pragmas(opts: SqliteConnectOptions) -> SqliteConnectOptions {
-        opts.pragma("temp_store", "MEMORY")
+    /// Opens the pool with the performance pragmas, which **every** connection needs for itself: a
+    /// page cache of up to 64 MB, temp tables in RAM, 256 MB mmap and a 64 MB WAL journal limit.
+    async fn connect(
+        options: SqliteConnectOptions,
+        max_connections: u32,
+    ) -> Result<Self, StorageError> {
+        let options = options
+            .pragma("temp_store", "MEMORY")
             .pragma("cache_size", "-64000")
             .pragma("mmap_size", "268435456")
-            .pragma("journal_size_limit", "67108864")
+            .pragma("journal_size_limit", "67108864");
+        let pool = SqlitePoolOptions::new()
+            .max_connections(max_connections)
+            .idle_timeout(None)
+            .max_lifetime(None)
+            .connect_with(options)
+            .await?;
+        Ok(Self {
+            pool,
+            sounds: Arc::default(),
+        })
     }
 
     /// Creates an in-memory database (useful for tests and ephemeral sessions).
@@ -132,19 +150,7 @@ impl Database {
     /// Every `sqlite::memory:` connection is a separate, empty database, so the pool has exactly
     /// one connection; otherwise queries could reach a database without the schema.
     pub async fn new_in_memory() -> Result<Self, StorageError> {
-        let opts =
-            Self::with_performance_pragmas(SqliteConnectOptions::from_str("sqlite::memory:")?);
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .idle_timeout(None)
-            .max_lifetime(None)
-            .connect_with(opts)
-            .await?;
-
-        let db = Self {
-            pool,
-            sounds: Arc::default(),
-        };
+        let db = Self::connect(SqliteConnectOptions::from_str("sqlite::memory:")?, 1).await?;
         db.run_migrations().await?;
         Ok(db)
     }
@@ -155,24 +161,13 @@ impl Database {
     /// outside UTF-8 work correctly.
     pub async fn open(path: impl AsRef<Path>) -> Result<Self, StorageError> {
         let path = path.as_ref();
-        let opts = SqliteConnectOptions::new()
+        let options = SqliteConnectOptions::new()
             .filename(path)
             .create_if_missing(true)
             .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
             .synchronous(sqlx::sqlite::SqliteSynchronous::Normal)
             .busy_timeout(std::time::Duration::from_secs(15));
-
-        let pool = SqlitePoolOptions::new()
-            .max_connections(4)
-            .idle_timeout(None)
-            .max_lifetime(None)
-            .connect_with(Self::with_performance_pragmas(opts))
-            .await?;
-
-        let db = Self {
-            pool,
-            sounds: Arc::default(),
-        };
+        let db = Self::connect(options, 4).await?;
         if let Err(e) = db.migrate_or_mend().await {
             // The caller may put another file in its place, which Windows refuses for an open one.
             db.close().await;
@@ -180,6 +175,15 @@ impl Database {
         }
         info!("SQLite database initialised: {}", path.display());
         Ok(db)
+    }
+
+    /// Begins a transaction that writes, with the write lock taken up front.
+    ///
+    /// A deferred transaction that reads first and then has to upgrade to a write after another
+    /// connection committed fails at once with SQLITE_BUSY_SNAPSHOT (the busy timeout does not
+    /// apply), which would lose the change. This one waits instead.
+    pub(crate) async fn begin_write(&self) -> Result<Transaction<'static, Sqlite>, StorageError> {
+        Ok(self.pool.begin_with("BEGIN IMMEDIATE").await?)
     }
 
     /// Runs `PRAGMA optimize;` so SQLite refreshes query-planner statistics before shutdown.

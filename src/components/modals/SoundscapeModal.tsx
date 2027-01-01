@@ -1,15 +1,6 @@
-import React, { useEffect, useId, useState } from 'react';
-import {
-  Waves,
-  CloudRain,
-  Disc,
-  Flame,
-  Wind,
-  Coffee,
-  Sparkles,
-  RotateCcw,
-} from '../ui/icons';
-import { type Language, getTranslations } from '../../i18n';
+import React, { useId, useState } from 'react';
+import { Waves, CloudRain, Disc, Flame, Flower, Headphones, Wind, Coffee, Sparkles, Volume2, VolumeX } from '../ui/icons';
+import { type Language, type Translations, getTranslations } from '../../i18n';
 import {
   soundscapeEngine,
   SOUNDSCAPE_PRESETS,
@@ -18,44 +9,54 @@ import {
 } from '../../utils/soundscapeAudio';
 import { cn } from '../../utils/cn';
 import { ToggleSwitch } from '../common/ToggleSwitch';
-import { Button, Card, ModalBody, ModalHeader, ModalShell, RangeSlider, SettingRow } from '../ui';
-import { iconTileTones } from '../ui/tones';
+import { Button, Card, IconButton, IconTile, ModalBody, ModalHeader, ModalShell, RangeSlider, SectionHeader, SettingRow } from '../ui';
+
+type Channel = keyof Omit<SoundscapeVolumes, 'master'>;
+
+const CHANNELS = [
+  { key: 'rain', label: 'channelRain', desc: 'channelRainDesc', icon: <CloudRain size={18} /> },
+  { key: 'vinyl', label: 'channelVinyl', desc: 'channelVinylDesc', icon: <Disc size={18} /> },
+  { key: 'campfire', label: 'channelCampfire', desc: 'channelCampfireDesc', icon: <Flame size={18} /> },
+  { key: 'wind_chimes', label: 'channelWind', desc: 'channelWindDesc', icon: <Wind size={18} /> },
+  { key: 'cafe_brown', label: 'channelCafe', desc: 'channelCafeDesc', icon: <Coffee size={18} /> },
+] as const satisfies readonly {
+  key: Channel;
+  label: keyof Translations['soundscape'];
+  desc: keyof Translations['soundscape'];
+  icon: React.ReactNode;
+}[];
+
+const PRESET_ICONS: Record<SoundscapePreset['id'], React.ReactNode> = {
+  lofi_study: <Coffee />,
+  rainy_tokyo: <CloudRain />,
+  sakura_garden: <Flower />,
+  warm_hearth: <Flame />,
+  deep_focus: <Headphones />,
+};
+
+const percent = (volume: number) => `${Math.round(volume * 100)}%`;
 
 interface SoundscapeModalProps {
-  isOpen: boolean;
   onClose: () => void;
   currentLang?: Language;
 }
 
 export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
-  isOpen,
   onClose,
   currentLang = 'pl',
 }) => {
   const loc = getTranslations(currentLang);
   const titleId = useId();
-  const [volumes, setVolumes] = useState<SoundscapeVolumes>(() => soundscapeEngine.getVolumes());
-  const [isMuted, setIsMuted] = useState<boolean>(() => soundscapeEngine.getIsMuted());
-  const [autoSync, setAutoSync] = useState<boolean>(() => soundscapeEngine.isAutoSyncEnabled());
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const anim = requestAnimationFrame(() => {
-      setVolumes(soundscapeEngine.getVolumes());
-      setIsMuted(soundscapeEngine.getIsMuted());
-      setAutoSync(soundscapeEngine.isAutoSyncEnabled());
-    });
-    return () => cancelAnimationFrame(anim);
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+  const [volumes, setVolumes] = useState(() => soundscapeEngine.getVolumes());
+  const [isMuted, setIsMuted] = useState(() => soundscapeEngine.getIsMuted());
+  const [autoSync, setAutoSync] = useState(() => soundscapeEngine.isAutoSyncEnabled());
 
   const handleMasterChange = (val: number) => {
     soundscapeEngine.setMasterVolume(val);
     setVolumes(soundscapeEngine.getVolumes());
   };
 
-  const handleChannelChange = (channel: keyof Omit<SoundscapeVolumes, 'master'>, val: number) => {
+  const handleChannelChange = (channel: Channel, val: number) => {
     soundscapeEngine.setChannelVolume(channel, val);
     setVolumes(soundscapeEngine.getVolumes());
   };
@@ -72,59 +73,15 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
   };
 
   const handleResetAll = () => {
-    soundscapeEngine.setChannelVolume('rain', 0);
-    soundscapeEngine.setChannelVolume('vinyl', 0);
-    soundscapeEngine.setChannelVolume('campfire', 0);
-    soundscapeEngine.setChannelVolume('wind_chimes', 0);
-    soundscapeEngine.setChannelVolume('cafe_brown', 0);
+    for (const { key } of CHANNELS) soundscapeEngine.setChannelVolume(key, 0);
     setVolumes(soundscapeEngine.getVolumes());
   };
 
-  const handleAutoSyncToggle = () => {
-    const nextVal = !autoSync;
-    setAutoSync(nextVal);
-    soundscapeEngine.setAutoSyncEnabled(nextVal);
+  const handleAutoSyncChange = (enabled: boolean) => {
+    soundscapeEngine.setAutoSyncEnabled(enabled);
+    setAutoSync(enabled);
   };
 
-  const channels: Array<{
-    key: keyof Omit<SoundscapeVolumes, 'master'>;
-    label: string;
-    sublabel: string;
-    icon: React.ReactNode;
-  }> = [
-    {
-      key: 'rain',
-      label: loc.soundscape.channelRain,
-      sublabel: loc.soundscape.channelRainDesc,
-      icon: <CloudRain size={18} />,
-    },
-    {
-      key: 'vinyl',
-      label: loc.soundscape.channelVinyl,
-      sublabel: loc.soundscape.channelVinylDesc,
-      icon: <Disc size={18} />,
-    },
-    {
-      key: 'campfire',
-      label: loc.soundscape.channelCampfire,
-      sublabel: loc.soundscape.channelCampfireDesc,
-      icon: <Flame size={18} />,
-    },
-    {
-      key: 'wind_chimes',
-      label: loc.soundscape.channelWind,
-      sublabel: loc.soundscape.channelWindDesc,
-      icon: <Wind size={18} />,
-    },
-    {
-      key: 'cafe_brown',
-      label: loc.soundscape.channelCafe,
-      sublabel: loc.soundscape.channelCafeDesc,
-      icon: <Coffee size={18} />,
-    },
-  ];
-
-  const isAnyActive = soundscapeEngine.isSoundscapeActive();
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="md" labelledBy={titleId}>
@@ -137,115 +94,94 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
         closeLabel={loc.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-5">
-      {/* Master volume and state */}
-      <Card padding="none" className="flex flex-col gap-3 px-4.5 py-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ToggleSwitch checked={!isMuted} onChange={handleToggleEnabled} label={loc.soundscape.power} />
-            <div>
-              <span className="text-md font-semibold">
-                {loc.soundscape.masterVolume}
-              </span>
-              <div className="text-ui text-fg-secondary">
-                {isMuted
-                  ? loc.soundscape.off
-                  : isAnyActive
-                  ? loc.soundscape.active
-                  : loc.soundscape.allSilent}
-              </div>
-            </div>
+      <ModalBody>
+        <Card padding="sm" className="flex flex-col gap-3">
+          <SectionHeader
+            title={loc.soundscape.masterVolume}
+            description={isMuted ? loc.soundscape.off : !soundscapeEngine.isSoundscapeActive() && loc.soundscape.allSilent}
+            actions={
+              <>
+                <Button size="sm" onClick={handleResetAll}>
+                  <VolumeX /> {loc.soundscape.resetZero}
+                </Button>
+                <ToggleSwitch checked={!isMuted} onChange={handleToggleEnabled} label={loc.soundscape.power} />
+              </>
+            }
+          />
+          <div className="flex items-center gap-3">
+            <RangeSlider
+              min={0}
+              max={1}
+              step={0.01}
+              value={volumes.master}
+              onChange={handleMasterChange}
+              aria-label={loc.soundscape.masterVolume}
+            />
+            <span className="min-w-10 text-right text-ui font-bold tabular-nums">{percent(volumes.master)}</span>
           </div>
+        </Card>
 
-          <div className="flex items-center gap-2.5">
-            <span className="min-w-10 text-right text-sm font-bold">
-              {`${Math.round(volumes.master * 100)}%`}
-            </span>
-            <Button size="sm" onClick={handleResetAll}>
-              <RotateCcw /> {loc.soundscape.resetZero}
-            </Button>
+        <div>
+          <h3 className="label-caps mb-2">{loc.soundscape.quickPresets}</h3>
+          <div className="flex flex-wrap gap-2">
+            {SOUNDSCAPE_PRESETS.map((preset) => (
+              <Button key={preset.id} onClick={() => handleApplyPreset(preset)}>
+                {PRESET_ICONS[preset.id]}
+                {preset.name[currentLang]}
+              </Button>
+            ))}
           </div>
         </div>
 
-        <RangeSlider
-          min={0}
-          max={1}
-          step={0.01}
-          value={volumes.master}
-          onChange={handleMasterChange}
-          aria-label={loc.soundscape.masterVolume}
-        />
-      </Card>
+        <div className="flex flex-col gap-2.5">
+          <h3 className="label-caps">{loc.soundscape.individualLayers}</h3>
 
-      {/* Ready-made presets */}
-      <div>
-        <div className="mb-2 text-ui font-semibold text-fg-secondary">
-          {loc.soundscape.quickPresets}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {SOUNDSCAPE_PRESETS.map((preset) => (
-            <Button key={preset.id} onClick={() => handleApplyPreset(preset)}>
-              <span>{preset.icon}</span>
-              <span>{preset.name[currentLang]}</span>
-            </Button>
-          ))}
-        </div>
-      </div>
+          {CHANNELS.map((chan) => {
+            const vol = volumes[chan.key];
+            const isActive = vol > 0.01 && !isMuted;
 
-      {/* Ambient channel list */}
-      <div className="flex flex-col gap-2.5">
-        <div className="text-ui font-semibold text-fg-secondary">
-          {loc.soundscape.individualLayers}
-        </div>
-
-        {channels.map((chan) => {
-          const vol = volumes[chan.key];
-          const isActive = vol > 0.01 && !isMuted;
-
-          return (
-            <Card
-              key={chan.key}
-              padding="none"
-              highlight={isActive && 'purple'}
-              className="flex flex-col gap-2 rounded-2xl px-3.5 py-3"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className={cn('flex size-7.5 items-center justify-center rounded-lg', iconTileTones[isActive ? 'purple' : 'neutral'])}>
-                    {chan.icon}
+            return (
+              <Card key={chan.key} padding="xs" highlight={isActive && 'purple'} className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <IconTile size="sm" tone={isActive ? 'purple' : 'neutral'}>
+                      {chan.icon}
+                    </IconTile>
+                    <div className="min-w-0">
+                      <div className={cn('text-ui font-semibold', isActive ? 'text-fg' : 'text-fg-secondary')}>
+                        {loc.soundscape[chan.label]}
+                      </div>
+                      <div className="text-xs text-fg-muted">{loc.soundscape[chan.desc]}</div>
+                    </div>
                   </div>
-                  <div>
-                    <div className={cn('text-sm font-semibold', isActive ? 'text-fg' : 'text-fg-secondary')}>
-                      {chan.label}
-                    </div>
-                    <div className="text-xs text-fg-secondary">
-                      {chan.sublabel}
-                    </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className={cn('min-w-10 text-right text-ui font-bold tabular-nums', isActive ? 'text-fg' : 'text-fg-muted')}>
+                      {percent(vol)}
+                    </span>
+                    <IconButton
+                      size="sm"
+                      variant="secondary"
+                      label={vol > 0 ? loc.soundscape.mute : loc.soundscape.unmute}
+                      onClick={() => handleChannelChange(chan.key, vol > 0 ? 0 : 0.6)}
+                    >
+                      {vol > 0 ? <Volume2 /> : <VolumeX />}
+                    </IconButton>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className={cn('min-w-9.5 text-right text-ui font-bold', isActive ? 'text-fg' : 'text-fg-muted')}>
-                    {Math.round(vol * 100)}%
-                  </span>
-                  <Button size="sm" onClick={() => handleChannelChange(chan.key, vol > 0 ? 0 : 0.6)}>
-                    {vol > 0 ? loc.soundscape.mute : loc.soundscape.unmute}
-                  </Button>
-                </div>
-              </div>
-
-              <RangeSlider
-                min={0}
-                max={1}
-                step={0.01}
-                value={vol}
-                onChange={(v) => handleChannelChange(chan.key, v)}
-                aria-label={chan.label}
-              />
-            </Card>
-          );
-        })}
-      </div>
+                <RangeSlider
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={vol}
+                  onChange={(v) => handleChannelChange(chan.key, v)}
+                  aria-label={loc.soundscape[chan.label]}
+                />
+              </Card>
+            );
+          })}
+        </div>
 
         {/* Sync with the anime particles option */}
         <Card padding="none" className="px-4">
@@ -254,7 +190,7 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
             title={loc.soundscape.autoSyncTitle}
             description={loc.soundscape.autoSyncDesc}
             control={
-              <ToggleSwitch checked={autoSync} onChange={handleAutoSyncToggle} label={loc.soundscape.autoSyncTitle} />
+              <ToggleSwitch checked={autoSync} onChange={handleAutoSyncChange} label={loc.soundscape.autoSyncTitle} />
             }
           />
         </Card>

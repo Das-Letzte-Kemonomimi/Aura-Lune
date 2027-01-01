@@ -60,7 +60,7 @@ describe('Japanese lyrics', () => {
   }
 
   beforeEach(() => {
-    HTMLElement.prototype.scrollTo = vi.fn() as unknown as typeof HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = vi.fn();
     localStorage.clear();
     resetLyricsStoreForTests();
     resetLyricReadingsForTests();

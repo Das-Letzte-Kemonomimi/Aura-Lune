@@ -5,7 +5,7 @@
 //!
 //! Everything here runs on the control plane. `source_lock` guards the shape of the deck.
 
-use super::deck::{Deck, PreparedNext, SourceSpec};
+use super::deck::{Deck, OtherTrack, PreparedNext, SourceSpec, TrackSource};
 use super::*;
 use domain::redact::redact_urls;
 
@@ -72,7 +72,7 @@ impl AudioEngine {
         if inner.transport.state == PlaybackState::Stopped || inner.is_looping_section() {
             return None;
         }
-        let deck = inner.source.deck.as_ref()?;
+        let deck = inner.source.deck()?;
         if (!deck.is_mixer() && inner.transport.crossfade_duration_ms > 0)
             || !deck.current.spec().is_local_file()
         {
@@ -92,34 +92,26 @@ impl AudioEngine {
 
     /// Whether a section of the current track is being looped.
     pub fn has_section_loop(&self) -> bool {
-        let source = &self.inner.lock_safe().source;
-        source.looped_section_uri.is_some() && source.looped_section_uri == source.current_uri
+        self.inner.lock_safe().is_looping_section()
     }
 
     fn ends_within(inner: &mut PipelineInner, window: Duration) -> bool {
-        if inner.transport.state != PlaybackState::Playing
-            || inner.transport.pending_seek.is_some()
-            || inner.transport.deferred_seek_muted
-        {
+        if inner.transport.state != PlaybackState::Playing || inner.transport.is_seeking() {
             return false;
         }
-        let (_, current, pending) = inner.pipeline.state(gst::ClockTime::ZERO);
+        let (_, current, pending) = inner.graph.pipeline.state(gst::ClockTime::ZERO);
         if current != gst::State::Playing || pending != gst::State::VoidPending {
             return false;
         }
-        match (
-            Self::duration_locked(inner),
-            Self::calculate_media_position(inner),
-        ) {
-            (Some(duration), Some(position)) => duration.saturating_sub(position) <= window,
-            _ => false,
-        }
+        inner
+            .position_and_rest()
+            .is_some_and(|(_, rest)| rest <= window)
     }
 
     fn has_reached(inner: &mut PipelineInner, at: Duration) -> bool {
         inner.transport.state == PlaybackState::Playing
             && inner.transport.pending_seek.is_none()
-            && Self::calculate_media_position(inner).is_some_and(|position| position >= at)
+            && inner.media_position() >= at
     }
 
     /// Prepares the next track when the current one nears its end, drops a prepared track that no
@@ -179,9 +171,7 @@ impl AudioEngine {
         };
         match step {
             Some(Step::Prepare(following)) => self.prepare_next_unlocked(following),
-            Some(Step::Drop) => {
-                self.drop_next_unlocked();
-            }
+            Some(Step::Drop) => drop(self.drop_next_unlocked()),
             Some(Step::Schedule) => self.schedule_next_unlocked(),
             Some(Step::HandOver) => self.begin_overlap_unlocked(events),
             Some(Step::Retire) => self.retire_outgoing_unlocked(),
@@ -190,18 +180,13 @@ impl AudioEngine {
     }
 
     fn next_step(&self, inner: &mut PipelineInner, window: Duration) -> Option<Step> {
-        let faded_out = inner
-            .source
-            .deck
-            .as_ref()?
-            .outgoing
-            .as_ref()
-            .map(|old| old.length);
+        let outgoing = inner.source.deck()?.outgoing.as_ref();
+        let faded_out = outgoing.map(|old| old.length);
         if faded_out.is_some_and(|length| Self::has_reached(inner, length + RETIRE_MARGIN)) {
             return Some(Step::Retire);
         }
         // A short track's own successor is prepared while its predecessor still fades out.
-        let deck = inner.source.deck.as_ref()?;
+        let deck = inner.source.deck()?;
         let mixed = deck.is_mixer();
         let ended = deck.current.has_ended();
         // Once the decoder is done, `concat` has moved on: the handover decides from here.
@@ -210,7 +195,7 @@ impl AudioEngine {
         }
         let wanted = self.follower(inner);
         let crossfade_ms = inner.transport.crossfade_duration_ms;
-        let deck = inner.source.deck.as_ref()?;
+        let deck = inner.source.deck()?;
         let Some(next) = &deck.next else {
             let wanted = wanted.filter(|wanted| deck.rejected.as_ref() != Some(wanted))?;
             let window = window.saturating_add(Duration::from_millis(crossfade_ms));
@@ -222,20 +207,19 @@ impl AudioEngine {
         }
         match next.scheduled {
             _ if !mixed => None,
-            Some((starts_at, _)) => Self::has_reached(inner, starts_at).then_some(Step::HandOver),
+            Some(overlap) => Self::has_reached(inner, overlap.starts_at).then_some(Step::HandOver),
             None => next.source.is_ready().then_some(Step::Schedule),
         }
     }
 
     /// Caller holds `source_lock`.
     fn prepare_next_unlocked(&self, following: Following) {
-        let (pipeline, join, mixed, current, settings, crossfade_ms) = {
+        let (join, mixed, current, settings, crossfade_ms) = {
             let inner = self.inner.lock_safe();
-            let Some(deck) = inner.source.deck.as_ref() else {
+            let Some(deck) = inner.source.deck() else {
                 return;
             };
             (
-                inner.pipeline.clone(),
                 deck.join.clone(),
                 deck.is_mixer(),
                 deck.current.spec().clone(),
@@ -250,12 +234,10 @@ impl AudioEngine {
                 .map(SourceSpec::local),
         };
         let source = spec.filter(SourceSpec::is_local_file).and_then(|spec| {
-            Deck::plug_next(&pipeline, &join, mixed, spec, settings)
+            Deck::plug_next(&self.graph.pipeline, &join, mixed, spec, settings)
                 .inspect_err(|e| {
-                    warn!(
-                        "Could not prepare the next track: {}",
-                        redact_urls(&e.to_string())
-                    )
+                    let reason = redact_urls(&e.to_string());
+                    warn!("Could not prepare the next track: {reason}");
                 })
                 .ok()
         });
@@ -263,7 +245,7 @@ impl AudioEngine {
         let mut inner = self.inner.lock_safe();
         // ReplayGain may have changed while the decoder was being built.
         let settings = inner.gain_settings();
-        let Some(deck) = inner.source.deck.as_mut() else {
+        let Some(deck) = inner.source.deck_mut() else {
             return;
         };
         match source {
@@ -283,17 +265,25 @@ impl AudioEngine {
 
     /// Unplugs the prepared track and returns what it was. Caller holds `source_lock`.
     pub(super) fn drop_next_unlocked(&self) -> Option<Following> {
-        let (pipeline, join, next) = {
+        let next = {
             let mut inner = self.inner.lock_safe();
-            let pipeline = inner.pipeline.clone();
-            let deck = inner.source.deck.as_mut()?;
+            let deck = inner.source.deck_mut()?;
             let next = deck.next.take()?;
             // Takes back a fade-out that was scheduled for this track.
             deck.current.set_fade_out(Duration::ZERO, Duration::ZERO);
-            (pipeline, deck.join.clone(), next)
+            next
         };
-        next.source.unplug(&pipeline, &join);
+        next.source.unplug();
         Some(next.following)
+    }
+
+    /// Unplugs the prepared track and leaves it to the normal end-of-track handling. Caller holds
+    /// `source_lock`.
+    pub(super) fn reject_next_unlocked(&self) {
+        let following = self.drop_next_unlocked();
+        if let Some(deck) = self.inner.lock_safe().source.deck_mut() {
+            deck.rejected = following;
+        }
     }
 
     /// The output reached the stream `group`. If that is the track prepared on `concat`, it becomes
@@ -308,15 +298,11 @@ impl AudioEngine {
         let source_guard = self.source_lock.lock_safe();
         let (following, current_uri) = {
             let inner = self.inner.lock_safe();
-            let Some(deck) = inner.source.deck.as_ref().filter(|deck| !deck.is_mixer()) else {
+            let deck = inner.source.deck().filter(|deck| !deck.is_mixer());
+            let next = deck.and_then(|deck| deck.next.as_ref());
+            let Some(next) = next.filter(|next| next.source.is_stream(group)) else {
                 return;
             };
-            let Some(next) = deck.next.as_ref() else {
-                return;
-            };
-            if !next.source.is_stream(group) {
-                return;
-            }
             (next.following.clone(), inner.source.current_uri.clone())
         };
         // The queue, repeat mode or "stop after current" changed after `concat` had already
@@ -333,26 +319,39 @@ impl AudioEngine {
             self.inner.lock_safe().transport.deferred_handover = Some(group);
             return;
         }
-        let (pipeline, join, finished, promoted_bin) = {
+        let finished = {
             let mut inner = self.inner.lock_safe();
-            let pipeline = inner.pipeline.clone();
-            let Some(deck) = inner.source.deck.as_mut() else {
+            let promoted = inner.source.deck_mut().and_then(Deck::promote_next);
+            let Some((finished, _)) = promoted else {
                 return;
             };
-            let Some(next) = deck.next.take() else {
-                return;
-            };
-            let join = deck.join.clone();
-            let finished = std::mem::replace(&mut deck.current, next.source);
-            deck.current.unlock_state();
-            let promoted_bin = deck.current.bin();
-            deck.rejected = None;
             self.adopt_current_source(&mut inner, Duration::ZERO, Duration::ZERO);
-            (pipeline, join, finished, promoted_bin)
+            finished
         };
-        finished.unplug(&pipeline, &join);
-        let _ = promoted_bin.sync_state_with_parent();
+        self.finish_handover(Some(finished), &following, events);
         info!("Gapless transition to the next track");
+    }
+
+    /// The part of a handover that waits for GStreamer, without `inner`: unplugs the track that is
+    /// `finished` and lets the promoted one follow the pipeline. Caller holds `source_lock`.
+    pub(super) fn finish_handover(
+        &self,
+        finished: Option<TrackSource>,
+        following: &Following,
+        events: &mut Vec<PlayerEvent>,
+    ) {
+        if let Some(finished) = finished {
+            finished.unplug();
+        }
+        let promoted = self
+            .inner
+            .lock_safe()
+            .source
+            .deck()
+            .map(|deck| deck.current.bin());
+        if let Some(bin) = promoted {
+            let _ = bin.sync_state_with_parent();
+        }
         if matches!(following, Following::Repeat { .. }) {
             events.push(PlayerEvent::TrackLooped);
         }
@@ -366,34 +365,23 @@ impl AudioEngine {
         media_pos: Duration,
         sink_pts: Duration,
     ) {
-        let Some(deck) = inner.source.deck.as_ref() else {
+        let Some(deck) = inner.source.deck() else {
             return;
         };
         let uri = deck.current.spec().resolved.uri.clone();
         inner.source.current_uri = Some(uri.clone());
         inner.source.original_track_uri = Some(uri);
         inner.transport.cached_duration = None;
-        inner.transport.base_media_pos = media_pos;
-        inner.transport.base_sink_pts = sink_pts;
+        inner.transport.rebase(media_pos, sink_pts);
         inner.transport.pending_seek = None;
-        inner.transport.source_gen = inner.transport.source_gen.wrapping_add(1);
-        self.source_gen
-            .store(inner.transport.source_gen, Ordering::SeqCst);
+        self.source_gen.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// Whether a bus message comes from a track other than the current one: the prepared one, or
-    /// the one fading out.
-    pub(super) fn is_from_other_track(&self, object: &gst::Object) -> bool {
+    /// The track a bus message comes from, if that is not the current one: the prepared one, or the
+    /// one fading out.
+    pub(super) fn other_track(&self, object: &gst::Object) -> Option<OtherTrack> {
         let inner = self.inner.lock_safe();
-        inner.source.deck.as_ref().is_some_and(|deck| {
-            deck.next
-                .as_ref()
-                .is_some_and(|next| next.source.contains(object))
-                || deck
-                    .outgoing
-                    .as_ref()
-                    .is_some_and(|old| old.source.contains(object))
-        })
+        inner.source.deck()?.other_track(object)
     }
 
     /// A decode error in another track must not stop the one playing: drop that track and, for the
@@ -401,31 +389,15 @@ impl AudioEngine {
     /// ignore the error.
     pub(super) fn reject_failed_next(&self, object: &gst::Object) -> bool {
         let _source_guard = self.source_lock.lock_safe();
-        if !self.is_from_other_track(object) {
-            // One broken file posts several errors. Those read after its decoder was unplugged
-            // come from an element that is no longer part of the pipeline.
-            let pipeline = self.inner.lock_safe().pipeline.clone();
-            return object != pipeline.upcast_ref::<gst::Object>()
-                && !object.has_as_ancestor(&pipeline);
-        }
-        let from_outgoing = self
-            .inner
-            .lock_safe()
-            .source
-            .deck
-            .as_ref()
-            .is_some_and(|deck| {
-                deck.outgoing
-                    .as_ref()
-                    .is_some_and(|old| old.source.contains(object))
-            });
-        if from_outgoing {
-            self.retire_outgoing_unlocked();
-            return true;
-        }
-        let following = self.drop_next_unlocked();
-        if let Some(deck) = self.inner.lock_safe().source.deck.as_mut() {
-            deck.rejected = following;
+        match self.other_track(object) {
+            Some(OtherTrack::Next) => self.reject_next_unlocked(),
+            Some(OtherTrack::Outgoing) => self.retire_outgoing_unlocked(),
+            None => {
+                // One broken file posts several errors. Those read after its decoder was unplugged
+                // come from an element that is no longer part of the pipeline.
+                let pipeline = self.graph.pipeline.upcast_ref::<gst::Object>();
+                return object != pipeline && !object.has_as_ancestor(pipeline);
+            }
         }
         true
     }
@@ -435,8 +407,7 @@ impl AudioEngine {
         let inner = self.inner.lock_safe();
         inner
             .source
-            .deck
-            .as_ref()
+            .deck()
             .is_some_and(|deck| deck.current.has_ended())
     }
 
@@ -446,7 +417,7 @@ impl AudioEngine {
     /// opposed to changing tracks or doing nothing.
     pub fn skip_to_track_end(&self, near_end: Duration) -> Result<bool, AudioEngineError> {
         // The loop jumps back before the track ends.
-        if self.inner.lock_safe().is_looping_section() {
+        if self.has_section_loop() {
             return Ok(false);
         }
         // The track has ended, or is being replaced: the next one is on its way.
@@ -465,37 +436,21 @@ impl AudioEngine {
         Ok(true)
     }
 
-    /// Seeks by restarting the pipeline at the target: `concat` cannot go back to a source it has
-    /// left, and a crossfade in progress ends with only the new track. Caller holds
-    /// `source_lock`.
-    pub(super) fn restart_at_unlocked(&self, position: Duration) -> Result<(), AudioEngineError> {
-        let pipeline = self.inner.lock_safe().pipeline.clone();
-        self.restart_output_unlocked(&pipeline, Some(position))
-    }
-
     /// Replaces the deck with a fresh one for the playing track. The pipeline must be in `Null`
     /// and the caller holds `source_lock`.
     pub(super) fn rebuild_deck_unlocked(&self) -> Result<(), AudioEngineError> {
-        let (pipeline, queue_in, deck, crossfade_ms, settings) = {
-            let mut inner = self.inner.lock_safe();
-            let Some(deck) = inner.source.deck.take() else {
-                return Ok(());
-            };
-            (
-                inner.pipeline.clone(),
-                inner.queue_in.clone(),
-                deck,
-                inner.transport.crossfade_duration_ms,
-                inner.gain_settings(),
-            )
+        let deck = {
+            let source = &mut self.inner.lock_safe().source;
+            match std::mem::take(&mut source.loaded) {
+                Loaded::Track(deck) => deck,
+                other => {
+                    source.loaded = other;
+                    return Ok(());
+                }
+            }
         };
-        let spec = deck.remove(&pipeline);
-        let queue_in_pad = queue_in
-            .static_pad("sink")
-            .ok_or(AudioEngineError::MissingElement("queue_in.sink"))?;
-        let mixed = crossfade_ms > 0 && spec.is_local_file();
-        let deck = Deck::new(&pipeline, &queue_in_pad, spec, mixed, settings)?;
-        self.inner.lock_safe().source.deck = Some(deck);
+        let deck = self.build_deck(deck.remove())?;
+        self.inner.lock_safe().source.loaded = Loaded::Track(Box::new(deck));
         Ok(())
     }
 }

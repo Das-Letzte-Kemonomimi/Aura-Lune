@@ -15,11 +15,9 @@ int soundtouch_set_channels(SoundTouchHandle handle, unsigned int channels);
 int soundtouch_set_rate(SoundTouchHandle handle, double rate);
 int soundtouch_set_tempo(SoundTouchHandle handle, double tempo);
 int soundtouch_set_pitch(SoundTouchHandle handle, double pitch);
-int soundtouch_set_pitch_semitones(SoundTouchHandle handle, double semitones);
 
 int soundtouch_put_samples(SoundTouchHandle handle, const float* samples, unsigned int num_frames);
 unsigned int soundtouch_receive_samples(SoundTouchHandle handle, float* output, unsigned int max_frames);
-unsigned int soundtouch_num_samples(SoundTouchHandle handle);
 
 int soundtouch_flush(SoundTouchHandle handle);
 int soundtouch_clear(SoundTouchHandle handle);

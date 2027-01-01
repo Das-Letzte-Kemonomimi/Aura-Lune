@@ -2,6 +2,7 @@
 //! songs whose files are gone.
 
 use super::*;
+use crate::scan_options::ScanOptions;
 use crate::scanner::ScanSummary;
 
 /// What a scan did: to the scanned paths, and to the whole library in the check after it.
@@ -49,11 +50,6 @@ pub async fn scan_into_library(
     backup_path: Option<PathBuf>,
     progress: impl Fn(RefreshProgress) + Send + Sync + 'static,
 ) -> Result<LibraryScan, LibraryError> {
-    // The scan itself sees only `paths`: a file missing there may have moved to another folder.
-    let options = ScanOptions {
-        remove_stale: false,
-        ..options
-    };
     let known_before: HashSet<i64> = db
         .track_scan_index()
         .await?
@@ -71,18 +67,9 @@ pub async fn scan_into_library(
         return Ok(result);
     }
 
-    let refreshed = refresh_quick(
-        scanner,
-        db,
-        &absolute(roots),
-        backup_path.as_deref(),
-        options.cancel,
-        &(Arc::new(progress) as Reporter),
-        Some(&known_before),
-    )
-    .await;
-    match refreshed {
-        Ok(refresh) => result.refresh = refresh,
+    let mut refresh = Refresh::new(scanner, db, roots, backup_path, options.cancel, progress);
+    match refresh.quick(Some(&known_before)).await {
+        Ok(()) => result.refresh = refresh.summary,
         Err(err) if result.scan.new_or_updated_tracks > 0 => {
             warn!("Checking for moved and deleted songs after a scan failed: {err}");
             result.scan.errors += 1;

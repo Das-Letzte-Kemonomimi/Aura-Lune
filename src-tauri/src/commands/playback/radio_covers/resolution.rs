@@ -1,195 +1,134 @@
 //! Looks up a cover for the song on air.
 
+use super::stations::fetch_station_now_playing;
 use super::*;
 
-async fn validate_remote_art_url(url: Option<String>) -> Option<String> {
-    let candidate = url?.trim().to_string();
-    if candidate.is_empty() {
-        return None;
-    }
-    metadata::net_guard::ensure_public_https_url(&candidate)
+/// The song that the stream's tag names.
+pub(super) struct TaggedSong {
+    pub(super) artist: String,
+    pub(super) title: String,
+    /// Where its cover is cached. None when the tag may be no more than the station's name.
+    pub(super) cache_key: Option<String>,
+}
+
+async fn public_art_url(url: Option<String>) -> Option<String> {
+    let url = url?.trim().to_string();
+    metadata::net_guard::ensure_public_https_url(&url)
         .await
         .ok()?;
-    Some(candidate)
+    Some(url)
 }
 
 /// Shows a song on Discord from a blocking thread, as this asks the engine for its state.
 /// Returns `false` when another song has come on air meanwhile.
-async fn show_radio_song(
-    state: &AppState,
-    ctx: &ActiveRadioContext,
-    title: String,
-    artist: String,
-    art_url: Option<String>,
-) -> bool {
-    let state_bg = state.clone();
-    let (stream_id, tag_seq) = (ctx.stream_id, ctx.tag_seq);
-    let station = ctx.station_name.clone();
-    let shown = tokio::task::spawn_blocking(move || {
-        if is_radio_tag_current(&state_bg, stream_id, tag_seq) {
-            update_discord_radio_track(&state_bg, title, artist, station, art_url);
+async fn show_radio_song(state: &AppState, ctx: &ActiveRadioContext, song: MediaTrackInfo) -> bool {
+    let shown_ctx = ctx.clone();
+    let shown = state.run_blocking(move |state| {
+        // Bound first, so that the lock is not held while Discord is updated.
+        let on_air = state.radio.lock_safe().is_on_air(&shown_ctx);
+        if on_air {
+            show_on_discord(state, song);
         }
-    })
-    .await;
-    if let Err(e) = shown {
+    });
+    if let Err(e) = shown.await {
         debug!("Could not show the radio song on Discord: {e}");
     }
-    is_radio_tag_current(state, stream_id, tag_seq)
+    state.radio.lock_safe().is_on_air(ctx)
 }
 
+/// Resolves the cover of the song that the stream's tag names. Without one the station has just
+/// started, and only its own service can tell the song.
 pub(super) fn spawn_radio_cover_resolution(
     state: &AppState,
     ctx: ActiveRadioContext,
-    initial_artist: String,
-    initial_title: String,
-    cache_key: String,
-    initial_station_fetch: bool,
+    tagged: Option<TaggedSong>,
 ) {
     let state_bg = state.clone();
-    state.rt.spawn(async move {
-        let api_kind = detect_station_api(&ctx.station_id, &ctx.stream_url);
-        let station_meta = if api_kind != StationApiKind::None {
-            fetch_station_now_playing(api_kind).await
-        } else {
-            None
-        };
+    state
+        .rt
+        .spawn(async move { resolve_radio_cover(&state_bg, &ctx, tagged).await });
+}
 
-        if !is_radio_tag_current(&state_bg, ctx.stream_id, ctx.tag_seq) {
-            return;
-        }
+async fn resolve_radio_cover(
+    state: &AppState,
+    ctx: &ActiveRadioContext,
+    tagged: Option<TaggedSong>,
+) {
+    let published = match detect_station_api(&ctx.station_id, &ctx.stream_url) {
+        Some(api) => fetch_station_now_playing(api).await.unwrap_or_default(),
+        None => StationNowPlaying::default(),
+    };
+    if !state.radio.lock_safe().is_on_air(ctx) {
+        return;
+    }
 
-        let (artist, title, album, api_art) = match station_meta {
-            Some(ref meta) => {
-                let a = if meta.artist.is_empty() {
-                    initial_artist.clone()
-                } else {
-                    meta.artist.clone()
-                };
-                let t = if meta.title.is_empty() {
-                    initial_title.clone()
-                } else {
-                    meta.title.clone()
-                };
-                (a, t, meta.album.clone(), meta.art_url.clone())
-            }
-            None => (
-                initial_artist.clone(),
-                initial_title.clone(),
-                String::new(),
-                None,
-            ),
-        };
+    let is_first_song = tagged.is_none();
+    let (tag_artist, tag_title, cache_key) =
+        tagged.map_or_default(|song| (song.artist, song.title, song.cache_key));
+    let StationNowPlaying {
+        title,
+        artist,
+        album,
+        art_url,
+    } = published;
+    let or = |text: String, fallback: String| if text.is_empty() { fallback } else { text };
+    let (artist, title) = (or(artist, tag_artist), or(title, tag_title));
+    let is_named = !artist.is_empty() && !title.is_empty();
 
-        // If the station API provided song details before any ICY tag arrived, surface them cleanly.
-        if initial_station_fetch && !artist.is_empty() && !title.is_empty() {
-            let mut radio = state_bg.radio.lock_safe();
-            if radio.latest_tag.is_none() {
-                radio.latest_tag = Some(format!("{artist} - {title}"));
-            }
-        }
+    // If the station API provided song details before any ICY tag arrived, surface them cleanly.
+    if is_first_song && is_named {
+        let mut radio = state.radio.lock_safe();
+        radio
+            .latest_tag
+            .get_or_insert_with(|| format!("{artist} - {title}"));
+    }
 
-        let mut resolved_art = validate_remote_art_url(api_art).await;
-
-        if resolved_art.is_none() && !artist.is_empty() && !title.is_empty() {
-            let lookup_ctx = AlbumLookupContext::default();
-            let candidate = state_bg
-                .cover_archive
-                .find_best_cover_for_album(
-                    &album,
-                    &artist,
-                    Some(&title),
-                    &lookup_ctx,
-                    Some(&state_bg.mb),
-                )
-                .await
-                .map(|c| {
-                    if c.full_url.is_empty() {
-                        c.thumbnail_url
-                    } else {
-                        c.full_url
-                    }
-                });
-            resolved_art = validate_remote_art_url(candidate).await;
-        }
-
-        if !is_radio_tag_current(&state_bg, ctx.stream_id, ctx.tag_seq) {
-            return;
-        }
-
-        let Some(art_url) = resolved_art else {
-            debug!(
-                "No song-specific cover found for radio stream '{}' ('{} - {}'); keeping station fallback",
-                ctx.station_name, artist, title
-            );
-            if initial_station_fetch && !artist.is_empty() && !title.is_empty() {
-                let shown = show_radio_song(
-                    &state_bg,
-                    &ctx,
-                    title.clone(),
-                    artist.clone(),
-                    ctx.default_discord_cover_url.clone(),
-                );
-                if !shown.await {
-                    return;
-                }
-                let fallback_mpris = resolve_default_mpris_art(&state_bg, &ctx).await;
-                if is_radio_tag_current(&state_bg, ctx.stream_id, ctx.tag_seq) {
-                    update_mpris_radio_track(
-                        &state_bg,
-                        title,
-                        artist,
-                        ctx.station_name.clone(),
-                        fallback_mpris,
-                    );
-                }
-            }
-            return;
-        };
-
-        state_bg.radio.lock_safe().latest_cover = Some((ctx.stream_id, art_url.clone()));
-
-        let effective_cache_key = if !cache_key.is_empty() {
-            cache_key
-        } else if !artist.is_empty() && !title.is_empty() {
-            format!(
-                "{}---{}",
-                artist.trim().to_lowercase(),
-                title.trim().to_lowercase()
+    let mut art_url = public_art_url(art_url).await;
+    if art_url.is_none() && is_named {
+        let found = state
+            .cover_archive
+            .find_best_cover_for_album(
+                &album,
+                &artist,
+                Some(&title),
+                &AlbumLookupContext::default(),
+                Some(&state.mb),
             )
-        } else {
-            String::new()
-        };
-        if !effective_cache_key.is_empty() {
-            state_bg.integrations.discord_covers.write_safe().insert(effective_cache_key, art_url.clone());
-        }
+            .await;
+        art_url = public_art_url(found.map(|cover| or(cover.full_url, cover.thumbnail_url))).await;
+    }
 
-        let display_title = if title.is_empty() {
-            ctx.station_name.clone()
-        } else {
-            title
-        };
-        let display_artist = if artist.is_empty() {
-            ctx.station_name.clone()
-        } else {
-            artist
-        };
-
-        let shown = show_radio_song(
-            &state_bg,
-            &ctx,
-            display_title.clone(),
-            display_artist.clone(),
-            Some(art_url.clone()),
+    let Some(art_url) = art_url else {
+        debug!(
+            "No song-specific cover found for radio stream '{}' ('{artist} - {title}'); keeping station fallback",
+            ctx.station_name
         );
-        if !shown.await {
-            return;
+        if is_first_song && is_named {
+            let mut song = on_air(title, artist, ctx.station_name.clone());
+            song.art_url.clone_from(&ctx.default_discord_cover_url);
+            if show_radio_song(state, ctx, song.clone()).await {
+                show_with_station_cover(state, ctx, song).await;
+            }
         }
-        update_mpris_radio_track(
-            &state_bg,
-            display_title,
-            display_artist,
-            ctx.station_name.clone(),
-            Some(art_url),
-        );
-    });
+        return;
+    };
+    if !state.radio.lock_safe().set_cover(ctx, &art_url) {
+        return;
+    }
+
+    if let Some(key) = cache_key.or_else(|| is_named.then(|| cover_key(&artist, &title))) {
+        let mut covers = state.integrations.discord_covers.write_safe();
+        covers.insert_for_album(&key, None, &art_url);
+    }
+
+    let station = &ctx.station_name;
+    let mut song = on_air(
+        or(title, station.clone()),
+        or(artist, station.clone()),
+        station.clone(),
+    );
+    song.art_url = Some(art_url);
+    if show_radio_song(state, ctx, song.clone()).await {
+        state.integrations.media_controls.update_track(song);
+    }
 }

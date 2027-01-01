@@ -10,13 +10,13 @@ pub mod versions;
 use crate::AppState;
 use crate::commands::error::CommandError;
 use crate::platform::env::YtDlpLaunch;
-use audio_engine::sync::RwLockExt;
+
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use versions::{DenoCandidate, choose_js_runtime, meets_min_version, version_token};
 
 pub use auto_update::{
@@ -98,21 +98,12 @@ pub struct ExternalToolsStatus {
     pub last_update_check_ms: Option<u64>,
 }
 
-static UPDATES_AVAILABLE: RwLock<Option<HashMap<ToolId, bool>>> = RwLock::new(None);
+/// By the place of the tool in [`ToolId`].
+static UPDATES_AVAILABLE: [AtomicBool; ToolId::ALL.len()] =
+    [const { AtomicBool::new(false) }; ToolId::ALL.len()];
 
 pub(crate) fn set_update_available(tool: ToolId, available: bool) {
-    UPDATES_AVAILABLE
-        .write_safe()
-        .get_or_insert_with(HashMap::new)
-        .insert(tool, available);
-}
-
-fn update_available(tool: ToolId) -> bool {
-    UPDATES_AVAILABLE
-        .read_safe()
-        .as_ref()
-        .and_then(|known| known.get(&tool).copied())
-        .unwrap_or(false)
+    UPDATES_AVAILABLE[tool as usize].store(available, Ordering::Relaxed);
 }
 
 /// Runs `<binary> --version` with a timeout and returns its version token.
@@ -125,7 +116,7 @@ pub fn probe_version_sync(path: &Path) -> Option<String> {
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let deadline = std::time::Instant::now() + PROBE_TIMEOUT;
+    let deadline = Instant::now() + PROBE_TIMEOUT;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
@@ -135,7 +126,7 @@ pub fn probe_version_sync(path: &Path) -> Option<String> {
                 let output = child.wait_with_output().ok()?;
                 return version_token(&String::from_utf8_lossy(&output.stdout));
             }
-            Ok(None) if std::time::Instant::now() < deadline => {
+            Ok(None) if Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(25));
             }
             _ => {
@@ -155,7 +146,7 @@ fn tool_status(
     id: ToolId,
     managed: Option<&PathBuf>,
     active: Option<(&PathBuf, Option<String>)>,
-    min_version: Option<(u32, u32, u32)>,
+    min_version: (u32, u32, u32),
 ) -> ToolStatus {
     let source = match active {
         Some((path, _)) if Some(path) == managed => ToolSource::Managed,
@@ -163,19 +154,16 @@ fn tool_status(
         None => ToolSource::Missing,
     };
     let version = active.as_ref().and_then(|(_, v)| v.clone());
-    let meets_min_version = match min_version {
-        Some(min) => meets_min_version(version.as_deref(), min),
-        None => active.is_some(),
-    };
+    let update_available = UPDATES_AVAILABLE[id as usize].load(Ordering::Relaxed);
     ToolStatus {
         id,
         source,
         available: active.is_some(),
         executable_path: active.map(|(p, _)| p.to_string_lossy().into_owned()),
+        meets_min_version: meets_min_version(version.as_deref(), min_version),
         version,
         has_managed_copy: managed.is_some(),
-        meets_min_version,
-        update_available: managed.is_some() && update_available(id),
+        update_available: managed.is_some() && update_available,
     }
 }
 
@@ -220,13 +208,13 @@ pub fn refresh_tools_sync(data_dir: &Path) -> ExternalToolsStatus {
             ToolId::YtDlp,
             managed_ytdlp.as_ref(),
             ytdlp_path.as_ref().map(|p| (p, ytdlp_version)),
-            Some(versions::YTDLP_MIN_VERSION),
+            versions::YTDLP_MIN_VERSION,
         ),
         deno: tool_status(
             ToolId::Deno,
             managed_deno.as_ref().map(|c| &c.path),
             active_deno.map(|c| (&c.path, c.version.clone())),
-            Some(versions::DENO_MIN_VERSION),
+            versions::DENO_MIN_VERSION,
         ),
         js_runtime: js_runtime.map(|(kind, path)| JsRuntimeStatus {
             name: kind.as_str().to_string(),
@@ -277,11 +265,8 @@ async fn run_probe(
 }
 
 /// The status of the tools with the auto-update settings filled in.
-pub async fn current_status(
-    state: &AppState,
-    data_dir: &Path,
-) -> Result<ExternalToolsStatus, CommandError> {
-    complete_status(state, probe_tools(data_dir).await).await
+async fn current_status(state: &AppState) -> Result<ExternalToolsStatus, CommandError> {
+    complete_status(state, probe_tools(&state.providers.data_dir).await).await
 }
 
 async fn complete_status(
@@ -295,22 +280,30 @@ async fn complete_status(
 }
 
 /// After an install or removal: re-probe, then rebuild providers so YouTube sees the change.
-async fn status_after_change(
-    state: &AppState,
-    data_dir: &Path,
-) -> Result<ExternalToolsStatus, CommandError> {
-    let status = complete_status(state, probe_changed_tools(data_dir).await).await?;
-    crate::commands::integrations::search::reload_registry_from_db(state, data_dir).await?;
+async fn status_after_change(state: &AppState) -> Result<ExternalToolsStatus, CommandError> {
+    let probed = probe_changed_tools(&state.providers.data_dir).await;
+    let status = complete_status(state, probed).await?;
+    crate::commands::integrations::search::reload_registry_from_db(state).await?;
     Ok(status)
+}
+
+/// Installs the latest release of a tool and shows how far the download is.
+async fn install_with_progress(
+    state: &AppState,
+    app: &AppHandle,
+    tool: ToolId,
+) -> Result<(), CommandError> {
+    let progress = install::progress_emitter(app.clone(), tool);
+    install::install_tool(&state.providers.data_dir, tool, progress).await?;
+    set_update_available(tool, false);
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn tools_get_status(
-    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ExternalToolsStatus, CommandError> {
-    let data_dir = app.path().app_data_dir()?;
-    current_status(&state, &data_dir).await
+    current_status(&state).await
 }
 
 #[tauri::command]
@@ -319,37 +312,26 @@ pub async fn tools_install(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ExternalToolsStatus, CommandError> {
-    let data_dir = app.path().app_data_dir()?;
-    install::install_tool(
-        &data_dir,
-        tool,
-        Some(install::progress_emitter(app.clone(), tool)),
-    )
-    .await?;
-    set_update_available(tool, false);
-    status_after_change(&state, &data_dir).await
+    install_with_progress(&state, &app, tool).await?;
+    status_after_change(&state).await
 }
 
 #[tauri::command]
 pub async fn tools_remove(
     tool: ToolId,
-    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ExternalToolsStatus, CommandError> {
-    let data_dir = app.path().app_data_dir()?;
-    install::remove_tool(&data_dir, tool).await?;
+    install::remove_tool(&state.providers.data_dir, tool).await?;
     set_update_available(tool, false);
-    status_after_change(&state, &data_dir).await
+    status_after_change(&state).await
 }
 
 /// Checks GitHub for newer releases of the managed tools now (installs nothing).
 #[tauri::command]
 pub async fn tools_check_updates(
-    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ExternalToolsStatus, CommandError> {
-    let data_dir = app.path().app_data_dir()?;
-    auto_update::check_managed_updates(&data_dir).await?;
+    auto_update::check_managed_updates(&state.providers.data_dir).await?;
     auto_update::record_check(&state).await;
-    current_status(&state, &data_dir).await
+    current_status(&state).await
 }

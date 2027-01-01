@@ -35,14 +35,15 @@ function renderResults(
     onOpenCollection: vi.fn(),
     onShowAll: vi.fn(),
     onLoadMore: vi.fn(),
+    onDownload: vi.fn(),
   };
   render(
     <SearchResultsSection
       loc={loc}
       results={{ provider_id: 'youtube', query: 'q', items, next_cursor: options.nextCursor }}
       filterKind={options.filterKind ?? 'all'}
-      startingItemId={options.startingItemId}
-      isLoading={false}
+      startingItemId={options.startingItemId ?? null}
+      playingUris={[]}
       isLoadingMore={false}
       loadMoreFailed={false}
       {...handlers}

@@ -6,9 +6,9 @@ import { cn } from '../../utils/cn';
  * How marks answer the pointer: `spotlight` lights the hovered mark and dims the rest (a few dozen
  * marks at most); `lift` lights only the hovered cell, for dense grids of hundreds of cells.
  */
-export type ChartHover = 'spotlight' | 'lift';
+type ChartHover = 'spotlight' | 'lift';
 
-export interface ChartFrameProps {
+interface ChartFrameProps {
   className?: string;
   hover?: ChartHover;
   children: React.ReactNode;

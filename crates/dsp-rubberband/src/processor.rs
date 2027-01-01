@@ -1,10 +1,7 @@
 //! AudioProcessor implementation for the Rubber Band library.
 
 use crate::ffi::*;
-use dsp_api::{
-    AudioFormat, AudioProcessor, DspEngine, DspError, DspParams, ProcessStatus,
-    semitones_to_pitch_ratio,
-};
+use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspError, DspParams};
 use std::os::raw::c_int;
 use tracing::debug;
 
@@ -18,64 +15,12 @@ const RETRIEVE_FRAMES: usize = 8192;
 pub struct RubberBandProcessor {
     /// `DspEngine::RubberBand` (R2) or `DspEngine::RubberBandR3`.
     engine: DspEngine,
-    state: Option<RubberBandState>,
-    format: Option<AudioFormat>,
     params: DspParams,
-    in_channels: Vec<Vec<f32>>,
-    in_ptrs: Vec<*const f32>,
-    out_channels: Vec<Vec<f32>>,
-    out_ptrs: Vec<*mut f32>,
-}
-
-// RubberBandState points to a C++ instance owned solely by this processor.
-// rubberband_delete frees it in the Drop destructor.
-unsafe impl Send for RubberBandProcessor {}
-
-impl Default for RubberBandProcessor {
-    fn default() -> Self {
-        Self::new()
-    }
+    /// `None` until `prepare`.
+    stretcher: Option<Stretcher>,
 }
 
 impl RubberBandProcessor {
-    /// Pulls every ready frame from the library and appends it (interleaved) to
-    /// `output`, whose capacity the caller reserves. Returns the number of frames pulled.
-    fn retrieve_available(
-        &mut self,
-        state: RubberBandState,
-        channels: usize,
-        output: &mut Vec<f32>,
-    ) -> usize {
-        let mut total = 0;
-        for (ptr, ch) in self
-            .out_ptrs
-            .iter_mut()
-            .zip(&mut self.out_channels[..channels])
-        {
-            *ptr = ch.as_mut_ptr();
-        }
-        loop {
-            let available = unsafe { rubberband_available(state) };
-            if available <= 0 {
-                break;
-            }
-            let wanted = (available as usize).min(RETRIEVE_FRAMES);
-            // `prepare` gives every channel buffer RETRIEVE_FRAMES samples.
-            let retrieved = unsafe {
-                rubberband_retrieve(state, self.out_ptrs.as_ptr(), wanted as u32) as usize
-            };
-            if retrieved == 0 {
-                break;
-            }
-
-            total += retrieved;
-            let start = output.len();
-            output.resize(start + retrieved * channels, 0.0);
-            interleave(&self.out_channels[..channels], &mut output[start..]);
-        }
-        total
-    }
-
     /// The faster engine (R2).
     pub fn new() -> Self {
         Self::with_engine(DspEngine::RubberBand)
@@ -89,16 +34,18 @@ impl RubberBandProcessor {
     fn with_engine(engine: DspEngine) -> Self {
         Self {
             engine,
-            state: None,
-            format: None,
             params: DspParams {
                 engine,
                 ..Default::default()
             },
-            in_channels: Vec::new(),
-            in_ptrs: Vec::new(),
-            out_channels: Vec::new(),
-            out_ptrs: Vec::new(),
+            stretcher: None,
+        }
+    }
+
+    fn error(&self, message: String) -> DspError {
+        DspError::Internal {
+            engine: self.engine.as_str(),
+            message,
         }
     }
 
@@ -126,6 +73,86 @@ impl RubberBandProcessor {
             | RUBBERBAND_OPTION_DETECTOR_COMPOUND
             | RUBBERBAND_OPTION_WINDOW_STANDARD;
         (options, 2)
+    }
+}
+
+impl Default for RubberBandProcessor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The time ratio (output length per input length) and the pitch scale for the library.
+fn ratios(params: &DspParams) -> (f64, f64) {
+    (
+        1.0 / (params.tempo_ratio * params.rate_ratio),
+        params.pitch_scale() * params.rate_ratio,
+    )
+}
+
+/// An instance of the library and the channel buffers it reads from and writes to.
+struct Stretcher {
+    /// Never null.
+    state: RubberBandState,
+    inputs: Vec<Vec<f32>>,
+    input_ptrs: Vec<*const f32>,
+    outputs: Vec<Vec<f32>>,
+    output_ptrs: Vec<*mut f32>,
+}
+
+// `state` points to a C++ instance that only this value owns and that Drop frees. The other
+// pointers lead into its own buffers.
+unsafe impl Send for Stretcher {}
+
+impl Drop for Stretcher {
+    fn drop(&mut self) {
+        unsafe { rubberband_delete(self.state) };
+    }
+}
+
+impl Stretcher {
+    fn new(state: RubberBandState, channels: usize) -> Self {
+        Self {
+            state,
+            inputs: vec![vec![0.0; PROCESS_FRAMES]; channels],
+            input_ptrs: vec![std::ptr::null(); channels],
+            outputs: vec![vec![0.0; RETRIEVE_FRAMES]; channels],
+            output_ptrs: vec![std::ptr::null_mut(); channels],
+        }
+    }
+
+    /// Passes the first `frames` of the input buffers to the library.
+    fn process(&mut self, frames: usize, is_final: bool) {
+        for (ptr, channel) in self.input_ptrs.iter_mut().zip(&self.inputs) {
+            *ptr = channel.as_ptr();
+        }
+        let inputs = self.input_ptrs.as_ptr();
+        unsafe { rubberband_process(self.state, inputs, frames as u32, is_final.into()) };
+    }
+
+    /// Pulls every ready frame from the library and appends it (interleaved) to `output`, whose
+    /// capacity the caller reserves.
+    fn retrieve_available(&mut self, output: &mut Vec<f32>) {
+        for (ptr, channel) in self.output_ptrs.iter_mut().zip(&mut self.outputs) {
+            *ptr = channel.as_mut_ptr();
+        }
+        loop {
+            // Negative once the final block is fully retrieved.
+            let available = unsafe { rubberband_available(self.state) };
+            let wanted = available.clamp(0, RETRIEVE_FRAMES as c_int) as u32;
+            if wanted == 0 {
+                return;
+            }
+            // Every channel buffer holds RETRIEVE_FRAMES samples.
+            let retrieved =
+                unsafe { rubberband_retrieve(self.state, self.output_ptrs.as_ptr(), wanted) };
+            if retrieved == 0 {
+                return;
+            }
+            let start = output.len();
+            output.resize(start + retrieved as usize * self.outputs.len(), 0.0);
+            interleave(&self.outputs, &mut output[start..]);
+        }
     }
 }
 
@@ -162,82 +189,45 @@ fn deinterleave(frames: &[f32], channels: &mut [Vec<f32>]) {
     }
 }
 
-impl Drop for RubberBandProcessor {
-    fn drop(&mut self) {
-        if let Some(state) = self.state.take() {
-            unsafe {
-                rubberband_delete(state);
-            }
-        }
-    }
-}
-
 impl AudioProcessor for RubberBandProcessor {
     fn name(&self) -> &'static str {
         self.engine.as_str()
     }
 
     fn prepare(&mut self, format: AudioFormat, max_block_frames: usize) -> Result<(), DspError> {
-        if let Some(old) = self.state.take() {
-            unsafe {
-                rubberband_delete(old);
-            }
-        }
+        self.stretcher = None;
 
-        let channels = format.channels as usize;
-        let sample_rate = format.sample_rate;
-
+        let AudioFormat {
+            sample_rate,
+            channels,
+        } = format;
         let (mut options, expected_version) = self.options();
         if channels > 1 {
             options |= RUBBERBAND_OPTION_CHANNELS_TOGETHER;
         }
-        let initial_pitch = self.params.pitch_scale() * self.params.rate_ratio;
-        let initial_time_ratio = 1.0 / (self.params.tempo_ratio * self.params.rate_ratio);
-
-        let state = unsafe {
-            rubberband_new(
-                sample_rate,
-                channels as u32,
-                options,
-                initial_time_ratio,
-                initial_pitch,
-            )
-        };
-
+        let (time_ratio, pitch_scale) = ratios(&self.params);
+        let state =
+            unsafe { rubberband_new(sample_rate, channels, options, time_ratio, pitch_scale) };
         if state.is_null() {
-            return Err(DspError::Internal {
-                engine: self.name(),
-                message: "rubberband_new returned a NULL pointer".to_string(),
-            });
+            return Err(self.error("rubberband_new returned a NULL pointer".to_string()));
         }
-        self.state = Some(state);
+        let stretcher = Stretcher::new(state, channels as usize);
 
         // The library ignores options it does not know, so an old one would silently play R2.
         let version = unsafe { rubberband_get_engine_version(state) };
         if version != expected_version {
-            return Err(DspError::Internal {
-                engine: self.name(),
-                message: format!("the library runs engine R{version}, not R{expected_version}"),
-            });
-        }
-        self.format = Some(format);
-
-        let safe_block = max_block_frames.max(8192);
-        unsafe {
-            rubberband_set_max_process_size(state, safe_block as u32);
+            return Err(self.error(format!(
+                "the library runs engine R{version}, not R{expected_version}"
+            )));
         }
 
-        self.in_channels = vec![vec![0.0f32; PROCESS_FRAMES]; channels];
-        self.in_ptrs = vec![std::ptr::null(); channels];
-        self.out_channels = vec![vec![0.0f32; RETRIEVE_FRAMES]; channels];
-        self.out_ptrs = vec![std::ptr::null_mut(); channels];
+        let max_process_size = max_block_frames.max(8192) as u32;
+        unsafe { rubberband_set_max_process_size(state, max_process_size) };
+        self.stretcher = Some(stretcher);
 
         debug!(
-            "Initialised {} for {} Hz, {} channels (max_process_size={})",
+            "Initialised {} for {sample_rate} Hz, {channels} channels (max_process_size={max_process_size})",
             self.name(),
-            sample_rate,
-            channels,
-            safe_block
         );
         Ok(())
     }
@@ -246,10 +236,8 @@ impl AudioProcessor for RubberBandProcessor {
         params.validate()?;
         self.params = params;
 
-        if let Some(state) = self.state {
-            let pitch_scale = semitones_to_pitch_ratio(params.pitch_semitones) * params.rate_ratio;
-            let time_ratio = 1.0 / (params.tempo_ratio * params.rate_ratio);
-
+        if let Some(Stretcher { state, .. }) = self.stretcher {
+            let (time_ratio, pitch_scale) = ratios(&params);
             unsafe {
                 rubberband_set_pitch_scale(state, pitch_scale);
                 rubberband_set_time_ratio(state, time_ratio);
@@ -258,89 +246,37 @@ impl AudioProcessor for RubberBandProcessor {
         Ok(())
     }
 
-    fn process(&mut self, input: &[f32], output: &mut Vec<f32>) -> Result<ProcessStatus, DspError> {
-        let state = self.state.ok_or_else(|| DspError::Internal {
-            engine: self.engine.as_str(),
-            message: "Processor not prepared (call prepare)".into(),
-        })?;
-
-        let format = self
-            .format
-            .ok_or_else(|| DspError::FormatError("No prepared format".into()))?;
-        let channels = format.channels as usize;
-
-        if input.is_empty() {
-            return Ok(ProcessStatus::Buffering);
-        }
-
-        let chunk_size_samples = PROCESS_FRAMES * channels;
-        let mut total_retrieved = 0;
-
-        for chunk in input.chunks(chunk_size_samples) {
-            let cur_frames = chunk.len() / channels;
-
-            // 1. De-interleave into the channel buffers
-            deinterleave(chunk, &mut self.in_channels[..channels]);
-            for (ptr, ch) in self.in_ptrs.iter_mut().zip(&self.in_channels[..channels]) {
-                *ptr = ch.as_ptr();
-            }
-
-            // 2. Process in the Rubber Band library
-            unsafe {
-                rubberband_process(state, self.in_ptrs.as_ptr(), cur_frames as u32, 0);
-            }
-
-            // 3. Pull all available processed frames
-            total_retrieved += self.retrieve_available(state, channels, output);
-        }
-
-        if total_retrieved > 0 {
-            Ok(ProcessStatus::Ok)
-        } else {
-            Ok(ProcessStatus::Buffering)
-        }
-    }
-
-    fn latency_frames(&self) -> usize {
-        if let Some(state) = self.state {
-            unsafe { rubberband_get_latency(state) as usize }
-        } else {
-            0
-        }
-    }
-
-    fn reset(&mut self) -> Result<(), DspError> {
-        if let Some(state) = self.state {
-            unsafe {
-                rubberband_reset(state);
-            }
+    fn process(&mut self, input: &[f32], output: &mut Vec<f32>) -> Result<(), DspError> {
+        let Some(stretcher) = &mut self.stretcher else {
+            return Err(self.error("Processor not prepared (call prepare)".into()));
+        };
+        let channels = stretcher.inputs.len();
+        for chunk in input.chunks(PROCESS_FRAMES * channels) {
+            deinterleave(chunk, &mut stretcher.inputs);
+            stretcher.process(chunk.len() / channels, false);
+            stretcher.retrieve_available(output);
         }
         Ok(())
     }
 
-    fn drain(&mut self, output: &mut Vec<f32>) -> Result<ProcessStatus, DspError> {
-        let state = match self.state {
-            Some(s) => s,
-            None => return Ok(ProcessStatus::Eos),
-        };
-        let format = match self.format {
-            Some(f) => f,
-            None => return Ok(ProcessStatus::Eos),
-        };
-        let channels = format.channels as usize;
+    fn latency_frames(&self) -> usize {
+        self.stretcher
+            .as_ref()
+            .map_or(0, |s| unsafe { rubberband_get_latency(s.state) as usize })
+    }
 
-        // Pass the final signal (final = 1) with valid channel buffer pointers
-        for (ptr, ch) in self.in_ptrs.iter_mut().zip(&self.in_channels[..channels]) {
-            *ptr = ch.as_ptr();
+    fn reset(&mut self) -> Result<(), DspError> {
+        if let Some(stretcher) = &self.stretcher {
+            unsafe { rubberband_reset(stretcher.state) };
         }
-        unsafe {
-            rubberband_process(state, self.in_ptrs.as_ptr(), 0, 1);
-        }
+        Ok(())
+    }
 
-        if self.retrieve_available(state, channels, output) > 0 {
-            Ok(ProcessStatus::Ok)
-        } else {
-            Ok(ProcessStatus::Eos)
+    fn drain(&mut self, output: &mut Vec<f32>) -> Result<(), DspError> {
+        if let Some(stretcher) = &mut self.stretcher {
+            stretcher.process(0, true);
+            stretcher.retrieve_available(output);
         }
+        Ok(())
     }
 }

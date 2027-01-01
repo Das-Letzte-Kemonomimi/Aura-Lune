@@ -3,6 +3,11 @@
 use super::error::CommandError;
 use super::ui_settings;
 use crate::AppState;
+use crate::setup::app_init::{
+    AUTOPLAY_SETTING, DESKTOP_NOTIFICATIONS_SETTING, LISTENING_HISTORY_SETTING,
+};
+use crate::setup::background_covers::SETTING_AUTO_FETCH_COVERS_BG;
+use crate::setup::library_watcher::WATCH_FOLDERS_SETTING;
 use domain::window::{DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE, MiniPlayerMemory, WindowLayout};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -16,11 +21,7 @@ pub async fn get_app_setting(
     state: State<'_, AppState>,
 ) -> Result<Option<String>, CommandError> {
     ui_settings::ensure_ui_may_read(&key)?;
-    state
-        .db
-        .get_app_setting(&key)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.get_app_setting(&key).await?)
 }
 
 /// Every setting the UI may read at once, so it starts with one call instead of one per setting.
@@ -44,47 +45,31 @@ pub async fn set_app_setting(
 ) -> Result<(), CommandError> {
     ui_settings::ensure_ui_may_write(&key)?;
     state.db.set_app_setting(&key, &value).await?;
-    if key == "close_to_tray" {
-        let enabled = value != "false";
-        state
-            .settings
-            .close_to_tray
-            .store(enabled, std::sync::atomic::Ordering::Relaxed);
-        crate::setup::tray::sync_tray_visibility(&app_handle, enabled);
-    } else if key == crate::setup::app_init::LISTENING_HISTORY_SETTING {
-        state
-            .settings
-            .listening_history
-            .store(value != "false", std::sync::atomic::Ordering::Relaxed);
-    } else if key == crate::setup::app_init::DESKTOP_NOTIFICATIONS_SETTING {
-        state
-            .settings
-            .desktop_notifications
-            .store(value != "false", std::sync::atomic::Ordering::Relaxed);
-    } else if key == crate::setup::app_init::AUTOPLAY_SETTING {
-        state
-            .settings
-            .autoplay
-            .store(value != "false", std::sync::atomic::Ordering::Relaxed);
-    } else if key == crate::setup::background_covers::SETTING_AUTO_FETCH_COVERS_BG {
-        let enabled = value != "false";
-        // Stored first: the worker reads it as soon as it wakes.
-        state
-            .settings
-            .auto_fetch_covers
-            .store(enabled, std::sync::atomic::Ordering::Relaxed);
-        if enabled {
-            state.jobs.cover_sync.notify.notify_one();
+    let enabled = value != "false";
+    let settings = &state.settings;
+    match key.as_str() {
+        "close_to_tray" => {
+            settings.close_to_tray.store(enabled, Ordering::Relaxed);
+            crate::setup::tray::sync_tray_visibility(&app_handle, enabled);
         }
-    } else if key == crate::setup::library_watcher::WATCH_FOLDERS_SETTING {
-        state.jobs.watched_folders_changed.notify_one();
+        LISTENING_HISTORY_SETTING => settings.listening_history.store(enabled, Ordering::Relaxed),
+        DESKTOP_NOTIFICATIONS_SETTING => {
+            settings
+                .desktop_notifications
+                .store(enabled, Ordering::Relaxed);
+        }
+        AUTOPLAY_SETTING => settings.autoplay.store(enabled, Ordering::Relaxed),
+        SETTING_AUTO_FETCH_COVERS_BG => {
+            // Stored first: the worker reads it as soon as it wakes.
+            settings.auto_fetch_covers.store(enabled, Ordering::Relaxed);
+            if enabled {
+                state.jobs.cover_sync.notify.notify_one();
+            }
+        }
+        WATCH_FOLDERS_SETTING => state.jobs.watched_folders_changed.notify_one(),
+        _ => {}
     }
     Ok(())
-}
-
-#[tauri::command]
-pub fn get_app_version() -> Result<String, CommandError> {
-    Ok(env!("CARGO_PKG_VERSION").to_string())
 }
 
 #[tauri::command]
@@ -94,11 +79,7 @@ pub async fn show_desktop_notification(
     icon: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    if !state
-        .settings
-        .desktop_notifications
-        .load(std::sync::atomic::Ordering::Relaxed)
-    {
+    if !state.settings.desktop_notifications.load(Ordering::Relaxed) {
         return Ok(());
     }
     crate::platform::notifications::show_notification(title, body, icon).await

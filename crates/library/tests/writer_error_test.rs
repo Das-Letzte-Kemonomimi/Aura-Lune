@@ -66,7 +66,7 @@ async fn test_scan_returns_the_error_of_a_failed_batch_write() {
 
     let result = tokio::time::timeout(
         TIMEOUT,
-        LibraryScanner::new(&cache).scan_directory(&dir, &db),
+        LibraryScanner::new(&cache).scan_paths(&[&dir], &db),
     )
     .await
     .expect("the scan hung after a failed database write");
@@ -87,7 +87,7 @@ async fn test_tag_refresh_returns_the_error_of_a_failed_batch_write() {
     fill_library(&dir);
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&dir, &db).await.unwrap();
+    scanner.scan_paths(&[&dir], &db).await.unwrap();
     sqlx::query("UPDATE tracks SET tag_version = 0;")
         .execute(db.pool())
         .await
@@ -105,4 +105,26 @@ async fn test_tag_refresh_returns_the_error_of_a_failed_batch_write() {
 
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&cache);
+}
+
+/// Taking a library that cannot be read for an empty one would add its merged copies again.
+#[tokio::test]
+async fn a_scan_that_cannot_read_the_library_fails_and_adds_nothing() {
+    let dir = temp_dir("unreadable");
+    std::fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test_sine_440hz.opus"),
+        dir.join("song.opus"),
+    )
+    .unwrap();
+    let db = Database::new_in_memory().await.unwrap();
+    sqlx::query("ALTER TABLE track_path_aliases RENAME COLUMN track_id TO lost;")
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+    let scanner = LibraryScanner::new(dir.join("cache"));
+    let result = scanner.scan_paths(&[&dir], &db).await;
+    assert!(matches!(result, Err(LibraryError::Storage(_))));
+    assert_eq!(db.count_tracks().await.unwrap(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
 }

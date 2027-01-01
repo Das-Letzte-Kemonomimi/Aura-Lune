@@ -19,46 +19,37 @@ export interface AiModelError {
 }
 
 function setInstalled(id: string, installed: boolean) {
-  aiModelsStore.set((list) => list && list.map((m) => (m.id === id ? { ...m, is_installed: installed } : m)));
+  aiModelsStore.set((list) => list?.map((m) => (m.id === id ? { ...m, is_installed: installed } : m)) ?? null);
 }
 
 function endDownload(id: string) {
-  modelDownloadsStore.set((current) => {
-    const next = { ...current };
-    delete next[id];
-    return next;
-  });
+  modelDownloadsStore.set(({ [id]: _ended, ...others }) => others);
 }
 
 /**
  * The AI model catalogue with download and removal, shared by Music analysis → AI models and
  * Settings → External tools.
  */
-export function useAiModels(enabled = true) {
+export function useAiModels() {
   const models = useSnapshot(aiModelsStore);
   const downloads = useSnapshot(modelDownloadsStore);
   const [error, setError] = useState<AiModelError | null>(null);
 
   useEffect(() => {
-    if (!enabled) return;
-    invoke<AiModelInfo[]>('list_ai_models')
-      .then((list) => aiModelsStore.set(list ?? []))
-      .catch((e: unknown) => setError({ during: 'load', message: errorMessage(e) }));
-  }, [enabled]);
+    invoke<AiModelInfo[]>('list_ai_models').then(aiModelsStore.set, (e: unknown) =>
+      setError({ during: 'load', message: errorMessage(e) }),
+    );
+  }, []);
 
-  useTauriEvent<ModelDownloadProgress>(
-    MODEL_DOWNLOAD_PROGRESS_EVENT,
-    ({ model_id, progress }) => {
-      if (progress >= 1) {
-        setInstalled(model_id, true);
-        endDownload(model_id);
-        return;
-      }
-      // Only while the request is open: a late event must not bring a finished bar back.
-      modelDownloadsStore.set((current) => (model_id in current ? { ...current, [model_id]: progress } : current));
-    },
-    enabled,
-  );
+  useTauriEvent<ModelDownloadProgress>(MODEL_DOWNLOAD_PROGRESS_EVENT, ({ model_id, progress }) => {
+    if (progress >= 1) {
+      setInstalled(model_id, true);
+      endDownload(model_id);
+      return;
+    }
+    // Only while the request is open: a late event must not bring a finished bar back.
+    modelDownloadsStore.set((current) => (model_id in current ? { ...current, [model_id]: progress } : current));
+  });
 
   const download = useCallback(async (id: string) => {
     if (id in modelDownloadsStore.get()) return;

@@ -87,3 +87,15 @@ export interface YtDlpItemDoneEvent {
   job_id: string;
   item: YtDlpJobItemDto;
 }
+
+/** A direct download from the download hub (`list_download_jobs`). */
+export interface DownloadJob {
+  id: string;
+  destination_path: string;
+  state: DownloadJobState;
+  downloaded_bytes: number;
+  total_bytes: number | null;
+  expected_sha256: string | null;
+  actual_sha256: string | null;
+  error: string | null;
+}

@@ -4,7 +4,7 @@ use super::setting_class::settings_of_part;
 use super::*;
 use crate::artist_aliases::load_aliases;
 use crate::{Database, StorageError};
-use sqlx::{Row, SqliteConnection};
+use sqlx::SqliteConnection;
 use std::collections::{BTreeSet, HashMap};
 use tracing::warn;
 
@@ -22,20 +22,37 @@ impl TrackIndex {
             self.ids.len() - 1
         })
     }
+
+    /// By the id of the track, so a backup of the same data is the same file.
+    fn entries<T>(&mut self, by_track: BTreeMap<i64, T>) -> Vec<OfTrack<T>> {
+        by_track
+            .into_iter()
+            .map(|(id, data)| OfTrack {
+                track: self.of(id),
+                data,
+            })
+            .collect()
+    }
+}
+
+/// Parses what the database keeps as JSON; `what` names it in the log when it is unreadable.
+fn readable<T: serde::de::DeserializeOwned>(json: &str, what: &str) -> Option<T> {
+    serde_json::from_str(json)
+        .inspect_err(|e| warn!("Left the unreadable {what} out of the backup: {e}"))
+        .ok()
 }
 
 async fn read_settings(
     conn: &mut SqliteConnection,
     part: BackupPart,
 ) -> Result<BTreeMap<String, String>, StorageError> {
-    let keys = settings_of_part(part);
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM app_settings;")
-        .fetch_all(conn)
-        .await?;
-    Ok(rows
-        .into_iter()
-        .filter(|(key, _)| keys.contains(&key.as_str()))
-        .collect())
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT key, value FROM app_settings WHERE key IN (SELECT value FROM json_each(?1));",
+    )
+    .bind(serde_json::to_string(settings_of_part(part))?)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 async fn read_sound(conn: &mut SqliteConnection) -> Result<SoundPart, StorageError> {
@@ -45,27 +62,22 @@ async fn read_sound(conn: &mut SqliteConnection) -> Result<SoundPart, StorageErr
     )
     .fetch_all(&mut *conn)
     .await?;
-    let devices = sqlx::query(
+    let devices: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT device, label, profile_json FROM device_sound_profiles ORDER BY device;",
     )
     .fetch_all(conn)
-    .await?
-    .iter()
-    .filter_map(|row| {
-        let device: String = row.get("device");
-        match serde_json::from_str(row.get("profile_json")) {
-            Ok(profile) => Some(BackupDevice {
+    .await?;
+    let devices = devices
+        .into_iter()
+        .filter_map(|(device, label, json)| {
+            let profile = readable(&json, &format!("sound of '{device}'"))?;
+            Some(BackupDevice {
                 device,
-                label: row.get("label"),
+                label,
                 profile,
-            }),
-            Err(e) => {
-                warn!("Left the unreadable sound of '{device}' out of the backup: {e}");
-                None
-            }
-        }
-    })
-    .collect();
+            })
+        })
+        .collect();
     Ok(SoundPart {
         settings,
         presets,
@@ -89,36 +101,34 @@ async fn read_playlists(
             .or_default()
             .push(tracks.of(track_id));
     }
-    let playlists = sqlx::query(
-        "SELECT id, name, description, pinned, created_at, cover_path FROM playlists ORDER BY id;",
+    let playlists: Vec<(i64, String, String, bool, i64, Option<String>)> = sqlx::query_as(
+        "SELECT id, name, description, pinned <> 0, created_at, cover_path
+         FROM playlists ORDER BY id;",
     )
     .fetch_all(&mut *conn)
-    .await?
-    .iter()
-    .map(|row| BackupPlaylist {
-        name: row.get("name"),
-        description: row.get("description"),
-        pinned: row.get::<i64, _>("pinned") != 0,
-        created_at: row.get("created_at"),
-        cover: row
-            .get::<Option<String>, _>("cover_path")
-            .filter(|cover| !cover.trim().is_empty()),
-        tracks: tracks_of.remove(&row.get("id")).unwrap_or_default(),
-    })
-    .collect();
-    let smart_playlists = sqlx::query("SELECT name, rules_json FROM smart_playlists ORDER BY id;")
-        .fetch_all(conn)
-        .await?
-        .iter()
-        .filter_map(|row| {
-            let name: String = row.get("name");
-            match serde_json::from_str(row.get("rules_json")) {
-                Ok(rules) => Some(BackupSmartPlaylist { name, rules }),
-                Err(e) => {
-                    warn!("Left the unreadable smart playlist '{name}' out of the backup: {e}");
-                    None
-                }
-            }
+    .await?;
+    let playlists = playlists
+        .into_iter()
+        .map(
+            |(id, name, description, pinned, created_at, cover)| BackupPlaylist {
+                name,
+                description,
+                pinned,
+                created_at,
+                cover: cover.filter(|cover| !cover.trim().is_empty()),
+                tracks: tracks_of.remove(&id).unwrap_or_default(),
+            },
+        )
+        .collect();
+    let smart_playlists: Vec<(String, String)> =
+        sqlx::query_as("SELECT name, rules_json FROM smart_playlists ORDER BY id;")
+            .fetch_all(conn)
+            .await?;
+    let smart_playlists = smart_playlists
+        .into_iter()
+        .filter_map(|(name, json)| {
+            let rules = readable(&json, &format!("smart playlist '{name}'"))?;
+            Some(BackupSmartPlaylist { name, rules })
         })
         .collect();
     Ok(PlaylistsPart {
@@ -131,7 +141,6 @@ async fn read_favourites(
     conn: &mut SqliteConnection,
     tracks: &mut TrackIndex,
 ) -> Result<FavouritesPart, StorageError> {
-    // Ordered by track, so a backup of the same data is the same file.
     let mut by_track: BTreeMap<i64, TrackFavourites> = BTreeMap::new();
     let marks: Vec<(i64, bool, i64)> = sqlx::query_as(
         "SELECT id, COALESCE(is_favorite, 0), COALESCE(rating, 0) FROM tracks
@@ -179,15 +188,16 @@ async fn read_favourites(
         })
         .collect();
     Ok(FavouritesPart {
-        tracks: by_track
-            .into_iter()
-            .map(|(id, data)| OfTrack {
-                track: tracks.of(id),
-                data,
-            })
-            .collect(),
+        tracks: tracks.entries(by_track),
         merged_artists,
     })
+}
+
+#[derive(sqlx::FromRow)]
+struct PlayEventRow {
+    track_id: i64,
+    #[sqlx(flatten)]
+    event: BackupPlayEvent,
 }
 
 async fn read_plays(
@@ -213,24 +223,15 @@ async fn read_plays(
             },
         );
     }
-    let events = sqlx::query("SELECT * FROM play_events ORDER BY started_at, id;")
-        .fetch_all(conn)
-        .await?;
-    for row in &events {
-        by_track
-            .entry(row.get("track_id"))
-            .or_default()
-            .events
-            .push(sqlx::FromRow::from_row(row)?);
+    let events: Vec<PlayEventRow> =
+        sqlx::query_as("SELECT * FROM play_events ORDER BY started_at, id;")
+            .fetch_all(conn)
+            .await?;
+    for PlayEventRow { track_id, event } in events {
+        by_track.entry(track_id).or_default().events.push(event);
     }
     Ok(PlaysPart {
-        tracks: by_track
-            .into_iter()
-            .map(|(id, data)| OfTrack {
-                track: tracks.of(id),
-                data,
-            })
-            .collect(),
+        tracks: tracks.entries(by_track),
     })
 }
 
@@ -239,8 +240,7 @@ async fn read_tracks(
     conn: &mut SqliteConnection,
     tracks: &TrackIndex,
 ) -> Result<Vec<BackupTrack>, StorageError> {
-    let ids = serde_json::to_string(&tracks.ids)?;
-    let rows = sqlx::query(
+    let rows: Vec<BackupTrack> = sqlx::query_as(
         "SELECT t.path, t.title, t.artist, a.title AS album, t.disc_no, t.track_no,
                 t.duration_ms, t.audio_md5
          FROM json_each(?1) wanted
@@ -248,15 +248,13 @@ async fn read_tracks(
          LEFT JOIN albums a ON a.id = t.album_id
          ORDER BY wanted.key;",
     )
-    .bind(ids)
+    .bind(serde_json::to_string(&tracks.ids)?)
     .fetch_all(conn)
     .await?;
     if rows.len() != tracks.ids.len() {
         return Err(StorageError::Sqlx(sqlx::Error::RowNotFound));
     }
-    rows.iter()
-        .map(|row| Ok(sqlx::FromRow::from_row(row)?))
-        .collect()
+    Ok(rows)
 }
 
 impl Database {

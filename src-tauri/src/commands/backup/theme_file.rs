@@ -3,6 +3,7 @@
 use super::archive::{Backup, InterfacePreferences, OpenedBackup, THEME_EXTENSION};
 use super::{checked_destination, media, write_backup_file};
 use crate::commands::error::CommandError;
+use crate::commands::themes::require_theme;
 use domain::Theme;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -25,10 +26,7 @@ pub async fn export_theme_file(
     theme_id: &str,
     destination: PathBuf,
 ) -> Result<String, CommandError> {
-    let theme = db
-        .get_theme(theme_id)
-        .await?
-        .ok_or_else(|| CommandError::not_found(format!("Theme '{theme_id}' does not exist")))?;
+    let theme = require_theme(db, theme_id).await?;
     let backup = Backup {
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         created_at: crate::clock::since_epoch().as_secs() as i64,

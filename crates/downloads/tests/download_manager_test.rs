@@ -1,5 +1,5 @@
 use downloads::{
-    DownloadJob, DownloadJobState, DownloadManager, DownloadProvider, HttpDownloadProvider,
+    DownloadJob, DownloadJobState, DownloadManager, HttpDownloadProvider,
     validate_safe_destination_path,
 };
 use std::fs;
@@ -53,13 +53,13 @@ fn temp_dir(name: &str) -> std::path::PathBuf {
     dir
 }
 
-/// Temp files `.auralune_tmp_*` left in the directory.
+/// Temp files `*.tmp.*` left in the directory.
 fn leftovers(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .unwrap()
-        .filter_map(|e| e.ok())
+        .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().to_string())
-        .filter(|n| n.starts_with(".auralune_tmp_"))
+        .filter(|n| n.contains(".tmp."))
         .collect()
 }
 
@@ -248,12 +248,11 @@ async fn finished_jobs_are_listed_in_order_up_to_a_limit() {
     let mut ids = Vec::new();
     // Refused before any request is made, so the jobs end at once.
     for _ in 0..230 {
-        let job = manager.add_download_job(
+        ids.push(manager.add_download_job(
             "http://127.0.0.1:9/x".to_string(),
             "relative/../x".to_string(),
             None,
-        );
-        ids.push(job.await.unwrap());
+        ));
     }
     for _ in 0..200 {
         let jobs = manager.list_jobs();
@@ -273,28 +272,14 @@ async fn a_failed_job_does_not_keep_the_secrets_of_its_url() {
     let dir = temp_dir("redacted_error");
     let manager = DownloadManager::new();
     // Nothing listens on the discard port, so the request fails with an error that quotes the URL.
-    let id = manager
-        .add_download_job(
-            "http://127.0.0.1:9/x?api_key=hunter2".to_string(),
-            dir.join("x.bin").to_string_lossy().into_owned(),
-            None,
-        )
-        .await
-        .unwrap();
-    let mut error = None;
-    for _ in 0..200 {
-        let job = manager
-            .list_jobs()
-            .into_iter()
-            .find(|j| j.id == id)
-            .unwrap();
-        if job.state == DownloadJobState::Failed {
-            error = job.error;
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-    }
-    let error = error.expect("the job fails");
+    let id = add_job(
+        &manager,
+        "http://127.0.0.1:9/x?api_key=hunter2",
+        &dir.join("x.bin"),
+        None,
+    );
+    let job = wait_for_end(&manager, &id).await;
+    let error = job.error.expect("the job fails");
     assert!(!error.contains("hunter2"), "{error}");
     let _ = fs::remove_dir_all(dir);
 }
@@ -320,27 +305,24 @@ async fn the_download_hub_refuses_a_name_that_resolves_locally() {
     let dest = dir.join("x.bin");
     let manager = DownloadManager::new();
     let url = serve_once("200 OK", BODY).replace("127.0.0.1", "localhost");
-    let id = add_job(&manager, &url, &dest, None).await;
+    let id = add_job(&manager, &url, &dest, None);
     let job = wait_for_end(&manager, &id).await;
     assert_eq!(job.state, DownloadJobState::Failed);
     assert!(!dest.exists());
     let _ = fs::remove_dir_all(dir);
 }
 
-async fn add_job(
+fn add_job(
     manager: &DownloadManager,
     url: &str,
     dest: &Path,
     expected_sha256: Option<String>,
 ) -> String {
-    manager
-        .add_download_job(
-            url.to_string(),
-            dest.to_string_lossy().into_owned(),
-            expected_sha256,
-        )
-        .await
-        .unwrap()
+    manager.add_download_job(
+        url.to_string(),
+        dest.to_string_lossy().into_owned(),
+        expected_sha256,
+    )
 }
 
 async fn wait_for_end(manager: &DownloadManager, id: &str) -> DownloadJob {
@@ -452,7 +434,7 @@ async fn a_finished_download_is_listed_as_completed() {
     let dest = dir.join("model.bin");
     let manager = DownloadManager::new();
     let url = serve_once("200 OK", BODY);
-    let id = add_job(&manager, &url, &dest, Some(body_sha())).await;
+    let id = add_job(&manager, &url, &dest, Some(body_sha()));
     let job = wait_for_end(&manager, &id).await;
     assert_eq!(job.state, DownloadJobState::Completed, "{job:?}");
     assert_eq!(job.actual_sha256, Some(body_sha()));
@@ -471,7 +453,7 @@ async fn cancelling_a_running_download_ends_it_and_leaves_no_files() {
     let dest = dir.join("model.bin");
     let manager = DownloadManager::new();
     let (url, _finish) = serve_first_half();
-    let id = add_job(&manager, &url, &dest, None).await;
+    let id = add_job(&manager, &url, &dest, None);
     wait_for_job(&manager, &id, |j| j.downloaded_bytes > 0).await;
     assert!(manager.cancel_download(&id));
     let job = wait_for_end(&manager, &id).await;
@@ -491,7 +473,7 @@ async fn a_download_can_be_cancelled_before_the_server_answers() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/model.bin", listener.local_addr().unwrap());
     let manager = DownloadManager::new();
-    let id = add_job(&manager, &url, &dest, None).await;
+    let id = add_job(&manager, &url, &dest, None);
     let waiting = tokio::task::spawn_blocking(move || listener.accept().unwrap());
     let _connection = waiting.await.unwrap();
     assert!(manager.cancel_download(&id));
@@ -507,7 +489,7 @@ async fn cancelling_an_unknown_job_does_nothing() {
     let dir = temp_dir("cancel_unknown");
     let manager = DownloadManager::new();
     let (url, _finish) = serve_first_half();
-    let id = add_job(&manager, &url, &dir.join("model.bin"), None).await;
+    let id = add_job(&manager, &url, &dir.join("model.bin"), None);
     wait_for_job(&manager, &id, |j| j.downloaded_bytes > 0).await;
     assert!(!manager.cancel_download("dl_unknown"));
     let jobs = manager.list_jobs();
@@ -522,7 +504,7 @@ async fn a_wrong_checksum_is_listed_as_failed() {
     let dest = dir.join("model.bin");
     let manager = DownloadManager::new();
     let url = serve_once("200 OK", BODY);
-    let id = add_job(&manager, &url, &dest, Some("0".repeat(64))).await;
+    let id = add_job(&manager, &url, &dest, Some("0".repeat(64)));
     let job = wait_for_end(&manager, &id).await;
     assert_eq!(job.state, DownloadJobState::Failed);
     assert!(job.error.unwrap().contains("checksum"));
@@ -536,9 +518,9 @@ async fn cancelling_one_download_leaves_the_others_running() {
     let dir = temp_dir("cancel_one");
     let manager = DownloadManager::new();
     let (url, _finish) = serve_first_half();
-    let cancelled = add_job(&manager, &url, &dir.join("a.bin"), None).await;
+    let cancelled = add_job(&manager, &url, &dir.join("a.bin"), None);
     let (url, finish) = serve_first_half();
-    let kept = add_job(&manager, &url, &dir.join("b.bin"), None).await;
+    let kept = add_job(&manager, &url, &dir.join("b.bin"), None);
     for id in [&cancelled, &kept] {
         wait_for_job(&manager, id, |j| j.downloaded_bytes > 0).await;
     }

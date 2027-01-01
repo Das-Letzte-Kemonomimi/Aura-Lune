@@ -10,19 +10,12 @@ afterEach(cleanup);
 const loc = getTranslations('en');
 
 const dsp: PlayerLampsProps['dspCombination'] = {
-  pitchSt: 0,
-  tempoRatio: 1,
-  rateRatio: 1,
   rateSemitones: 0,
   totalPitchSemitones: 0,
   totalSpeedRatio: 1,
   totalKey: null,
   totalBpm: null,
-  hasPitch: false,
-  hasTempo: false,
   hasRate: false,
-  isCombined: false,
-  engine: 'Bypass',
 };
 
 function makeProps(overrides: Partial<PlayerLampsProps> = {}): PlayerLampsProps {
@@ -34,7 +27,6 @@ function makeProps(overrides: Partial<PlayerLampsProps> = {}): PlayerLampsProps 
     dspCombination: dsp,
     loopPointA: null,
     loopPointB: null,
-    formatTimeMs: (ms) => `${ms}ms`,
     setIsAudioPathModalOpen: vi.fn(),
     setIsLoopEditorOpen: vi.fn(),
     handleToggleStopAfterCurrent: vi.fn(),

@@ -15,7 +15,9 @@
   "plugins": [
     "react",
     "typescript",
-    "oxc"
+    "oxc",
+    "unicorn",
+    "import"
   ],
   "rules": {
     "react/rules-of-hooks": "error",
@@ -38,21 +40,66 @@
               "invoke"
             ],
             "message": "Use `invoke` from src/api/ipc — it type-checks command names and normalizes backend errors to IpcError."
-          },
-          {
-            "name": "@tabler/icons-react",
-            "message": "Import icons from src/components/ui/icons — the single barrel that maps Tabler icons to app names."
           }
         ]
       }
     ],
     "react-hooks/exhaustive-deps": "error",
-    "typescript/no-explicit-any": "warn",
+    "typescript/no-explicit-any": "error",
     "typescript/no-deprecated": "error",
     "typescript/no-misused-spread": "off",
     "typescript/no-redundant-type-constituents": "off",
     "typescript/require-array-sort-compare": "off",
-    "typescript/unbound-method": "off"
+    "typescript/unbound-method": "off",
+    "complexity": [
+      "error",
+      20
+    ],
+    "max-depth": [
+      "error",
+      4
+    ],
+    "no-else-return": [
+      "error",
+      {
+        "allowElseIf": false
+      }
+    ],
+    "no-useless-return": "error",
+    "no-unneeded-ternary": "error",
+    "import/no-cycle": "error",
+    "import/no-duplicates": "error",
+    "react/jsx-no-useless-fragment": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-misused-promises": [
+      "error",
+      {
+        "checksVoidReturn": {
+          "attributes": false,
+          "properties": false
+        }
+      }
+    ],
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-unnecessary-boolean-literal-compare": "error",
+    "typescript/no-unnecessary-condition": "error",
+    "typescript/no-unnecessary-template-expression": "error",
+    "typescript/no-unnecessary-type-arguments": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-unnecessary-type-conversion": "error",
+    "typescript/no-unnecessary-type-parameters": "error",
+    "typescript/no-unsafe-type-assertion": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/prefer-optional-chain": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      {
+        "considerDefaultExhaustiveForUnions": true
+      }
+    ],
+    "unicorn/no-useless-spread": "error",
+    "unicorn/no-useless-undefined": "error",
+    "unicorn/no-new-array": "off"
   },
   "overrides": [
     {
@@ -74,7 +121,12 @@
         "src/test/**"
       ],
       "rules": {
-        "typescript/no-explicit-any": "off"
+        "typescript/no-explicit-any": "off",
+        "typescript/no-non-null-assertion": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+        "typescript/no-unnecessary-condition": "off",
+        "typescript/only-throw-error": "off",
+        "unicorn/no-useless-undefined": "off"
       }
     }
   ]

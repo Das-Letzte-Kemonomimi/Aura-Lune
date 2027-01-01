@@ -11,22 +11,40 @@ use tracing::info;
 #[path = "scrobbling_test.rs"]
 mod tests;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Serialize)]
 pub struct LastFmAuthUrlResult {
     pub token: String,
     pub auth_url: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Deserialize)]
 pub struct LastFmScrobbleRequest {
-    pub session_key: String,
-    pub artist: String,
-    pub track: String,
-    pub album: Option<String>,
-    pub timestamp: Option<u64>,
-    pub duration_sec: Option<u64>,
-    pub api_key: Option<String>,
-    pub api_secret: Option<String>,
+    session_key: String,
+    artist: String,
+    track: String,
+    album: Option<String>,
+    timestamp: Option<u64>,
+    duration_sec: Option<u64>,
+    api_key: Option<String>,
+    api_secret: Option<String>,
+}
+
+impl LastFmScrobbleRequest {
+    fn track_info(&self) -> LastFmTrackInfo<'_> {
+        LastFmTrackInfo {
+            artist: &self.artist,
+            track: &self.track,
+            album: self.album.as_deref(),
+            duration_sec: self.duration_sec,
+        }
+    }
+
+    fn auth(&self) -> LastFmAuthOverride<'_> {
+        LastFmAuthOverride {
+            api_key: self.api_key.as_deref(),
+            api_secret: self.api_secret.as_deref(),
+        }
+    }
 }
 
 #[tauri::command]
@@ -35,11 +53,7 @@ pub async fn validate_listenbrainz_token(
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
     info!("Tauri command: validate_listenbrainz_token");
-    state
-        .listenbrainz
-        .validate_token(&token)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.listenbrainz.validate_token(&token).await?)
 }
 
 #[tauri::command]
@@ -51,11 +65,10 @@ pub async fn submit_listenbrainz_playing_now(
     duration_ms: Option<u64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    state
+    Ok(state
         .listenbrainz
         .submit_playing_now(&token, &artist, &title, album.as_deref(), duration_ms)
-        .await
-        .map_err(CommandError::from)
+        .await?)
 }
 
 /// When a song was heard, in Unix seconds: now unless a time that is not in the future is given.
@@ -76,7 +89,7 @@ pub async fn submit_listenbrainz_listen(
 ) -> Result<(), CommandError> {
     let listened_at = listen_time(listened_at, crate::clock::since_epoch().as_secs());
 
-    state
+    Ok(state
         .listenbrainz
         .submit_listen(
             &token,
@@ -86,8 +99,7 @@ pub async fn submit_listenbrainz_listen(
             listened_at,
             duration_ms,
         )
-        .await
-        .map_err(CommandError::from)
+        .await?)
 }
 
 #[tauri::command]
@@ -116,11 +128,10 @@ pub async fn lastfm_fetch_session(
     state: State<'_, AppState>,
 ) -> Result<LastFmSession, CommandError> {
     info!("Tauri command: lastfm_fetch_session");
-    state
+    Ok(state
         .lastfm
         .fetch_session(&token, api_key.as_deref(), api_secret.as_deref())
-        .await
-        .map_err(CommandError::from)
+        .await?)
 }
 
 #[tauri::command]
@@ -131,11 +142,10 @@ pub async fn lastfm_validate_session(
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
     info!("Tauri command: lastfm_validate_session");
-    state
+    Ok(state
         .lastfm
         .validate_session(&session_key, api_key.as_deref(), api_secret.as_deref())
-        .await
-        .map_err(CommandError::from)
+        .await?)
 }
 
 #[tauri::command]
@@ -143,21 +153,10 @@ pub async fn lastfm_update_now_playing(
     request: LastFmScrobbleRequest,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let track_info = LastFmTrackInfo {
-        artist: &request.artist,
-        track: &request.track,
-        album: request.album.as_deref(),
-        duration_sec: request.duration_sec,
-    };
-    let auth = LastFmAuthOverride {
-        api_key: request.api_key.as_deref(),
-        api_secret: request.api_secret.as_deref(),
-    };
-    state
+    Ok(state
         .lastfm
-        .update_now_playing(&request.session_key, track_info, auth)
-        .await
-        .map_err(CommandError::from)
+        .update_now_playing(&request.session_key, request.track_info(), request.auth())
+        .await?)
 }
 
 #[tauri::command]
@@ -165,22 +164,16 @@ pub async fn lastfm_scrobble(
     request: LastFmScrobbleRequest,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let track_info = LastFmTrackInfo {
-        artist: &request.artist,
-        track: &request.track,
-        album: request.album.as_deref(),
-        duration_sec: request.duration_sec,
-    };
-    let auth = LastFmAuthOverride {
-        api_key: request.api_key.as_deref(),
-        api_secret: request.api_secret.as_deref(),
-    };
-    let ts = request
+    let heard_at = request
         .timestamp
         .unwrap_or_else(|| crate::clock::since_epoch().as_secs());
-    state
+    Ok(state
         .lastfm
-        .scrobble(&request.session_key, track_info, ts, auth)
-        .await
-        .map_err(CommandError::from)
+        .scrobble(
+            &request.session_key,
+            request.track_info(),
+            heard_at,
+            request.auth(),
+        )
+        .await?)
 }

@@ -11,7 +11,7 @@ export interface ResetText {
   stays: string;
 }
 
-/** The wording of one reset. A part is named and described as in the backup dialogs. */
+/** The wording of one reset. A part is named and described as in the backup steps. */
 export function resetText(action: ResetAction, { maintenance: t, backup }: Translations): ResetText {
   const stays = t.stays[action];
   if (action === 'rebuild') return { title: t.rebuildTitle, heading: t.rebuildTitle, desc: t.rebuildDesc, stays };

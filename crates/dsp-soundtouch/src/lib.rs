@@ -1,6 +1,11 @@
 //! DSP adapter for the SoundTouch engine.
 
-pub mod ffi;
-pub mod processor;
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
+mod ffi;
+mod processor;
 
 pub use processor::SoundTouchProcessor;

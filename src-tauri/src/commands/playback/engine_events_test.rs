@@ -31,7 +31,7 @@ fn at_the_end_of_a() -> (AudioEngine, EosTicket) {
     let engine = AudioEngine::with_sink(sink).expect("engine");
     engine.set_defer_eos(true);
     engine.restore_queue(vec![item("a")], Some(0));
-    engine.play_index(0).expect("play");
+    engine.play_index_at(0, None).expect("play");
 
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {

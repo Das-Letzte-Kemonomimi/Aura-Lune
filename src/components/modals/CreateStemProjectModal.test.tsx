@@ -16,10 +16,10 @@ function renderDialog(listEngines: () => Promise<unknown>) {
   );
   render(
     <CreateStemProjectModal
-      isOpen
       onClose={() => {}}
-      track={{ id: 3, title: 'Song' }}
+      track={{ id: 3, title: 'Song', artist: 'Artist' }}
       onProjectCreated={onProjectCreated}
+      currentLang="en"
     />,
   );
   return onProjectCreated;
@@ -36,8 +36,8 @@ describe('CreateStemProjectModal', () => {
   });
 
   it('asks for the full separation even when the engine list did not load', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     const onProjectCreated = renderDialog(() => Promise.reject(new Error('offline')));
+    expect((await screen.findByRole('alert')).textContent).toContain('offline');
     fireEvent.click(screen.getByRole('button', { name: loc.stems.createAndMix }));
     await waitFor(() => expect(onProjectCreated).toHaveBeenCalledWith(7));
     expect(invokeMock).toHaveBeenCalledWith(

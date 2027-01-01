@@ -1,30 +1,21 @@
 import React, { useEffect, useRef } from 'react';
 import type { Translations } from '../../../i18n';
-import {
-  MODE_DRAWERS,
-  SPILL_DRAWERS,
-  VISUALIZER_MODES,
-  VisualizerRuntime,
-  type VisualizerMode,
-} from '../../../components/player/spectrum';
+import { VISUALIZER_MODES, type VisualizerMode } from '../../../components/player/spectrum/modeRegistry';
+import { SpectrumSignal } from '../../../components/player/spectrum/visualizer';
+import { createVisualizer, type Visualizer } from '../../../components/player/spectrum/visualizers';
 import { useFrameLoop } from '../../../hooks/useFrameLoop';
-import { currentVisualizerFrame, useVisualizerFeed } from '../../../state/visualizerFeed';
-import { GradientCache } from '../../../utils/canvasDraw';
-import { BAND_COUNT, foldBands, updateBands, type BandState } from '../../../utils/spectrumBands';
+import { useVisualizerFeed } from '../../../state/visualizerFeed';
 
 /** Each thumbnail is drawn at this size (CSS px) and shown at half of it, so modes with fixed gaps still read as themselves. */
 const DRAW_WIDTH = 264;
 const DRAW_HEIGHT = 116;
 const MAX_FPS = 25;
 
-const freshBands = (): BandState => ({ smoothed: [], peaks: [] });
-
 interface Thumbnail {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
-  mode: VisualizerMode;
-  runtime: VisualizerRuntime;
-  gradients: GradientCache;
+  create: () => Visualizer;
+  visualizer?: Visualizer;
 }
 
 interface GalleryState {
@@ -32,14 +23,10 @@ interface GalleryState {
   /** Thumbnails scrolled into view; only these are drawn. */
   visible: Set<Element>;
   scale: number;
-  time: number;
-  mono: BandState;
-  left: BandState;
-  right: BandState;
-  folded: number[];
+  signal: SpectrumSignal;
 }
 
-export interface VisualizerGalleryProps {
+interface VisualizerGalleryProps {
   loc: Translations;
   mode: VisualizerMode;
   isPlaying: boolean;
@@ -56,46 +43,20 @@ export const VisualizerGallery: React.FC<VisualizerGalleryProps> = ({ loc, mode,
     ({ dt }) => {
       const state = stateRef.current;
       if (!state) return false;
-      const { mono, left, right, folded, scale } = state;
-      const live = currentVisualizerFrame();
-      foldBands(live.left, live.right, folded);
-      const monoMoving = updateBands(mono, folded, BAND_COUNT, isPlaying, dt);
-      const leftMoving = updateBands(left, live.left, BAND_COUNT, isPlaying, dt);
-      const rightMoving = updateBands(right, live.right, BAND_COUNT, isPlaying, dt);
-      if (isPlaying) state.time += dt;
-
-      let busy = false;
-      for (const { canvas, ctx, mode: drawn, runtime, gradients } of state.thumbnails) {
+      const { signal, scale } = state;
+      const frame = signal.next(isPlaying, dt);
+      let isBusy = false;
+      for (const thumbnail of state.thumbnails) {
+        const { canvas, ctx } = thumbnail;
         if (!state.visible.has(canvas)) continue;
-        if (isPlaying) runtime.feedHistory(mono.smoothed, BAND_COUNT, dt);
+        // Its layers cost memory and time, so one that is never scrolled into view gets none.
+        const visualizer = (thumbnail.visualizer ??= thumbnail.create());
         ctx.setTransform(scale, 0, 0, scale, 0, 0);
         ctx.clearRect(0, 0, DRAW_WIDTH, DRAW_HEIGHT);
-        const frame = {
-          ctx,
-          width: DRAW_WIDTH,
-          height: DRAW_HEIGHT,
-          dpr: scale,
-          dt,
-          bands: mono.smoothed,
-          peaks: mono.peaks,
-          count: BAND_COUNT,
-          left: left.smoothed,
-          right: right.smoothed,
-          stereoCount: BAND_COUNT,
-          peakLevels: live.peak,
-          loudness: live.loudness,
-          scope: live.scope,
-          isPlaying,
-          time: state.time,
-          gradients,
-          rt: runtime,
-          spillTop: 0,
-          spillX: 0,
-        };
-        if (MODE_DRAWERS[drawn](frame) === true) busy = true;
-        if (SPILL_DRAWERS[drawn]?.(frame) === true) busy = true;
+        if (visualizer.draw(frame)) isBusy = true;
+        visualizer.spill?.();
       }
-      return isPlaying || monoMoving || leftMoving || rightMoving || busy;
+      return isPlaying || signal.moving || isBusy;
     },
     { maxFps: MAX_FPS },
   );
@@ -107,22 +68,13 @@ export const VisualizerGallery: React.FC<VisualizerGalleryProps> = ({ loc, mode,
       canvas.width = Math.round(DRAW_WIDTH * scale);
       canvas.height = Math.round(DRAW_HEIGHT * scale);
       const ctx = canvas.getContext('2d');
-      return ctx
-        ? [{ canvas, ctx, mode: VISUALIZER_MODES[index], runtime: new VisualizerRuntime(), gradients: new GradientCache() }]
-        : [];
+      if (!ctx) return [];
+      const stage = { ctx, width: DRAW_WIDTH, height: DRAW_HEIGHT, dpr: scale, spillTop: 0, spillX: 0 };
+      return [{ canvas, ctx, create: () => createVisualizer(VISUALIZER_MODES[index], stage) }];
     });
     const canObserve = typeof IntersectionObserver !== 'undefined';
     const visible = new Set<Element>(canObserve ? [] : canvases);
-    stateRef.current = {
-      thumbnails,
-      visible,
-      scale,
-      time: 0,
-      mono: freshBands(),
-      left: freshBands(),
-      right: freshBands(),
-      folded: [],
-    };
+    stateRef.current = { thumbnails, visible, scale, signal: new SpectrumSignal() };
     wake();
     if (!canObserve) return;
     const observer = new IntersectionObserver((entries) => {
@@ -149,8 +101,8 @@ export const VisualizerGallery: React.FC<VisualizerGalleryProps> = ({ loc, mode,
     e.preventDefault();
     e.stopPropagation();
     const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
-    const current = radios.indexOf(document.activeElement as HTMLElement);
-    radios[(current + step + radios.length) % radios.length]?.focus();
+    const current = radios.findIndex((radio) => radio === document.activeElement);
+    radios[(current + step + radios.length) % radios.length].focus();
   };
 
   return (

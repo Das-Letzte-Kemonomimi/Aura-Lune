@@ -46,11 +46,7 @@ pub async fn find_library_track_by_file_name(
     file_name: String,
     state: State<'_, AppState>,
 ) -> Result<Option<TrackRecord>, CommandError> {
-    state
-        .db
-        .find_track_by_file_name(&file_name)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.find_track_by_file_name(&file_name).await?)
 }
 
 /// Counts the tracks per file format, largest first.
@@ -58,11 +54,7 @@ pub async fn find_library_track_by_file_name(
 pub async fn get_library_composition(
     state: State<'_, AppState>,
 ) -> Result<LibraryComposition, CommandError> {
-    state
-        .db
-        .library_composition()
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.library_composition().await?)
 }
 
 /// Lists the tracks with a known tempo or key, for harmonic mixing.
@@ -70,11 +62,7 @@ pub async fn get_library_composition(
 pub async fn list_mix_candidates(
     state: State<'_, AppState>,
 ) -> Result<Vec<MixCandidate>, CommandError> {
-    state
-        .db
-        .list_mix_candidates()
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.list_mix_candidates().await?)
 }
 
 /// Lists every artist with track, album and play counts, for the Artists view.

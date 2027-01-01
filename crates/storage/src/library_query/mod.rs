@@ -6,7 +6,6 @@ mod artists;
 mod builder;
 mod facets;
 mod groups;
-mod keys;
 mod page_sql;
 mod ranking;
 mod track_ids;
@@ -15,7 +14,9 @@ use crate::sql_helpers::unix_now_secs;
 use crate::{Database, StorageError, TrackRecord};
 pub use album_stats::AlbumWithStatsRecord;
 pub use artists::{ArtistSummary, ArtistTracks};
+pub(crate) use builder::Filters;
 use builder::*;
+use domain::CamelotKey;
 pub use facets::{FacetColumn, FacetSelection, LibraryFacets};
 use page_sql::page_sql;
 use ranking::has_own_ranking;
@@ -107,6 +108,26 @@ pub struct LibraryTrackPage {
     pub groups: Vec<LibraryTrackGroup>,
 }
 
+/// Which rows of a list a page holds. A page past the end is the last one.
+struct PageWindow {
+    page: u32,
+    page_size: u32,
+    offset: u64,
+}
+
+impl PageWindow {
+    fn of(q: &LibraryTrackQuery, total: u64) -> Self {
+        let page_size = q.page_size.clamp(1, MAX_PAGE_SIZE);
+        let last = total.div_ceil(u64::from(page_size)).max(1) as u32;
+        let page = q.page.clamp(1, last);
+        Self {
+            page,
+            page_size,
+            offset: u64::from(page - 1) * u64::from(page_size),
+        }
+    }
+}
+
 /// Parts of a query that need the database (or the domain rules) before the SQL can be built.
 #[derive(Debug, Default)]
 struct QueryScope {
@@ -114,7 +135,8 @@ struct QueryScope {
     smart_ids: Option<Vec<i64>>,
     /// Spellings of the wanted key that occur in the library.
     key_spellings: Option<Vec<String>>,
-    /// Distinct key tags mapped to their Camelot sort value (`1A = 2 … 12B = 25`), when sorting by key.
+    /// Distinct key tags mapped to their Camelot sort value (`1A = 2 … 12B = 25`), when sorting by
+    /// key. Matches `camelotSortValue` in the UI.
     key_ranks: Vec<(String, i64)>,
 }
 
@@ -129,9 +151,9 @@ impl Database {
         let youtube_songs_without_album = self.youtube_songs_without_album().await?.len() as u64;
         Ok(LibrarySummary {
             youtube_songs_without_album,
-            total_tracks: total_tracks.max(0) as u64,
-            total_albums: total_albums.max(0) as u64,
-            total_duration_ms: total_duration_ms.max(0),
+            total_tracks: total_tracks as u64,
+            total_albums: total_albums as u64,
+            total_duration_ms,
         })
     }
 
@@ -146,10 +168,10 @@ impl Database {
         {
             return Ok(Some(track));
         }
-        if let Some(p) = path.map(str::trim).filter(|s| !s.is_empty()) {
-            return self.find_track_by_path_or_uri(p).await;
+        match path.map(str::trim) {
+            None | Some("") => Ok(None),
+            Some(path) => self.find_track_by_path_or_uri(path).await,
         }
-        Ok(None)
     }
 
     /// Lists all tracks belonging to one album, ordered by disc, track number, and title.
@@ -157,13 +179,13 @@ impl Database {
         &self,
         album_id: i64,
     ) -> Result<Vec<TrackRecord>, StorageError> {
-        let rows = sqlx::query_as::<_, TrackRecord>(
-            "SELECT * FROM tracks WHERE album_id = ?1 ORDER BY COALESCE(disc_no, 1), COALESCE(track_no, 0), title COLLATE NOCASE, id;",
+        Ok(sqlx::query_as(
+            "SELECT * FROM tracks WHERE album_id = ?1
+             ORDER BY COALESCE(disc_no, 1), COALESCE(track_no, 0), title COLLATE NOCASE, id;",
         )
         .bind(album_id)
         .fetch_all(&self.pool)
-        .await?;
-        Ok(rows)
+        .await?)
     }
 
     async fn resolve_saved_smart_ids(
@@ -194,89 +216,75 @@ impl Database {
         q: &LibraryTrackQuery,
     ) -> Result<LibraryTrackPage, StorageError> {
         let now_secs = unix_now_secs();
-        let page_size = q.page_size.clamp(1, MAX_PAGE_SIZE);
         let scope = self.resolve_scope(q, now_secs).await?;
-        let group_key = group_key_sql(q.group_by.as_deref());
-
         if has_own_ranking(q, &scope) {
-            let summary = self.page_summary(q).await?;
-            return self
-                .query_custom_ranked_page(q, &scope, summary, page_size, now_secs)
-                .await;
+            return self.query_custom_ranked_page(q, &scope, now_secs).await;
         }
 
-        let (filter_sql, count_args) = where_sql(q, &scope, now_secs);
+        let (filter_sql, args) = where_sql(q, &scope, now_secs);
         let from = from_sql(&[&filter_sql]);
         let count_sql = format!(
             "SELECT COUNT(*), COALESCE(SUM(t.duration_ms), 0), COALESCE(SUM(t.file_size), 0) \
              {from} {filter_sql};"
         );
         let (total, total_duration_ms, total_size_bytes): (i64, i64, i64) =
-            sqlx::query_as_with(sqlx::AssertSqlSafe(count_sql), count_args)
+            sqlx::query_as_with(sqlx::AssertSqlSafe(count_sql), args.clone())
                 .fetch_one(&self.pool)
                 .await?;
-        let total_u64 = total.max(0) as u64;
+        let total = total as u64;
         // Without a filter the list is the library.
         let summary = if filter_sql.is_empty() {
             LibrarySummary {
-                total_tracks: total_u64,
-                total_duration_ms: total_duration_ms.max(0),
+                total_tracks: total,
+                total_duration_ms,
                 ..LibrarySummary::default()
             }
         } else {
             self.page_summary(q).await?
         };
-        let max_page = total_u64.div_ceil(u64::from(page_size)).max(1) as u32;
-        let page = q.page.max(1).min(max_page);
-        let offset = i64::from(page - 1) * i64::from(page_size);
+        let window = PageWindow::of(q, total);
+        let offset = window.offset as i64;
 
         let (order_sql, letter_col) = order_by_sql(q, &scope);
-        let (_, mut page_args) = where_sql(q, &scope, now_secs);
-        let _ = page_args.add(i64::from(page_size));
+        let mut page_args = args;
+        let _ = page_args.add(window.page_size);
         let _ = page_args.add(offset);
 
+        let group_key = group_key_sql(q.group_by.as_deref());
         let key_column = group_key
             .as_deref()
-            .map(|sql| format!(", {sql} AS group_key"))
-            .unwrap_or_default();
+            .map_or_default(|sql| format!(", {sql} AS group_key"));
         let page_sql = page_sql(q, &filter_sql, &order_sql, &key_column, offset);
         let rows = sqlx::query_with(sqlx::AssertSqlSafe(page_sql), page_args)
             .fetch_all(&self.pool)
             .await?;
-        let mut tracks = Vec::with_capacity(rows.len());
-        let mut row_keys: Vec<String> = Vec::new();
-        for row in rows {
-            tracks.push(TrackRecord::from_row(&row)?);
-            if group_key.is_some() {
-                row_keys.push(row.try_get("group_key")?);
-            }
-        }
+        let tracks = rows
+            .iter()
+            .map(TrackRecord::from_row)
+            .collect::<Result<_, _>>()?;
         let groups = match &group_key {
             Some(key_sql) if !q.skip_groups => {
+                let row_keys: Vec<String> = rows.iter().map(|row| row.get("group_key")).collect();
                 self.page_groups(q, &scope, key_sql, now_secs, &row_keys)
                     .await?
             }
             _ => Vec::new(),
         };
-
-        let letter_offsets = if q.include_letter_offsets {
-            if let Some(col) = letter_col {
+        let letter_offsets = match letter_col.filter(|_| q.include_letter_offsets) {
+            Some(col) => {
                 self.compute_letter_offsets(q, &scope, col, now_secs)
                     .await?
-            } else {
-                Vec::new()
             }
-        } else {
-            Vec::new()
+            None => Vec::new(),
         };
 
         Ok(LibraryTrackPage {
             tracks,
-            total: total_u64,
+            total,
             total_duration_ms,
             total_size_bytes,
-            page,
-            page_size,
+            page: window.page,
+            page_size: window.page_size,
             library_total: summary.total_tracks,
             library_duration_ms: summary.total_duration_ms,
             letter_offsets,
@@ -301,20 +309,43 @@ impl Database {
             .resolve_saved_smart_ids(q.smart_playlist_id, now_secs)
             .await?;
         let wanted_key = q.key.as_deref().map(str::trim).filter(|s| !s.is_empty());
-        let key_spellings = match wanted_key {
-            Some(key) => Some(self.key_spellings(key).await?),
-            None => None,
-        };
-        let key_ranks = if q.sort_field.trim() == "key" {
-            self.camelot_key_ranks().await?
+        let sorts_by_key = q.sort_field.trim() == "key";
+        let stored_keys = if wanted_key.is_some() || sorts_by_key {
+            self.stored_keys().await?
         } else {
             Vec::new()
         };
         Ok(QueryScope {
             smart_ids,
-            key_spellings,
-            key_ranks,
+            key_spellings: wanted_key.map(|wanted| {
+                let wanted = CamelotKey::parse(wanted);
+                stored_keys
+                    .iter()
+                    .filter(|(_, key)| Some(*key) == wanted)
+                    .map(|(spelling, _)| spelling.clone())
+                    .collect()
+            }),
+            key_ranks: stored_keys
+                .into_iter()
+                .filter(|_| sorts_by_key)
+                .map(|(spelling, key)| {
+                    (spelling, i64::from(key.number) * 2 + i64::from(!key.minor))
+                })
+                .collect(),
         })
+    }
+
+    /// Every key tag in the library that names a key. Files say `8A`, `Am`, `A minor`…
+    async fn stored_keys(&self) -> Result<Vec<(String, CamelotKey)>, StorageError> {
+        let spellings: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT initial_key FROM tracks WHERE initial_key IS NOT NULL;",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(spellings
+            .into_iter()
+            .filter_map(|spelling| CamelotKey::parse(&spelling).map(|key| (spelling, key)))
+            .collect())
     }
 }
 

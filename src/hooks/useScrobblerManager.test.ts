@@ -18,6 +18,18 @@ async function connect() {
   return result.current;
 }
 
+describe('testing the Last.fm session', () => {
+  it('reports success as such', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'lastfm_validate_session' ? 'ana' : null));
+    const { result } = renderHook(() =>
+      useScrobblerManager({ isDiscordStatusShown: false, showMessage: vi.fn(), loc }),
+    );
+    await act(() => result.current.handleManualLastfmSessionKeyChange('key'));
+    await act(() => result.current.handleValidateLastfmSession());
+    expect(result.current.lastfmStatus).toEqual({ kind: 'ok', text: `${loc.settings.lastfmConnectedAs}: @ana` });
+  });
+});
+
 describe('connecting Last.fm', () => {
   beforeEach(() => {
     openLink = async () => {};
@@ -33,14 +45,14 @@ describe('connecting Last.fm', () => {
 
     expect(invokeMock).toHaveBeenCalledWith('open_external_url', { url: AUTH_URL });
     expect(manager.lastfmPendingToken).toBe('token-1');
-    expect(manager.lastfmStatusMsg).toBe(loc.settings.lastfmAuthWaiting);
+    expect(manager.lastfmStatus).toEqual({ kind: 'waiting', text: loc.settings.lastfmAuthWaiting });
   });
 
   it('says so when the browser does not open, and lets the listener try again', async () => {
     openLink = () => Promise.reject(new Error('no browser'));
     const manager = await connect();
 
-    expect(manager.lastfmStatusMsg).toBe(fmt(loc.notifications.openLinkError, 'no browser'));
+    expect(manager.lastfmStatus).toEqual({ kind: 'error', text: fmt(loc.notifications.openLinkError, 'no browser') });
     expect(manager.lastfmPendingToken).toBeNull();
     expect(manager.lastfmTesting).toBe(false);
   });

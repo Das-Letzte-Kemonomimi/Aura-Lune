@@ -13,6 +13,22 @@ fn resolve_for_write(path: &Path) -> Result<PathBuf, CommandError> {
         .map_err(|e| CommandError::validation(format!("Path not allowed {}: {e}", path.display())))
 }
 
+/// Where `path` really is, without the `\\?\` that Windows puts in front.
+pub fn real_path(path: &Path) -> std::io::Result<PathBuf> {
+    path.canonicalize()
+        .map(domain::paths::strip_verbatim_prefix)
+}
+
+/// [`real_path`], or `path` itself when it leads nowhere.
+pub fn real_path_or_given(path: &Path) -> PathBuf {
+    real_path(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Whether an address leads to the web rather than to a file or a provider.
+pub fn is_web_url(address: &str) -> bool {
+    address.starts_with("http://") || address.starts_with("https://")
+}
+
 /// `dir` as given, plus where it really is. Write targets are compared after symlink
 /// resolution, so a home reached through a link (`/home` -> `/var/home`) needs both names.
 fn with_resolved(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
@@ -20,10 +36,7 @@ fn with_resolved(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
 }
 
 fn same_path_for_handle_check(a: &Path, b: &Path) -> bool {
-    let a =
-        domain::paths::strip_verbatim_prefix(a.canonicalize().unwrap_or_else(|_| a.to_path_buf()));
-    let b =
-        domain::paths::strip_verbatim_prefix(b.canonicalize().unwrap_or_else(|_| b.to_path_buf()));
+    let (a, b) = (real_path_or_given(a), real_path_or_given(b));
     if crate::platform::paths::REQUIRES_HANDLE_RELEASE_BEFORE_WRITE {
         a.to_string_lossy()
             .replace('/', r"\")
@@ -145,10 +158,7 @@ pub fn ensure_exportable(chosen: &Path) -> Result<PathBuf, CommandError> {
 /// a song by the path of its folder, which can lead through a link that [`ensure_writable`]
 /// resolved.
 pub fn in_chosen_folder(chosen: &Path, written: PathBuf) -> PathBuf {
-    let folder = chosen
-        .parent()
-        .and_then(|folder| folder.canonicalize().ok())
-        .map(domain::paths::strip_verbatim_prefix);
+    let folder = chosen.parent().and_then(|folder| real_path(folder).ok());
     match written.file_name() {
         Some(name) if folder.as_deref() == written.parent() => chosen.with_file_name(name),
         _ => written,
@@ -158,9 +168,8 @@ pub fn in_chosen_folder(chosen: &Path, written: PathBuf) -> PathBuf {
 /// Checks a file whose contents will be read at the UI's request: it must exist,
 /// be a regular file and (after resolving links) have one of the `extensions`.
 pub fn ensure_readable(path: &Path, extensions: &[&str]) -> Result<PathBuf, CommandError> {
-    let resolved = domain::paths::strip_verbatim_prefix(path.canonicalize().map_err(|_| {
-        CommandError::not_found(format!("File does not exist: {}", path.display()))
-    })?);
+    let resolved = real_path(path)
+        .map_err(|_| CommandError::not_found(format!("File does not exist: {}", path.display())))?;
     if !resolved.is_file() {
         return Err(CommandError::validation(format!(
             "Not a file: {}",
@@ -175,6 +184,11 @@ pub fn ensure_readable(path: &Path, extensions: &[&str]) -> Result<PathBuf, Comm
         )));
     }
     Ok(resolved)
+}
+
+/// [`ensure_readable`] for an audio file, given by its path or `file://` address.
+pub fn readable_audio(address: &str) -> Result<PathBuf, CommandError> {
+    ensure_readable(&audio_engine::uri::local_path(address), AUDIO_EXTENSIONS)
 }
 
 /// [`ensure_writable`] for async commands: resolving links reads the disk, which can be slow on

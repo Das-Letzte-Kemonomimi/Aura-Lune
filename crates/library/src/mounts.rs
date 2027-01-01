@@ -26,16 +26,7 @@ impl AbsentDrives {
             .unwrap_or_default();
         let roots = roots.to_vec();
         let (stored, survey) = tokio::task::spawn_blocking(move || {
-            #[cfg(target_os = "linux")]
-            let (mounted, listed) = {
-                let read = |table: &str| std::fs::read_to_string(table).unwrap_or_default();
-                (
-                    mount_points(&read("/proc/self/mountinfo"), 4),
-                    mount_points(&read("/etc/fstab"), 1),
-                )
-            };
-            #[cfg(not(target_os = "linux"))]
-            let (mounted, listed): (Vec<PathBuf>, Vec<PathBuf>) = (Vec::new(), Vec::new());
+            let (mounted, listed) = (mounted_drives(), read_table("/etc/fstab", 1));
             let survey = survey(&stored, &mounted, &listed, &roots, is_folder_available);
             (stored, survey)
         })
@@ -85,10 +76,21 @@ fn survey(
     Survey { remember, absent }
 }
 
+/// Where drives are mounted now; known on Linux only. Blocking.
+pub(crate) fn mounted_drives() -> Vec<PathBuf> {
+    read_table("/proc/self/mountinfo", 4)
+}
+
+fn read_table(path: &str, column: usize) -> Vec<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    std::fs::read_to_string(path).map_or_default(|table| mount_points(&table, column))
+}
+
 /// The mount points of a mount table: column `column` of `/proc/self/mountinfo` (4) or
 /// `/etc/fstab` (1). Both write blanks and backslashes as octal escapes.
-#[cfg(any(target_os = "linux", test))]
-pub(crate) fn mount_points(table: &str, column: usize) -> Vec<PathBuf> {
+fn mount_points(table: &str, column: usize) -> Vec<PathBuf> {
     table
         .lines()
         .filter(|line| !line.trim_start().starts_with('#'))
@@ -98,7 +100,6 @@ pub(crate) fn mount_points(table: &str, column: usize) -> Vec<PathBuf> {
         .collect()
 }
 
-#[cfg(any(target_os = "linux", test))]
 fn unescape_octal(field: &str) -> PathBuf {
     let mut bytes = Vec::with_capacity(field.len());
     let mut rest = field.as_bytes();
@@ -108,15 +109,12 @@ fn unescape_octal(field: &str) -> PathBuf {
             .flatten()
             .and_then(|digits| std::str::from_utf8(digits).ok())
             .and_then(|digits| u8::from_str_radix(digits, 8).ok());
-        match escaped {
-            Some(byte) => {
-                bytes.push(byte);
-                rest = &tail[3..];
-            }
-            None => {
-                bytes.push(first);
-                rest = tail;
-            }
+        if let Some(byte) = escaped {
+            bytes.push(byte);
+            rest = &tail[3..];
+        } else {
+            bytes.push(first);
+            rest = tail;
         }
     }
     #[cfg(unix)]

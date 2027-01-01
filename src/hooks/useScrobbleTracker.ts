@@ -1,9 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type { PlaybackStatus } from '../types/playback';
 import type { AlbumRecord, TrackRecord } from '../types/library';
-import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import type { Messenger } from './useAttempt';
+import { NO_SENT_SCROBBLES, type ScrobbleAccounts, type SentScrobbles } from './useScrobblerManager';
 import { useStableCallback } from './useStableCallback';
 
 /** Shorter tracks are never scrobbled. */
@@ -23,7 +24,7 @@ type RetryTimers = Set<ReturnType<typeof setTimeout>>;
  */
 function sendWithRetry(timers: RetryTimers, what: string, send: () => Promise<unknown>, attempt = 0): void {
   send().catch((e: unknown) => {
-    const delayMs = RETRY_DELAYS_MS[attempt];
+    const delayMs = RETRY_DELAYS_MS.at(attempt);
     if (delayMs === undefined) {
       console.warn(`Failed to send ${what}, giving up:`, errorMessage(e));
       return;
@@ -37,6 +38,15 @@ function sendWithRetry(timers: RetryTimers, what: string, send: () => Promise<un
   });
 }
 
+/** A finished listen, with the time it was heard at. */
+interface Listen {
+  title: string;
+  artist: string;
+  album: string | null;
+  durationMs: number | null;
+  listenedAt: number;
+}
+
 /** Where a track was in the last status that was really about it. */
 interface TrackPlace {
   trackId: number;
@@ -44,46 +54,32 @@ interface TrackPlace {
   durationMs: PlaybackStatus['duration_ms'];
 }
 
-export interface UseScrobbleTrackerOptions {
+export interface UseScrobbleTrackerOptions extends Messenger {
   albums: AlbumRecord[];
-  listenbrainzEnabled?: boolean;
-  listenbrainzToken?: string;
-  scrobbledTrackId?: number | null;
-  setScrobbledTrackId?: React.Dispatch<React.SetStateAction<number | null>>;
-  lastfmEnabled?: boolean;
-  lastfmSessionKey?: string;
-  lastfmCustomKey?: string;
-  lastfmCustomSecret?: string;
-  lastfmScrobbledTrackId?: number | null;
-  setLastfmScrobbledTrackId?: React.Dispatch<React.SetStateAction<number | null>>;
-  showMessage: (msg: string, isError?: boolean) => void;
-  loc: Translations;
+  scrobbleAccounts: ScrobbleAccounts;
+  sentScrobblesRef: RefObject<SentScrobbles>;
 }
 
 function hasPlayedEnough({ state, duration_ms: durationMs, position_ms: positionMs }: PlaybackStatus): boolean {
   return (
     state === 'Playing' &&
-    Boolean(durationMs) &&
-    durationMs! >= MIN_TRACK_MS &&
-    positionMs >= Math.min(durationMs! * 0.5, MAX_REQUIRED_MS)
+    durationMs !== null &&
+    durationMs >= MIN_TRACK_MS &&
+    positionMs >= Math.min(durationMs * 0.5, MAX_REQUIRED_MS)
   );
 }
 
 /** Reports finished listens to ListenBrainz and Last.fm. Returns the function to call with each status. */
-export function useScrobbleTracker(options: UseScrobbleTrackerOptions): (status: PlaybackStatus, trackId: number) => void {
-  const { scrobbledTrackId = null, lastfmScrobbledTrackId = null } = options;
-  // Refs, because several statuses can arrive before React applies the new state.
-  const listenbrainzSentRef = useRef<number | null>(scrobbledTrackId);
-  const lastfmSentRef = useRef<number | null>(lastfmScrobbledTrackId);
+export function useScrobbleTracker({
+  albums,
+  scrobbleAccounts,
+  sentScrobblesRef,
+  showMessage,
+  loc,
+}: UseScrobbleTrackerOptions): (status: PlaybackStatus, trackId: number) => void {
   const lastPlaceRef = useRef<TrackPlace | null>(null);
   /** Position at which the new track first showed up with the values of the one before it. */
   const carriedFromMsRef = useRef<number | null>(null);
-  useEffect(() => {
-    listenbrainzSentRef.current = scrobbledTrackId;
-  }, [scrobbledTrackId]);
-  useEffect(() => {
-    lastfmSentRef.current = lastfmScrobbledTrackId;
-  }, [lastfmScrobbledTrackId]);
 
   const retryTimersRef = useRef<RetryTimers>(new Set());
   useEffect(() => {
@@ -94,15 +90,26 @@ export function useScrobbleTracker(options: UseScrobbleTrackerOptions): (status:
     };
   }, []);
 
-  /** Lets the next status try again, unless another track has been marked since. */
-  const unmark = (
-    sentRef: React.RefObject<number | null>,
-    setSent: React.Dispatch<React.SetStateAction<number | null>> | undefined,
-    trackId: number,
-  ) => {
-    if (sentRef.current === trackId) sentRef.current = null;
-    setSent?.((current) => (current === trackId ? null : current));
-  };
+  const reportListenbrainz = (listen: Listen, token: string) =>
+    sendWithRetry(retryTimersRef.current, 'the ListenBrainz listen', async () => {
+      await invoke('submit_listenbrainz_listen', { token, ...listen });
+      showMessage(fmt(loc.notifications.scrobbledListenbrainz, listen.title));
+    });
+
+  const reportLastfm = (listen: Listen, account: NonNullable<ScrobbleAccounts['lastfm']>) =>
+    sendWithRetry(retryTimersRef.current, 'the Last.fm scrobble', async () => {
+      await invoke('lastfm_scrobble', {
+        request: {
+          ...account,
+          artist: listen.artist,
+          track: listen.title,
+          album: listen.album,
+          timestamp: listen.listenedAt,
+          duration_sec: listen.durationMs ? Math.round(listen.durationMs / 1000) : null,
+        },
+      });
+      showMessage(fmt(loc.notifications.scrobbledLastfm, listen.title));
+    });
 
   /**
    * After a change of track the status names the new one at once, but the position and duration are
@@ -125,83 +132,46 @@ export function useScrobbleTracker(options: UseScrobbleTrackerOptions): (status:
     return status.position_ms - carriedFromMsRef.current <= MAX_CARRIED_MS;
   };
 
-  return useStableCallback(async (status: PlaybackStatus, trackId: number) => {
-    const { albums, showMessage, loc } = options;
-
-    // Not the new track's own position yet. The last place stays, so its start is noticed below.
-    if (status.is_loading || isStillPreviousTrack(status, trackId)) return;
-    const lastPositionMs = lastPlaceRef.current?.positionMs ?? 0;
-    lastPlaceRef.current = { trackId, positionMs: status.position_ms, durationMs: status.duration_ms };
-
-    // Back at the start of the track (a loop, or a seek): the next listen counts again.
-    if (status.position_ms < 3000 && lastPositionMs > 5000) {
-      listenbrainzSentRef.current = null;
-      lastfmSentRef.current = null;
-      options.setScrobbledTrackId?.(null);
-      options.setLastfmScrobbledTrackId?.(null);
-    }
-    if (!hasPlayedEnough(status)) return;
-
-    const listenbrainzToken = options.listenbrainzEnabled ? options.listenbrainzToken : '';
-    const lastfmSessionKey = options.lastfmEnabled ? options.lastfmSessionKey : '';
-    const toListenbrainz = Boolean(listenbrainzToken) && listenbrainzSentRef.current !== trackId;
-    const toLastfm = Boolean(lastfmSessionKey) && lastfmSentRef.current !== trackId;
-    if (!toListenbrainz && !toLastfm) return;
-
-    const { setScrobbledTrackId, setLastfmScrobbledTrackId, lastfmCustomKey, lastfmCustomSecret } = options;
-    const listenedAt = Math.floor(Date.now() / 1000);
+  const report = async (trackId: number) => {
+    const sent = sentScrobblesRef.current;
+    const listenbrainzToken = sent.listenbrainz === trackId ? null : scrobbleAccounts.listenbrainzToken;
+    const lastfm = sent.lastfm === trackId ? null : scrobbleAccounts.lastfm;
+    if (!listenbrainzToken && !lastfm) return;
 
     // Marked before the lookup, so the statuses that arrive meanwhile do not send the listen twice.
-    if (toListenbrainz) {
-      listenbrainzSentRef.current = trackId;
-      setScrobbledTrackId?.(trackId);
-    }
-    if (toLastfm) {
-      lastfmSentRef.current = trackId;
-      setLastfmScrobbledTrackId?.(trackId);
-    }
+    const marked: SentScrobbles = {
+      listenbrainz: listenbrainzToken ? trackId : sent.listenbrainz,
+      lastfm: lastfm ? trackId : sent.lastfm,
+    };
+    sentScrobblesRef.current = marked;
+    const listenedAt = Math.floor(Date.now() / 1000);
 
     let track: TrackRecord | null;
     try {
       track = await invoke<TrackRecord | null>('get_library_track', { trackId, path: null });
     } catch (e: unknown) {
       console.warn('Failed to look up the track to scrobble:', errorMessage(e));
-      if (toListenbrainz) unmark(listenbrainzSentRef, setScrobbledTrackId, trackId);
-      if (toLastfm) unmark(lastfmSentRef, setLastfmScrobbledTrackId, trackId);
+      // The next status tries again, unless another track has been marked since.
+      if (sentScrobblesRef.current === marked) sentScrobblesRef.current = sent;
       return;
     }
     if (!track) return;
-    const { title, artist, album_id: albumId, duration_ms: durationMs } = track;
-    const album = (albumId && albums.find((a) => a.id === albumId)?.title) || null;
 
-    if (toListenbrainz) {
-      sendWithRetry(retryTimersRef.current, 'the ListenBrainz listen', () =>
-        invoke('submit_listenbrainz_listen', {
-          token: listenbrainzToken,
-          artist,
-          title,
-          album,
-          durationMs: durationMs || null,
-          listenedAt,
-        }).then(() => showMessage(fmt(loc.notifications.scrobbledListenbrainz, title)))
-      );
-    }
+    const { title, artist, album_id: albumId } = track;
+    const album = albums.find((a) => a.id === albumId)?.title || null;
+    const listen: Listen = { title, artist, album, durationMs: track.duration_ms || null, listenedAt };
+    if (listenbrainzToken) reportListenbrainz(listen, listenbrainzToken);
+    if (lastfm) reportLastfm(listen, lastfm);
+  };
 
-    if (toLastfm) {
-      sendWithRetry(retryTimersRef.current, 'the Last.fm scrobble', () =>
-        invoke('lastfm_scrobble', {
-          request: {
-            session_key: lastfmSessionKey,
-            artist,
-            track: title,
-            album,
-            timestamp: listenedAt,
-            duration_sec: durationMs ? Math.round(durationMs / 1000) : null,
-            api_key: lastfmCustomKey?.trim() || null,
-            api_secret: lastfmCustomSecret?.trim() || null,
-          },
-        }).then(() => showMessage(fmt(loc.notifications.scrobbledLastfm, title)))
-      );
-    }
+  return useStableCallback((status: PlaybackStatus, trackId: number) => {
+    // Not the new track's own position yet. The last place stays, so its start is noticed below.
+    if (status.is_loading || isStillPreviousTrack(status, trackId)) return;
+    const lastPositionMs = lastPlaceRef.current?.positionMs ?? 0;
+    lastPlaceRef.current = { trackId, positionMs: status.position_ms, durationMs: status.duration_ms };
+
+    // Back at the start of the track (a loop, or a seek): the next listen counts again.
+    if (status.position_ms < 3000 && lastPositionMs > 5000) sentScrobblesRef.current = NO_SENT_SCROBBLES;
+    if (hasPlayedEnough(status)) void report(trackId);
   });
 }

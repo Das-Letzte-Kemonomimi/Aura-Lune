@@ -7,10 +7,10 @@ use serde::{Deserialize, Serialize};
 pub struct ChordSegment {
     pub start_ms: u64,
     pub end_ms: u64,
-    pub chord: String,             // np. "C", "Am", "G7", "Fmaj7", "N" (No chord)
-    pub root_note: String,         // np. "C", "A", "G"
-    pub quality: String,           // np. "maj", "min", "7", "maj7", "min7", "sus4", "dim", "aug"
-    pub bass_note: Option<String>, // np. "G" w "C/G" (slash chords)
+    pub chord: String,             // e.g. "C", "Am", "G7", "Fmaj7", "N" (No chord)
+    pub root_note: String,         // e.g. "C", "A", "G"
+    pub quality: String,           // e.g. "maj", "min", "7", "maj7", "min7", "sus4", "dim", "aug"
+    pub bass_note: Option<String>, // e.g. "G" in "C/G" (slash chords)
     pub confidence: f32,           // 0.0 .. 1.0
     pub beat: u32,                 // beat number in the bar (1, 2, 3, 4)
     pub bar: u32,                  // bar number (1, 2, 3...)
@@ -30,8 +30,8 @@ pub struct TrackChordsData {
     pub track_id: i64,
     pub file_hash: String,
     pub bpm: f64,
-    pub key: String,     // np. "C Maj", "A min"
-    pub camelot: String, // np. "8B", "8A"
+    pub key: String,     // e.g. "C Maj", "A min"
+    pub camelot: String, // e.g. "8B", "8A"
     pub beat_grid: Vec<BeatPoint>,
     pub chords: Vec<ChordSegment>,
     pub analyzer_version: String,
@@ -43,10 +43,10 @@ pub struct DetectedNote {
     pub onset_ms: u64,
     pub duration_ms: u64,
     pub midi_pitch: u8,       // 0 .. 127 (60 = C4)
-    pub pitch_name: String,   // np. "C4", "A#3", "F5"
+    pub pitch_name: String,   // e.g. "C4", "A#3", "F5"
     pub cents_offset: i8,     // deviation from equal temperament (-50 .. +50)
     pub velocity: u8,         // 1 .. 127
-    pub stem: Option<String>, // np. "vocals", "bass", "piano", "guitar"
+    pub stem: Option<String>, // e.g. "vocals", "bass", "piano", "guitar"
 }
 
 /// Note transcription of a track (for the piano roll and MIDI export).
@@ -94,7 +94,6 @@ pub struct StemSeparationData {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum AiTaskType {
     StemSeparation,
-    ChordDetection,
     NoteTranscription,
     /// Turns audio into an embedding ("Sounds like this").
     SoundSimilarity,
@@ -102,31 +101,6 @@ pub enum AiTaskType {
     SoundDescription,
     /// Finds how the kanji in Japanese lyrics are read.
     LyricsReading,
-}
-
-impl AiTaskType {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            AiTaskType::StemSeparation => "stem_separation",
-            AiTaskType::ChordDetection => "chord_detection",
-            AiTaskType::NoteTranscription => "note_transcription",
-            AiTaskType::SoundSimilarity => "sound_similarity",
-            AiTaskType::SoundDescription => "sound_description",
-            AiTaskType::LyricsReading => "lyrics_reading",
-        }
-    }
-
-    pub fn from_str_repr(s: &str) -> Option<Self> {
-        match s {
-            "stem_separation" => Some(AiTaskType::StemSeparation),
-            "chord_detection" => Some(AiTaskType::ChordDetection),
-            "note_transcription" => Some(AiTaskType::NoteTranscription),
-            "sound_similarity" => Some(AiTaskType::SoundSimilarity),
-            "sound_description" => Some(AiTaskType::SoundDescription),
-            "lyrics_reading" => Some(AiTaskType::LyricsReading),
-            _ => None,
-        }
-    }
 }
 
 /// Information about an AI model registered in the model manager.
@@ -138,7 +112,7 @@ pub struct AiModelInfo {
     pub file_path: String,
     pub file_size: u64,
     pub sha256: String,
-    pub license: String, // np. "MIT", "Apache-2.0"
+    pub license: String, // e.g. "MIT", "Apache-2.0"
     /// `None` for a retired model, which can only be deleted.
     pub download_url: Option<String>,
     pub is_installed: bool,
@@ -182,7 +156,7 @@ pub struct StemMixerState {
     pub other_mute: bool,
     pub piano_mute: bool,
     pub guitar_mute: bool,
-    pub solo_stem: Option<String>, // np. Some("vocals")
+    pub solo_stem: Option<String>, // e.g. Some("vocals")
     pub karaoke_mode: bool,        // quick vocal mute (vocals_mute = true)
 }
 
@@ -194,57 +168,20 @@ impl StemMixerState {
             return 1.0;
         }
 
-        if let Some(ref solo) = self.solo_stem
-            && solo != stem
-        {
+        if self.solo_stem.as_deref().is_some_and(|solo| solo != stem) {
             return 0.0;
         }
 
-        match stem {
-            "vocals" => {
-                if self.karaoke_mode || self.vocals_mute {
-                    0.0
-                } else {
-                    self.vocals_volume as f64
-                }
-            }
-            "drums" => {
-                if self.drums_mute {
-                    0.0
-                } else {
-                    self.drums_volume as f64
-                }
-            }
-            "bass" => {
-                if self.bass_mute {
-                    0.0
-                } else {
-                    self.bass_volume as f64
-                }
-            }
-            "other" => {
-                if self.other_mute {
-                    0.0
-                } else {
-                    self.other_volume as f64
-                }
-            }
-            "piano" => {
-                if self.piano_mute {
-                    0.0
-                } else {
-                    self.piano_volume as f64
-                }
-            }
-            "guitar" => {
-                if self.guitar_mute {
-                    0.0
-                } else {
-                    self.guitar_volume as f64
-                }
-            }
-            _ => 1.0,
-        }
+        let (muted, volume) = match stem {
+            "vocals" => (self.karaoke_mode || self.vocals_mute, self.vocals_volume),
+            "drums" => (self.drums_mute, self.drums_volume),
+            "bass" => (self.bass_mute, self.bass_volume),
+            "other" => (self.other_mute, self.other_volume),
+            "piano" => (self.piano_mute, self.piano_volume),
+            "guitar" => (self.guitar_mute, self.guitar_volume),
+            _ => (false, 1.0),
+        };
+        if muted { 0.0 } else { f64::from(volume) }
     }
 }
 

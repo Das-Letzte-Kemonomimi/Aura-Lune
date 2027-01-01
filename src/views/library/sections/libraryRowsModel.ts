@@ -1,7 +1,7 @@
 import type { LibraryTrackGroup } from '../../../types/library';
 
 /** One line of the library table's body. `position` counts the tracks of the page, without headings. */
-export type LibraryRowItem =
+type LibraryRowItem =
   | { kind: 'track'; position: number }
   /** `position` is the first track of the group. */
   | { kind: 'heading'; position: number; group: LibraryTrackGroup; key: string };

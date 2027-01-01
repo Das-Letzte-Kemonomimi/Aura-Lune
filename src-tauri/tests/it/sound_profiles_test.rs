@@ -117,7 +117,7 @@ async fn starting_the_app_loads_the_profile_instead_of_overwriting_it() {
         .expect("the profile is loaded at start-up");
 
     assert_eq!(applied.profile.auto_eq_name.as_deref(), Some("HD 600"));
-    assert_eq!(second_run.engine.get_equalizer_bands(), bands);
+    assert_eq!(second_run.engine.sound_profile().equalizer_bands, bands);
     let stored = second_run
         .db
         .get_device_sound_profile(HEADPHONES)

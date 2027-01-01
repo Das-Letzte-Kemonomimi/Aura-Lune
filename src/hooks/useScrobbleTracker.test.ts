@@ -1,5 +1,5 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTranslations } from '../i18n';
 import { invokeMock } from '../test/ipcMock';
@@ -7,6 +7,7 @@ import type { AlbumRecord, TrackRecord } from '../types/library';
 import { DEFAULT_PLAYBACK_STATUS } from '../types/player';
 import type { PlaybackStatus } from '../types/playback';
 import { useScrobbleTracker } from './useScrobbleTracker';
+import { NO_SENT_SCROBBLES } from './useScrobblerManager';
 
 const track = { id: 7, title: 'Ref:rain', artist: 'Aimer', album_id: 5, duration_ms: 200_000 } as TrackRecord;
 const albums = [{ id: 5, title: 'Daydream' } as AlbumRecord];
@@ -20,18 +21,14 @@ const halfway: PlaybackStatus = {
 function renderTracker() {
   const showMessage = vi.fn();
   const { result } = renderHook(() => {
-    const [scrobbledTrackId, setScrobbledTrackId] = useState<number | null>(null);
-    const [lastfmScrobbledTrackId, setLastfmScrobbledTrackId] = useState<number | null>(null);
+    const sentScrobblesRef = useRef(NO_SENT_SCROBBLES);
     return useScrobbleTracker({
       albums,
-      listenbrainzEnabled: true,
-      listenbrainzToken: 'test-token',
-      scrobbledTrackId,
-      setScrobbledTrackId,
-      lastfmEnabled: true,
-      lastfmSessionKey: 'test-session',
-      lastfmScrobbledTrackId,
-      setLastfmScrobbledTrackId,
+      scrobbleAccounts: {
+        listenbrainzToken: 'test-token',
+        lastfm: { session_key: 'test-session', api_key: null, api_secret: null },
+      },
+      sentScrobblesRef,
       showMessage,
       loc: getTranslations('en'),
     });

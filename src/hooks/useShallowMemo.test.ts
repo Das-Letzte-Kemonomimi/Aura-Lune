@@ -10,10 +10,8 @@ describe('useShallowMemo', () => {
 
   it('preserves object identity when all properties match by Object.is', () => {
     const fn = () => {};
-    const { result, rerender } = renderHook(
-      (props: { a: number; b: string; fn: () => void; extra?: boolean }) => useShallowMemo(props),
-      { initialProps: { a: 1, b: 'ok', fn } as { a: number; b: string; fn: () => void; extra?: boolean } },
-    );
+    const initialProps: { a: number; b: string; fn: () => void; extra?: boolean } = { a: 1, b: 'ok', fn };
+    const { result, rerender } = renderHook((props) => useShallowMemo(props), { initialProps });
 
     const first = result.current;
     rerender({ a: 1, b: 'ok', fn });

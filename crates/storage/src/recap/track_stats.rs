@@ -1,25 +1,12 @@
 //! Per-track listening statistics for the track statistics dialog.
 
-use super::dto::{DailyDto, MonthCountDto, TrackListeningStatsDto};
-use super::rhythm::day_label;
+use super::dto::{MonthCountDto, TrackListeningStatsDto};
 use super::totals::LOCAL_DAY;
+use super::{month_label, month_number, share};
 use crate::{Database, StorageError};
-use domain::recap_range::local_date;
+use std::collections::HashMap;
 
-const MONTHS_SHOWN: usize = 12;
-
-/// The `(year, month)` pairs of the last 12 months ending at the month of `now_secs`, oldest first.
-fn last_months(now_secs: i64, utc_offset_min: i32) -> Vec<(i32, u32)> {
-    let (year, month, _) = local_date(now_secs, utc_offset_min);
-    let current = year * 12 + month as i32 - 1;
-    (0..MONTHS_SHOWN as i32)
-        .rev()
-        .map(|back| {
-            let index = current - back;
-            (index.div_euclid(12), index.rem_euclid(12) as u32 + 1)
-        })
-        .collect()
-}
+const MONTHS_SHOWN: i64 = 12;
 
 impl Database {
     /// Listening statistics of one track: first/last play, counted plays, skips, completion rate,
@@ -55,9 +42,9 @@ impl Database {
         .bind(track_id)
         .fetch_one(&mut *tx)
         .await?;
-        let ended = (skipped + completed + stopped) as f64;
+        let ended = skipped + completed + stopped;
 
-        let monthly: Vec<(String, i64)> = sqlx::query_as(
+        let monthly: HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
             r#"
             SELECT strftime('%Y-%m', started_at + utc_offset_min * 60, 'unixepoch') AS month,
                    COUNT(*)
@@ -67,30 +54,26 @@ impl Database {
         )
         .bind(track_id)
         .fetch_all(&mut *tx)
-        .await?;
-        let plays_per_month = last_months(now_secs, utc_offset_min)
-            .into_iter()
-            .map(|(year, month)| {
-                let label = format!("{year:04}-{month:02}");
-                let count = monthly
-                    .iter()
-                    .find(|(m, _)| *m == label)
-                    .map_or(0, |(_, c)| *c);
-                MonthCountDto {
-                    month: label,
-                    count,
-                }
+        .await?
+        .into_iter()
+        .collect();
+        let this_month = month_number(now_secs, utc_offset_min);
+        let plays_per_month = (this_month - MONTHS_SHOWN + 1..=this_month)
+            .map(month_label)
+            .map(|month| MonthCountDto {
+                count: monthly.get(&month).copied().unwrap_or(0),
+                month,
             })
             .collect();
 
         let best_sql = format!(
             r#"
-            SELECT {LOCAL_DAY} AS day, SUM(e.listened_ms) AS ms
+            SELECT date({LOCAL_DAY} * 86400, 'unixepoch') AS date, SUM(e.listened_ms) AS ms
             FROM play_events e WHERE e.track_id = ?1
-            GROUP BY day ORDER BY ms DESC, day DESC LIMIT 1;
+            GROUP BY date ORDER BY ms DESC, date DESC LIMIT 1;
             "#
         );
-        let best: Option<(i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(best_sql))
+        let best_day = sqlx::query_as(sqlx::AssertSqlSafe(best_sql))
             .bind(track_id)
             .fetch_optional(&mut *tx)
             .await?;
@@ -100,22 +83,11 @@ impl Database {
             last_played_at: last,
             counted_plays: counted,
             skips: skipped,
-            skip_rate: if ended > 0.0 {
-                skipped as f64 / ended
-            } else {
-                0.0
-            },
-            completion_rate: if ended > 0.0 {
-                completed as f64 / ended
-            } else {
-                0.0
-            },
+            skip_rate: share(skipped, ended),
+            completion_rate: share(completed, ended),
             listened_ms: listened,
             plays_per_month,
-            best_day: best.map(|(day, ms)| DailyDto {
-                date: day_label(day),
-                ms,
-            }),
+            best_day,
         })
     }
 }

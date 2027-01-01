@@ -52,7 +52,7 @@ export function ReleaseRow({ entry, latest, defaultOpen, language, loc }: Releas
     .join(' · ');
 
   return (
-    <Card padding="none" highlight={entry.unreleased && 'cyan'} data-stationary>
+    <Card padding="none" data-stationary>
       <h4>
         <button
           type="button"
@@ -62,14 +62,14 @@ export function ReleaseRow({ entry, latest, defaultOpen, language, loc }: Releas
           className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left hover:bg-white/8"
         >
           <ChevronDown
-            className={cn('size-4 shrink-0 text-fg-muted transition-transform', !open && '-rotate-90')}
+            className={cn('size-4 shrink-0 text-fg-muted motion-safe:transition-transform', !open && '-rotate-90')}
           />
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-mono text-sm font-bold text-fg">v{entry.version}</span>
             {entry.codename && <span className="text-sm font-semibold text-fg">{entry.codename}</span>}
-            {entry.unreleased && <Badge tone="cyan" size="xs">{loc.devBadge}</Badge>}
-            {latest && <Badge tone="green" size="xs">{loc.latestBadge}</Badge>}
-            <span className="text-xs text-fg-muted">{counts}</span>
+            {entry.unreleased && <Badge tone="amber" size="xs">{loc.devBadge}</Badge>}
+            {latest && <Badge size="xs">{loc.latestBadge}</Badge>}
+            <span className="text-xs text-fg-muted tabular-nums">{counts}</span>
           </span>
           {entry.date && (
             <time dateTime={entry.date} className="shrink-0 text-xs text-fg-muted">

@@ -5,9 +5,9 @@ import { coverUrlWithSize } from '../../utils/mediaUrl';
 import { ListMusic } from '../ui/icons';
 import { resolveMosaicCovers } from './playlistCovers';
 
-export type PlaylistMosaicSize = 'sm' | 'md' | 'lg' | 'fill';
+type PlaylistMosaicSize = 'sm' | 'md' | 'fill';
 
-export interface PlaylistMosaicCoverProps {
+interface PlaylistMosaicCoverProps {
   /** Deduplicated cover URLs derived from playlist tracks; the first 4 that load are shown. */
   coverUrls?: readonly string[];
   /** Album IDs corresponding 1:1 to `coverUrls`, used for live `albumsById` freshness. */
@@ -20,20 +20,17 @@ export interface PlaylistMosaicCoverProps {
   /** Upgrades single cover / custom cover URLs to 768px for large hero frames. */
   highRes?: boolean;
   className?: string;
-  imgClassName?: string;
 }
 
 const SIZE_CLASSES: Record<PlaylistMosaicSize, string> = {
-  sm: 'size-10 rounded-xl',
+  sm: 'size-10 rounded-lg',
   md: 'size-20 rounded-xl',
-  lg: 'size-40 @lg:size-52 rounded-2xl',
   fill: 'aspect-square w-full rounded-xl',
 };
 
 const EMPTY_ICON_CLASSES: Record<PlaylistMosaicSize, string> = {
   sm: 'size-4.5',
   md: 'size-7',
-  lg: 'size-12',
   fill: 'size-1/2 max-h-11 max-w-11',
 };
 
@@ -51,19 +48,10 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
   size = 'fill',
   highRes = false,
   className,
-  imgClassName,
 }: PlaylistMosaicCoverProps) {
   const [failed, setFailed] = useState<ReadonlySet<string>>(NONE_FAILED);
   const covers = useMemo(
-    () =>
-      resolveMosaicCovers({
-        coverUrls,
-        coverAlbumIds,
-        customCoverUrl,
-        albumsById,
-        highRes,
-        failed,
-      }),
+    () => resolveMosaicCovers({ coverUrls, coverAlbumIds, customCoverUrl, albumsById, highRes, failed }),
     [coverUrls, coverAlbumIds, customCoverUrl, albumsById, highRes, failed],
   );
   // A song without artwork has an address too, and only loading it tells. The small size stands for
@@ -75,27 +63,21 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
       data-testid="playlist-mosaic-frame"
       data-cover-count={covers.length}
       className={cn(
-        'relative flex shrink-0 items-center justify-center overflow-hidden border border-line bg-cover-placeholder shadow-sm',
+        'relative flex shrink-0 items-center justify-center overflow-hidden border border-line bg-cover-placeholder text-fg-muted',
         SIZE_CLASSES[size],
         className,
       )}
     >
       {covers.length === 0 ? (
-        <div className="flex size-full items-center justify-center bg-linear-135 from-accent-pink/25 via-accent-purple/20 to-accent-cyan/15 text-accent-pink">
-          <ListMusic className={EMPTY_ICON_CLASSES[size]} aria-hidden="true" />
-        </div>
-      ) : covers.length === 1 ? (
-        <img
-          src={covers[0]}
-          onError={leaveOut(covers[0])}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          className={cn('size-full object-cover', imgClassName)}
-        />
-      ) : covers.length === 2 ? (
-        <div className="grid size-full grid-cols-2 gap-px bg-black/40">
+        <ListMusic className={EMPTY_ICON_CLASSES[size]} aria-hidden="true" />
+      ) : (
+        <div
+          className={cn(
+            'grid size-full',
+            covers.length > 1 && 'grid-cols-2 gap-px bg-black/40',
+            covers.length > 2 ? 'grid-rows-2' : 'grid-rows-1',
+          )}
+        >
           {covers.map((src, idx) => (
             <img
               key={`${idx}-${src}`}
@@ -105,52 +87,7 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
               loading="lazy"
               decoding="async"
               draggable={false}
-              className={cn('size-full object-cover', imgClassName)}
-            />
-          ))}
-        </div>
-      ) : covers.length === 3 ? (
-        <div className="grid size-full grid-cols-2 grid-rows-2 gap-px bg-black/40">
-          <img
-            src={covers[0]}
-            onError={leaveOut(covers[0])}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            className={cn('row-span-2 size-full object-cover', imgClassName)}
-          />
-          <img
-            src={covers[1]}
-            onError={leaveOut(covers[1])}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            className={cn('size-full object-cover', imgClassName)}
-          />
-          <img
-            src={covers[2]}
-            onError={leaveOut(covers[2])}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            className={cn('size-full object-cover', imgClassName)}
-          />
-        </div>
-      ) : (
-        <div className="grid size-full grid-cols-2 grid-rows-2 gap-px bg-black/40">
-          {covers.slice(0, 4).map((src, idx) => (
-            <img
-              key={`${idx}-${src}`}
-              src={src}
-              onError={leaveOut(src)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-              className={cn('size-full object-cover', imgClassName)}
+              className={cn('size-full object-cover', covers.length === 3 && idx === 0 && 'row-span-2')}
             />
           ))}
         </div>

@@ -4,13 +4,13 @@
 //! to the keeper, sums the counters and deletes the duplicates. Paths of merged copies that still
 //! exist become aliases, so the scanner never re-adds them and playing them counts for the keeper.
 
-use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_albums_conn};
+use crate::sql_helpers::{delete_tracks_conn, unix_now_secs};
 use crate::{Database, StorageError};
 use domain::album_grouping::album_title_key;
 use domain::artist_credit::{artist_match_key, primary_artist_name};
 use domain::library_dedupe::DedupeFacts;
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, SqliteConnection};
+use sqlx::SqliteConnection;
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
@@ -73,8 +73,7 @@ pub(crate) fn song_facts(
         duration_ms,
         file_stem: Path::new(file_name)
             .file_stem()
-            .map(|stem| stem.to_string_lossy().to_lowercase())
-            .unwrap_or_default(),
+            .map_or_default(|stem| stem.to_string_lossy().to_lowercase()),
         ..DedupeFacts::default()
     }
 }
@@ -97,18 +96,25 @@ pub struct MergeOutcome {
 }
 
 /// Tables whose rows simply follow the track (no per-track uniqueness).
-const MOVABLE_TABLES: &[&str] = &["play_events", "track_bookmarks", "stem_projects"];
+const MOVABLE_TABLES: &[&str] = &[
+    "play_events",
+    "track_bookmarks",
+    "stem_projects",
+    "track_path_aliases",
+];
 
-/// Analysis caches that keep one row per track by convention (no unique constraint), each with an
-/// SQL test for rows that hold the listener's own work. Such a row wins, then the keeper's own
-/// one, then the one analysed last.
-const ONE_ROW_CACHES: &[(&str, &str)] = &[
+/// Tables that keep one row per track, each with the order that puts the row to keep first. In the
+/// analysis caches a row that holds the listener's own work wins, then the keeper's own one, then
+/// the one analysed last. The resume position is the newest one.
+const ONE_ROW_TABLES: &[(&str, &str)] = &[
     (
         "track_chords",
-        "TRIM(COALESCE(user_overrides_json, '')) NOT IN ('', '[]', '{}')",
+        "TRIM(COALESCE(user_overrides_json, '')) NOT IN ('', '[]', '{}') DESC,
+         track_id = ?1 DESC, id DESC",
     ),
-    ("track_transcriptions", "0"),
-    ("stem_tracks", "0"),
+    ("track_transcriptions", "track_id = ?1 DESC, id DESC"),
+    ("stem_tracks", "track_id = ?1 DESC, id DESC"),
+    ("playback_bookmarks", "updated_at DESC, track_id = ?1 DESC"),
 ];
 
 /// Tables keyed by `track_id`: `UPDATE OR IGNORE` keeps the keeper's row on conflict.
@@ -121,17 +127,19 @@ const KEYED_TABLES: &[&str] = &[
     "track_origins",
 ];
 
-/// Binds `?1` = keeper, `?2..` = the duplicate ids.
-fn bind_keeper_and_ids(
+/// Runs a statement with `?1` = the keeper and `?2` = the other tracks, as a JSON array of ids.
+async fn run(
+    conn: &mut SqliteConnection,
     sql: String,
     keeper_id: i64,
-    dups: &[i64],
-) -> sqlx::query::Query<'static, sqlx::Sqlite, sqlx::sqlite::SqliteArguments> {
-    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
-    for id in dups {
-        q = q.bind(*id);
-    }
-    q
+    others: &str,
+) -> Result<(), StorageError> {
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(keeper_id)
+        .bind(others)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 impl Database {
@@ -156,7 +164,7 @@ impl Database {
         &self,
         merges: &[TrackMerge],
     ) -> Result<MergeOutcome, StorageError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         let mut outcome = MergeOutcome::default();
         for merge in merges {
             Self::merge_conn(&mut tx, merge, &mut outcome).await?;
@@ -175,151 +183,77 @@ impl Database {
         outcome: &mut MergeOutcome,
     ) -> Result<(), StorageError> {
         let keeper_id = merge.keeper_id;
-        // Sorted, so that merging the same copies always gives the same result. What a copy adds
-        // only where the keeper has nothing (KEYED_TABLES, the tempo, the key) comes from the first
-        // chunk that has it: from an older copy, but not always from the oldest one.
-        let dups: Vec<i64> = merge
+        let dups: BTreeSet<i64> = merge
             .dup_ids
             .iter()
             .copied()
             .filter(|id| *id != keeper_id)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
             .collect();
         if dups.is_empty() {
             return Ok(());
         }
-        for (table, is_own_work) in ONE_ROW_CACHES {
-            Self::merge_one_row_cache_conn(conn, table, is_own_work, keeper_id, &dups).await?;
+        // Sorted, so that merging the same copies always gives the same result.
+        let others = serde_json::to_string(&dups)?;
+        for (table, best_first) in ONE_ROW_TABLES {
+            Self::keep_best_row_conn(conn, table, best_first, keeper_id, &others).await?;
         }
-
-        let mut touched_albums: HashSet<i64> = HashSet::new();
-        for chunk in dups.chunks(SQLITE_IN_CHUNK) {
-            let albums = Self::merge_chunk_conn(conn, keeper_id, chunk).await?;
-            touched_albums.extend(albums);
-            outcome.merged += chunk.len();
-        }
-
-        let now: i64 = sqlx::query_scalar("SELECT CAST(strftime('%s', 'now') AS INTEGER);")
-            .fetch_one(&mut *conn)
-            .await?;
-        let keeper_path: Option<String> =
-            sqlx::query_scalar("SELECT path FROM tracks WHERE id = ?1;")
-                .bind(keeper_id)
-                .fetch_optional(&mut *conn)
-                .await?;
-        for path in &merge.alias_paths {
-            if keeper_path.as_deref() == Some(path.as_str()) {
-                continue;
+        for (tables, update) in [
+            (MOVABLE_TABLES, "UPDATE"),
+            (KEYED_TABLES, "UPDATE OR IGNORE"),
+        ] {
+            for table in tables {
+                let sql = format!(
+                    "{update} {table} SET track_id = ?1
+                     WHERE track_id IN (SELECT value FROM json_each(?2));"
+                );
+                run(conn, sql, keeper_id, &others).await?;
             }
-            let res = sqlx::query(
-                "INSERT OR REPLACE INTO track_path_aliases (path, track_id, merged_at) VALUES (?1, ?2, ?3);",
+        }
+        Self::fold_track_counters_conn(conn, keeper_id, &others).await?;
+        outcome.merged += dups.len();
+
+        for path in &merge.alias_paths {
+            let added = sqlx::query(
+                "INSERT OR REPLACE INTO track_path_aliases (path, track_id, merged_at)
+                 SELECT ?1, ?2, ?3
+                 WHERE NOT EXISTS (SELECT 1 FROM tracks WHERE id = ?2 AND path = ?1);",
             )
             .bind(path)
             .bind(keeper_id)
-            .bind(now)
+            .bind(unix_now_secs())
             .execute(&mut *conn)
             .await?;
-            outcome.aliases_added += res.rows_affected() as usize;
+            outcome.aliases_added += added.rows_affected() as usize;
         }
-
-        prune_empty_albums_conn(conn, &Vec::from_iter(touched_albums)).await
+        delete_tracks_conn(conn, &Vec::from_iter(dups)).await?;
+        Ok(())
     }
 
-    /// Moves the data of one chunk of duplicates to the keeper, folds their counters into it and
-    /// deletes them. Returns the album ids the duplicates belonged to.
-    async fn merge_chunk_conn(
-        conn: &mut SqliteConnection,
-        keeper_id: i64,
-        dups: &[i64],
-    ) -> Result<Vec<i64>, StorageError> {
-        let ph = in_placeholders(dups.len());
-        // `?1` is the keeper; `?2..` are the duplicates (positional binds continue after ?1).
-        let dup_list = (2..dups.len() + 2)
-            .map(|n| format!("?{n}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        for table in MOVABLE_TABLES {
-            bind_keeper_and_ids(
-                format!("UPDATE {table} SET track_id = ?1 WHERE track_id IN ({dup_list});"),
-                keeper_id,
-                dups,
-            )
-            .execute(&mut *conn)
-            .await?;
-        }
-        for table in KEYED_TABLES {
-            bind_keeper_and_ids(
-                format!(
-                    "UPDATE OR IGNORE {table} SET track_id = ?1 WHERE track_id IN ({dup_list});"
-                ),
-                keeper_id,
-                dups,
-            )
-            .execute(&mut *conn)
-            .await?;
-        }
-        Self::merge_playback_bookmark_conn(conn, keeper_id, dups).await?;
-        bind_keeper_and_ids(
-            format!("UPDATE track_path_aliases SET track_id = ?1 WHERE track_id IN ({dup_list});"),
-            keeper_id,
-            dups,
-        )
-        .execute(&mut *conn)
-        .await?;
-
-        Self::fold_track_counters_conn(conn, keeper_id, &dup_list, dups).await?;
-
-        let albums: Vec<i64> = {
-            let sql = format!(
-                "SELECT DISTINCT album_id FROM tracks WHERE id IN ({ph}) AND album_id IS NOT NULL;"
-            );
-            let mut q = sqlx::query_scalar(sqlx::AssertSqlSafe(sql));
-            for id in dups {
-                q = q.bind(*id);
-            }
-            q.fetch_all(&mut *conn).await?
-        };
-        let sql = format!("DELETE FROM tracks WHERE id IN ({ph});");
-        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
-        for id in dups {
-            q = q.bind(*id);
-        }
-        q.execute(&mut *conn).await?;
-        Ok(albums)
-    }
-
-    /// Leaves the keeper with the best row of one of the [`ONE_ROW_CACHES`], chosen among all the
+    /// Leaves the keeper with the best row of one of the [`ONE_ROW_TABLES`], chosen among all the
     /// copies. Only one track gives its rows: several rows for a track would count its plays more
     /// than once in the Recap.
     ///
     /// When several copies hold the listener's own work, only one of them is kept. That is the one
     /// analysed last, which is not always the one corrected last: the time of a correction is not
     /// saved.
-    async fn merge_one_row_cache_conn(
+    async fn keep_best_row_conn(
         conn: &mut SqliteConnection,
         table: &str,
-        is_own_work: &str,
+        best_first: &str,
         keeper_id: i64,
-        dups: &[i64],
+        others: &str,
     ) -> Result<(), StorageError> {
-        // (own work, of the keeper, row id, track id): the greatest one wins.
-        let mut best: Option<(bool, bool, i64, i64)> = None;
-        for chunk in dups.chunks(SQLITE_IN_CHUNK) {
-            let sql = format!(
-                "SELECT {is_own_work} AS own_work, track_id = ?1 AS of_keeper, id, track_id \
-                 FROM {table} WHERE track_id IN (?1, {}) \
-                 ORDER BY own_work DESC, of_keeper DESC, id DESC LIMIT 1;",
-                in_placeholders(chunk.len())
-            );
-            let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
-            for id in chunk {
-                q = q.bind(*id);
-            }
-            best = best.max(q.fetch_optional(&mut *conn).await?);
-        }
-        let Some((_, false, _, source_id)) = best else {
+        let best = format!(
+            "SELECT track_id FROM {table}
+             WHERE track_id = ?1 OR track_id IN (SELECT value FROM json_each(?2))
+             ORDER BY {best_first} LIMIT 1;"
+        );
+        let source_id: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(best))
+            .bind(keeper_id)
+            .bind(others)
+            .fetch_optional(&mut *conn)
+            .await?;
+        let Some(source_id) = source_id.filter(|id| *id != keeper_id) else {
             return Ok(());
         };
         let clear_keeper = format!("DELETE FROM {table} WHERE track_id = ?1;");
@@ -331,43 +265,7 @@ impl Database {
         sqlx::query(sqlx::AssertSqlSafe(move_rows))
             .bind(keeper_id)
             .bind(source_id)
-            .execute(&mut *conn)
-            .await?;
-        Ok(())
-    }
-
-    /// The resume position (`playback_bookmarks`, one row per track) keeps the newest one.
-    async fn merge_playback_bookmark_conn(
-        conn: &mut SqliteConnection,
-        keeper_id: i64,
-        dups: &[i64],
-    ) -> Result<(), StorageError> {
-        let sql = format!(
-            "SELECT track_id FROM playback_bookmarks WHERE track_id IN (?1, {}) \
-             ORDER BY updated_at DESC, track_id = ?1 DESC LIMIT 1;",
-            (2..dups.len() + 2)
-                .map(|n| format!("?{n}"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-        let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
-        for id in dups {
-            q = q.bind(*id);
-        }
-        let Some(newest) = q.fetch_optional(&mut *conn).await? else {
-            return Ok(());
-        };
-        if newest == keeper_id {
-            return Ok(());
-        }
-        sqlx::query("DELETE FROM playback_bookmarks WHERE track_id = ?1;")
-            .bind(keeper_id)
-            .execute(&mut *conn)
-            .await?;
-        sqlx::query("UPDATE playback_bookmarks SET track_id = ?1 WHERE track_id = ?2;")
-            .bind(keeper_id)
-            .bind(newest)
-            .execute(&mut *conn)
+            .execute(conn)
             .await?;
         Ok(())
     }
@@ -377,12 +275,11 @@ impl Database {
     async fn fold_track_counters_conn(
         conn: &mut SqliteConnection,
         keeper_id: i64,
-        dup_list: &str,
-        dups: &[i64],
+        others: &str,
     ) -> Result<(), StorageError> {
-        let sql = format!(
+        sqlx::query(
             r#"
-            WITH d AS (SELECT * FROM tracks WHERE id IN ({dup_list}))
+            WITH d AS (SELECT * FROM tracks WHERE id IN (SELECT value FROM json_each(?2)))
             UPDATE tracks SET
                 play_count = COALESCE(play_count, 0) + (SELECT COALESCE(SUM(play_count), 0) FROM d),
                 total_play_time_ms = COALESCE(total_play_time_ms, 0)
@@ -401,13 +298,12 @@ impl Database {
                 replaygain_track_peak = COALESCE(replaygain_track_peak,
                     (SELECT replaygain_track_peak FROM d WHERE replaygain_track_peak IS NOT NULL LIMIT 1))
             WHERE id = ?1;
-            "#
-        );
-        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
-        for id in dups {
-            q = q.bind(*id);
-        }
-        q.execute(&mut *conn).await?;
+            "#,
+        )
+        .bind(keeper_id)
+        .bind(others)
+        .execute(conn)
+        .await?;
         Ok(())
     }
 
@@ -434,13 +330,11 @@ impl Database {
 
     /// `(alias path, track id)` for every alias.
     pub async fn list_track_aliases(&self) -> Result<Vec<(String, i64)>, StorageError> {
-        let rows = sqlx::query("SELECT path, track_id FROM track_path_aliases ORDER BY track_id;")
-            .fetch_all(&self.pool)
-            .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| (r.get("path"), r.get("track_id")))
-            .collect())
+        Ok(
+            sqlx::query_as("SELECT path, track_id FROM track_path_aliases ORDER BY track_id;")
+                .fetch_all(&self.pool)
+                .await?,
+        )
     }
 
     /// The keepers' files are gone but a merged copy of each is still there: the copy becomes the
@@ -449,7 +343,7 @@ impl Database {
         if promotions.is_empty() {
             return Ok(());
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         for (track_id, alias_path) in promotions {
             let deleted =
                 sqlx::query("DELETE FROM track_path_aliases WHERE path = ?1 AND track_id = ?2;")
@@ -475,7 +369,7 @@ impl Database {
         if paths.is_empty() {
             return Ok(());
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         for (old, new) in paths {
             for sql in [
                 "UPDATE tracks SET path = ?2 WHERE path = ?1;",
@@ -504,22 +398,14 @@ impl Database {
     }
 
     /// Forgets aliases whose files no longer exist (the caller checks the file system).
-    pub async fn delete_alias_paths(&self, paths: &[String]) -> Result<usize, StorageError> {
-        let mut removed = 0usize;
-        let mut tx = self.pool.begin().await?;
-        for chunk in paths.chunks(SQLITE_IN_CHUNK) {
-            let sql = format!(
-                "DELETE FROM track_path_aliases WHERE path IN ({});",
-                in_placeholders(chunk.len())
-            );
-            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
-            for p in chunk {
-                q = q.bind(p);
-            }
-            removed += q.execute(&mut *tx).await?.rows_affected() as usize;
-        }
-        tx.commit().await?;
-        Ok(removed)
+    pub async fn delete_alias_paths(&self, paths: &[String]) -> Result<(), StorageError> {
+        sqlx::query(
+            "DELETE FROM track_path_aliases WHERE path IN (SELECT value FROM json_each(?1));",
+        )
+        .bind(serde_json::to_string(paths)?)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     /// Writes a consistent copy of the whole database to `dest` (`VACUUM INTO`).

@@ -1,9 +1,15 @@
 //! Streaming & self-hosted music providers (YouTube Music, Navidrome, and Jellyfin).
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
 pub mod browse_cache;
 mod category_covers;
 pub mod error;
 pub mod jellyfin;
+mod json;
 pub mod model;
 pub mod provider;
 pub mod redirects;
@@ -28,115 +34,95 @@ pub use subsonic::{NavidromeConfig, NavidromeProvider};
 pub use sync::{ServerPlaylist, ServerSync, ServerTrackState};
 pub use youtube::{YouTubeConfig, YouTubeMusicProvider};
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub const DEFAULT_PROVIDER_ID: &str = "youtube";
 
-/// Registry dispatching catalog/stream calls by provider ID without exposing concrete types.
+/// The providers in display order, without exposing their concrete types.
+#[derive(Default)]
 pub struct ProviderRegistry {
-    order: Vec<&'static str>,
-    providers: HashMap<&'static str, Arc<dyn MusicProvider>>,
-}
-
-impl Default for ProviderRegistry {
-    fn default() -> Self {
-        Self::new()
-    }
+    providers: Vec<Arc<dyn MusicProvider>>,
 }
 
 impl ProviderRegistry {
     pub fn new() -> Self {
-        Self {
-            order: Vec::new(),
-            providers: HashMap::new(),
-        }
+        Self::default()
     }
 
-    /// Creates the default registry containing YouTube Music, Navidrome, and Jellyfin.
-    pub fn with_defaults(
-        yt_config: YouTubeConfig,
-        nav_config: NavidromeConfig,
-        jellyfin_config: JellyfinConfig,
-    ) -> Self {
-        Self::with_browse_cache(yt_config, nav_config, jellyfin_config, None, false)
-    }
-
-    /// Creates the default registry with persistent on-disk browse caching for all three providers.
+    /// YouTube Music, Navidrome and Jellyfin. The browse cache of the servers is kept in
+    /// `browse_cache_dir`; that of YouTube has its place in `yt_config`.
     pub fn with_browse_cache(
-        mut yt_config: YouTubeConfig,
+        yt_config: YouTubeConfig,
         nav_config: NavidromeConfig,
         jellyfin_config: JellyfinConfig,
         browse_cache_dir: Option<std::path::PathBuf>,
         cache_enabled: bool,
     ) -> Self {
-        if yt_config.browse_cache_dir.is_none() {
-            yt_config.browse_cache_dir = browse_cache_dir.clone();
+        let dir = browse_cache_dir.as_deref();
+        Self {
+            providers: vec![
+                Arc::new(YouTubeMusicProvider::new(yt_config)),
+                Arc::new(NavidromeProvider::with_browse_cache(
+                    nav_config,
+                    dir,
+                    cache_enabled,
+                )),
+                Arc::new(JellyfinProvider::with_browse_cache(
+                    jellyfin_config,
+                    dir,
+                    cache_enabled,
+                )),
+            ],
         }
-        let mut registry = Self::new();
-        registry.register(Arc::new(YouTubeMusicProvider::new(yt_config)));
-        registry.register(Arc::new(NavidromeProvider::with_browse_cache(
-            nav_config,
-            browse_cache_dir.clone(),
-            cache_enabled,
-        )));
-        registry.register(Arc::new(JellyfinProvider::with_browse_cache(
-            jellyfin_config,
-            browse_cache_dir,
-            cache_enabled,
-        )));
-        registry
     }
 
+    /// Adds a provider, or puts it in the place of the one with its id.
     pub fn register(&mut self, provider: Arc<dyn MusicProvider>) {
-        let id = provider.id();
-        if !self.providers.contains_key(id) {
-            self.order.push(id);
+        let same_id = self.providers.iter_mut().find(|p| p.id() == provider.id());
+        match same_id {
+            Some(existing) => *existing = provider,
+            None => self.providers.push(provider),
         }
-        self.providers.insert(id, provider);
     }
 
     pub fn get(&self, provider_id: &str) -> Result<Arc<dyn MusicProvider>, ProviderError> {
         self.providers
-            .get(provider_id.trim())
+            .iter()
+            .find(|p| p.id() == provider_id.trim())
             .cloned()
             .ok_or_else(|| ProviderError::NotFound(format!("Unknown provider: {provider_id}")))
     }
 
     pub fn all_providers(&self) -> Vec<Arc<dyn MusicProvider>> {
-        self.order
-            .iter()
-            .filter_map(|id| self.providers.get(id).cloned())
-            .collect()
+        self.providers.clone()
     }
 
-    pub fn list_statuses(&self, active_provider_id: &str) -> Vec<ProviderStatus> {
-        let all_ids: Vec<String> = self.order.iter().map(|id| (*id).to_string()).collect();
-        self.list_statuses_with_enabled(active_provider_id, &all_ids)
-    }
-
+    /// The providers as the settings show them. When the active one is not enabled, the first
+    /// enabled one stands in.
     pub fn list_statuses_with_enabled(
         &self,
         active_provider_id: &str,
         enabled_ids: &[String],
     ) -> Vec<ProviderStatus> {
-        let is_enabled = |id: &str| enabled_ids.iter().any(|e| e == id);
-        let active =
-            if self.providers.contains_key(active_provider_id) && is_enabled(active_provider_id) {
-                Some(active_provider_id)
-            } else {
-                self.order.iter().copied().find(|id| is_enabled(id))
-            };
-        self.order
+        let enabled: Vec<&str> = self
+            .providers
             .iter()
-            .filter_map(|id| self.providers.get(id))
+            .map(|p| p.id())
+            .filter(|id| enabled_ids.iter().any(|enabled| enabled == id))
+            .collect();
+        let active = enabled
+            .iter()
+            .find(|id| **id == active_provider_id)
+            .or(enabled.first());
+        self.providers
+            .iter()
             .map(|p| ProviderStatus {
                 id: p.id().to_string(),
                 display_name: p.display_name().to_string(),
                 description: p.description().to_string(),
                 is_default: p.id() == DEFAULT_PROVIDER_ID,
-                is_active: active == Some(p.id()),
-                is_enabled: is_enabled(p.id()),
+                is_active: active == Some(&p.id()),
+                is_enabled: enabled.contains(&p.id()),
                 capabilities: p.capabilities(),
                 auth_status: p.auth_status(),
                 limitation: p.limitation(),

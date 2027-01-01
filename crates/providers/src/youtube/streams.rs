@@ -21,28 +21,9 @@ pub(super) async fn on_disk<T: Send + 'static>(
 
 pub(super) async fn read_sidecar(dir: &Path, external_id: &str) -> Option<CachedProviderSidecar> {
     let id = external_id.to_string();
-    on_disk(dir, move |dir| cache::read_sidecar_meta(dir, &id))
+    on_disk(dir, move |dir| read_sidecar_meta(dir, &id))
         .await
         .flatten()
-}
-
-impl YouTubeMusicProvider {
-    /// Whether the primary player client failed often enough to be skipped (see
-    /// [`PRIMARY_CLIENT_MAX_FAILURES`]).
-    fn primary_client_disabled(&self) -> bool {
-        self.primary_client_failures.load(Ordering::Relaxed) >= PRIMARY_CLIENT_MAX_FAILURES
-    }
-
-    async fn per_video_lock(&self, video_id: &str) -> Arc<tokio::sync::Mutex<()>> {
-        let mut map = self.in_flight_downloads.lock().await;
-        map.retain(|_, weak| weak.strong_count() > 0);
-        if let Some(existing) = map.get(video_id).and_then(Weak::upgrade) {
-            return existing;
-        }
-        let fresh = Arc::new(tokio::sync::Mutex::new(()));
-        map.insert(video_id.to_string(), Arc::downgrade(&fresh));
-        fresh
-    }
 }
 
 impl YouTubeMusicProvider {
@@ -56,160 +37,148 @@ impl YouTubeMusicProvider {
             CatalogItemKind::Album | CatalogItemKind::Playlist => {
                 // Only the first track is needed, so the first page is enough.
                 let (detail, _) = self.first_collection_page(kind, external_id, None).await?;
-                detail
-                    .tracks
-                    .into_iter()
-                    .next()
-                    .ok_or_else(|| {
-                        ProviderError::NotFound("No playable tracks found in collection.".into())
-                    })?
-                    .id
+                detail.first_song_id()?
             }
-            CatalogItemKind::Artist => {
-                return Err(ProviderError::Validation(
-                    "Open the artist to pick a track or album to play.".to_string(),
-                ));
-            }
+            CatalogItemKind::Artist => return Err(artist_is_not_playable()),
         };
 
-        let video_lock = self.per_video_lock(&video_id).await;
+        let video_lock = self.downloads.get(&video_id);
         let _singleflight = video_lock.lock().await;
 
-        if let Some(cached) = self.stream_cache.get(&video_id) {
-            // The memory cache only holds streams resolved at the current quality setting: a
-            // setting change rebuilds the provider, and with it this cache.
-            let file = reqwest::Url::parse(&cached.url)
-                .ok()
-                .and_then(|u| u.to_file_path().ok());
-            let valid = match file {
-                Some(path) => tokio::fs::metadata(path).await.is_ok_and(|m| m.is_file()),
-                None => true,
-            };
-            if valid {
-                return Ok(cached);
-            }
-            self.stream_cache.invalidate(&video_id);
+        if let Some(cached) = self.remembered_stream(&video_id).await {
+            return Ok(cached);
         }
-
-        let use_fallback_client = self.primary_client_disabled()
-            || self
-                .fallback_clients
-                .read()
-                .map(|guard| guard.contains(&video_id))
-                .unwrap_or(false);
-
         let cache_dir = self.effective_cache_dir().await?;
         // Also with the cache turned off: the file may be the one playing now. A file that failed to
         // play is not here any more: `invalidate_stream` deletes it.
         let disk_id = video_id.clone();
         let quality = self.config.stream_quality;
-        let found = on_disk(&cache_dir, move |dir| {
+        let on_disk = on_disk(&cache_dir, move |dir| {
             resolve_cached_local_stream(dir, &disk_id, quality)
-        })
-        .await
-        .flatten();
-        if let Some(mut disk_stream) = found {
-            disk_stream.expires_at_epoch_ms = Some(now_epoch_ms().saturating_add(STREAM_TTL_MS));
-            if self.config.cache_enabled {
-                self.stream_cache.insert(video_id, disk_stream.clone());
-            }
-            return Ok(disk_stream);
+        });
+        let mut stream = if let Some(stream) = on_disk.await.flatten() {
+            stream
+        } else {
+            let stream = self.download(&video_id, &cache_dir).await?;
+            self.prune_after_download(&cache_dir, &video_id, &stream)
+                .await;
+            stream
+        };
+        stream.expires_at_epoch_ms = Some(now_epoch_ms().saturating_add(STREAM_TTL_MS));
+        if self.config.cache_enabled {
+            self.stream_cache.insert(video_id, stream.clone());
         }
+        Ok(stream)
+    }
 
+    /// The stream in memory, unless its file is gone. The memory cache only holds streams
+    /// resolved at the current quality setting: a setting change rebuilds the provider, and with
+    /// it this cache.
+    async fn remembered_stream(&self, video_id: &str) -> Option<ResolvedStream> {
+        let cached = self.stream_cache.get(video_id)?;
+        let file = reqwest::Url::parse(&cached.url)
+            .ok()
+            .and_then(|url| url.to_file_path().ok());
+        if let Some(path) = file
+            && !tokio::fs::metadata(path).await.is_ok_and(|m| m.is_file())
+        {
+            self.stream_cache.invalidate(video_id);
+            return None;
+        }
+        Some(cached)
+    }
+
+    /// Runs yt-dlp with the primary client, or else once more with the default ones.
+    async fn download(
+        &self,
+        video_id: &str,
+        cache_dir: &Path,
+    ) -> Result<ResolvedStream, ProviderError> {
+        let skip_primary = self.primary_client_failures.load(Ordering::Relaxed)
+            >= PRIMARY_CLIENT_MAX_FAILURES
+            || self
+                .fallback_clients
+                .read()
+                .is_ok_and(|ids| ids.contains(video_id));
         let watch_url = format!(
             "https://music.youtube.com/watch?v={}",
-            encode_uri_segment(&video_id)
+            encode_uri_segment(video_id)
         );
-        let cookies_path = self
-            .config
-            .cookies_file_path
-            .as_deref()
-            .filter(|_| self.cookie_opt().is_some());
-
+        let cookies = self.config.cookies_file_path.as_deref();
         let request = YtDlpRequest {
-            video_id: &video_id,
+            video_id,
             watch_url: &watch_url,
-            cache_dir: &cache_dir,
-            cookies_path,
-            use_fallback_client,
+            cache_dir,
+            cookies_path: cookies.filter(|_| self.cookie_opt().is_some()),
+            use_fallback_client: skip_primary,
             quality: self.config.stream_quality,
         };
-        let mut resolved = match run_ytdlp_download(self.config.ytdlp_runner.as_deref(), &request)
-            .await
-        {
-            Ok(stream) => {
-                if !use_fallback_client {
+        let runner = self.config.ytdlp_runner.as_deref();
+        let err = match run_ytdlp_download(runner, &request).await {
+            Err(err) if !skip_primary && should_retry_with_default_client(&err) => err,
+            result => {
+                if !skip_primary && result.is_ok() {
                     self.primary_client_failures.store(0, Ordering::Relaxed);
                 }
-                stream
+                return result;
             }
-            Err(err) if !use_fallback_client && should_retry_with_default_client(&err) => {
-                tracing::info!(
-                    video_id = video_id.as_str(),
-                    error = %err,
-                    "Primary YouTube client failed; retrying with yt-dlp default clients"
-                );
-                if let Ok(mut guard) = self.fallback_clients.write() {
-                    guard.insert(video_id.clone());
-                }
-                let fallback_request = YtDlpRequest {
-                    use_fallback_client: true,
-                    ..request
-                };
-                let stream =
-                    run_ytdlp_download(self.config.ytdlp_runner.as_deref(), &fallback_request)
-                        .await?;
-                // Count only failures the default clients fixed: those point at the primary client.
-                let failures = self.primary_client_failures.fetch_add(1, Ordering::Relaxed) + 1;
-                if failures == PRIMARY_CLIENT_MAX_FAILURES {
-                    tracing::warn!(
-                        failures,
-                        "Primary YouTube client keeps failing; using yt-dlp default clients for this session"
-                    );
-                }
-                stream
-            }
-            Err(err) => return Err(err),
         };
-        resolved.expires_at_epoch_ms = Some(now_epoch_ms().saturating_add(STREAM_TTL_MS));
-        let budget = if self.config.cache_enabled {
+
+        tracing::info!(
+            video_id,
+            error = %err,
+            "Primary YouTube client failed; retrying with yt-dlp default clients"
+        );
+        if let Ok(mut ids) = self.fallback_clients.write() {
+            ids.insert(video_id.to_string());
+        }
+        let fallback_request = YtDlpRequest {
+            use_fallback_client: true,
+            ..request
+        };
+        let stream = run_ytdlp_download(runner, &fallback_request).await?;
+        // Count only failures the default clients fixed: those point at the primary client.
+        let failures = self.primary_client_failures.fetch_add(1, Ordering::Relaxed) + 1;
+        if failures == PRIMARY_CLIENT_MAX_FAILURES {
+            tracing::warn!(
+                failures,
+                "Primary YouTube client keeps failing; using yt-dlp default clients for this session"
+            );
+        }
+        Ok(stream)
+    }
+
+    /// Brings the cache back below its limit. The new file and the ones playing now stay.
+    async fn prune_after_download(
+        &self,
+        cache_dir: &Path,
+        video_id: &str,
+        stream: &ResolvedStream,
+    ) {
+        let Some(new_file) = stream.local_path.as_ref().map(PathBuf::from) else {
+            return;
+        };
+        let video_id = video_id.to_string();
+        let playing = self.config.playing_ids.as_ref().map_or_default(|ids| ids());
+        let cache_enabled = self.config.cache_enabled;
+        let budget = if cache_enabled {
             self.config.cache_max_bytes
         } else {
             0
         };
-        if let Some(ref lp) = resolved.local_path {
-            let path = PathBuf::from(lp);
-            let dir = cache_dir.clone();
-            let cache_enabled = self.config.cache_enabled;
-            let vid = video_id.clone();
-            let playing = self
-                .config
-                .playing_ids
-                .as_ref()
-                .map(|ids| ids())
-                .unwrap_or_default();
-            let _ = tokio::task::spawn_blocking(move || {
-                let mut keep = vec![path];
-                keep.extend(
-                    playing.iter().filter_map(|id| {
-                        cache::find_cached_audio_file(&dir, &sanitize_cache_id(id))
-                    }),
-                );
-                let keep_refs: Vec<&std::path::Path> = keep.iter().map(PathBuf::as_path).collect();
-                cache::prune_audio_cache_to_budget(&dir, &keep_refs, budget);
-                if !cache_enabled {
-                    let _ = std::fs::remove_file(cache::sidecar_meta_path(
-                        &dir,
-                        &cache::sanitize_cache_id(&vid),
-                    ));
-                }
-            })
-            .await;
-        }
-        if self.config.cache_enabled {
-            self.stream_cache.insert(video_id, resolved.clone());
-        }
-        Ok(resolved)
+        on_disk(cache_dir, move |dir| {
+            let playing = playing
+                .iter()
+                .filter_map(|id| cache::find_cached_audio_file(dir, &sanitize_cache_id(id)));
+            let keep: Vec<PathBuf> = std::iter::once(new_file).chain(playing).collect();
+            let keep: Vec<&Path> = keep.iter().map(PathBuf::as_path).collect();
+            prune_audio_cache_to_budget(dir, &keep, budget);
+            if !cache_enabled {
+                let sidecar = sidecar_meta_path(dir, &sanitize_cache_id(&video_id));
+                let _ = std::fs::remove_file(sidecar);
+            }
+        })
+        .await;
     }
 
     pub(super) async fn load_track_info(
@@ -217,39 +186,25 @@ impl YouTubeMusicProvider {
         kind: CatalogItemKind,
         external_id: &str,
     ) -> Result<CatalogItem, ProviderError> {
-        if kind != CatalogItemKind::Track {
-            return Err(ProviderError::Validation(
-                "Only track metadata lookup is supported.".to_string(),
-            ));
-        }
+        require_track(kind)?;
         let cache_dir = self.effective_cache_dir().await?;
         if self.config.cache_enabled
             && let Some(sidecar) = read_sidecar(&cache_dir, external_id).await
-            && let Some(title) = sidecar.title.clone()
+            && let Some(title) = sidecar.title
         {
-            if let Some(ref c) = sidecar.cover_url {
-                self.remember_cover_url(external_id, c);
+            if let Some(cover) = &sidecar.cover_url {
+                self.remember_cover_url(external_id, cover);
             }
             return Ok(CatalogItem {
-                id: external_id.to_string(),
-                provider_id: "youtube".to_string(),
-                kind: CatalogItemKind::Track,
-                title,
                 subtitle: sidecar.artist,
                 album: sidecar.album,
                 duration_ms: sidecar.duration_ms,
                 cover_url: sidecar.cover_url,
-                explicit: false,
-                browse_params: None,
+                ..CatalogItem::new(PROVIDER_ID, CatalogItemKind::Track, external_id, title)
             });
         }
         let body = self
-            .innertube
-            .post_ytm(
-                "player",
-                json!({ "videoId": external_id }),
-                self.cookie_opt(),
-            )
+            .post("player", json!({ "videoId": external_id }))
             .await?;
         let item = parser::parse_player_track_info(&body, external_id).ok_or_else(|| {
             ProviderError::NotFound("Could not read track metadata from YouTube Music.".to_string())
@@ -258,13 +213,14 @@ impl YouTubeMusicProvider {
         if self.config.cache_enabled {
             let (id, item) = (external_id.to_string(), item.clone());
             on_disk(&cache_dir, move |dir| {
-                let mut sidecar = cache::read_sidecar_meta(dir, &id).unwrap_or_default();
-                sidecar.title = Some(item.title);
-                sidecar.artist = item.subtitle.or(sidecar.artist);
-                sidecar.album = item.album.or(sidecar.album);
-                sidecar.duration_ms = item.duration_ms.or(sidecar.duration_ms);
-                sidecar.cover_url = item.cover_url.or(sidecar.cover_url);
-                cache::write_sidecar_meta(dir, &id, &sidecar);
+                cache::update_sidecar_meta(dir, &id, |known| CachedProviderSidecar {
+                    title: Some(item.title),
+                    artist: item.subtitle.or(known.artist),
+                    album: item.album.or(known.album),
+                    duration_ms: item.duration_ms.or(known.duration_ms),
+                    cover_url: item.cover_url.or(known.cover_url),
+                    ..known
+                })
             })
             .await;
         }

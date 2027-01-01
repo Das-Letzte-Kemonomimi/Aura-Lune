@@ -1,119 +1,140 @@
-import React from 'react';
+import { useRef, useState } from 'react';
 import type { Translations } from '../../../i18n';
-import { RotateCcw, Download, Save, X, Sliders, Music } from '../../ui/icons';
-import { Badge, Button, Card, IconButton, IconTile, SegmentedControl, Select, Spinner } from '../../ui';
-import type { StemProject, StemChannel, StemProjectMix } from '../../../types/analysis';
-import type { Dispatch, SetStateAction } from 'react';
+import { Download, Save, Sliders, Music } from '../../ui/icons';
+import { Button, DoneCheck, ModalHeader, Popover, SegmentedControl, Select, TextField } from '../../ui';
 import { fmt } from '../../../utils/fmt';
+import { DEFAULT_MIX, type StemProjectStudio } from './useStemProjectStudio';
 
-/** Value of the built-in unity mix in the mix selector. */
-const DEFAULT_MIX = 'Default (0 dB)';
-
-export type StemStudioHeaderProps = {} & {
-  project: StemProject | null;
-  loc: Translations;
-  channels: StemChannel[];
-  handleSwitchToOriginal: () => Promise<void>;
+interface StemStudioHeaderProps {
+  titleId: string;
+  studio: StemProjectStudio;
+  isPlaying: boolean;
+  onClose: () => void;
   t: Translations;
-  isOriginalMode: boolean;
-  handleSwitchToStems: (startPlaying?: boolean) => Promise<void>;
-  handleReturnToOriginalAndClose: () => Promise<void>;
-  activeMixName: string;
-  mixes: StemProjectMix[];
-  handleLoadMix: (mix: StemProjectMix) => void;
-  handleResetAllToUnity: () => void;
-  setIsSavingMix: Dispatch<SetStateAction<boolean>>;
-  handleExportZip: () => Promise<void>;
-  handleClose: () => Promise<void>;
-};
+}
 
-export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
-  activeMixName,
-  channels,
-  handleClose,
-  handleExportZip,
-  handleLoadMix,
-  handleResetAllToUnity,
-  handleReturnToOriginalAndClose,
-  handleSwitchToOriginal,
-  handleSwitchToStems,
-  isOriginalMode,
-  loc,
-  mixes,
-  project,
-  setIsSavingMix,
-  t,
-}) => (
-  <Card padding="none" className="mb-3 flex items-center justify-between px-5 py-3">
-    <div className="flex items-center gap-3.5">
-      <IconTile>
-        <Sliders size={22} />
-      </IconTile>
-      <div>
-        <div className="flex items-center gap-2.5">
-          <h2 className="text-lg font-bold text-fg">
-            {project ? project.title : loc.stems.loadingProject}
-          </h2>
-          {project?.status === 'separating' && (
-            <Badge tone="amber">
-              <Spinner size="sm" />
-              {fmt(loc.stems.statusSeparating, String(Math.round(project.progress * 100)))}
-            </Badge>
+/** The project, its mixes, and the switch between the stems and the original track. */
+export function StemStudioHeader({ titleId, studio, isPlaying, onClose, t }: StemStudioHeaderProps) {
+  const { project } = studio;
+  const isSeparating = project?.status === 'separating';
+  // Only who waited for the separation is told that it ended.
+  const [waited, setWaited] = useState(false);
+  if (isSeparating && !waited) setWaited(true);
+
+  return (
+    <ModalHeader
+      titleId={titleId}
+      title={project?.title ?? t.stems.loadingProject}
+      subtitle={
+        project && `${project.artist} · ${project.album} · ${fmt(t.stems.instrumentTracksCount, studio.mix.channels.length)}`
+      }
+      icon={<Sliders size={20} />}
+      onClose={onClose}
+      closeLabel={t.stems.closeStudio}
+      actions={
+        <>
+          {(isSeparating || (waited && project?.status === 'ready')) && (
+            <span className="flex items-center gap-2 text-ui text-fg-secondary tabular-nums">
+              <DoneCheck done={!isSeparating} />
+              {isSeparating ? fmt(t.stems.statusSeparating, Math.round(project.progress * 100)) : t.stems.separationDone}
+            </span>
           )}
-        </div>
-        <p className="text-ui text-fg-secondary">
-          {project?.artist} • {project?.album} • {fmt(loc.stems.instrumentTracksCount, String(channels.length))}
-        </p>
-      </div>
-    </div>
 
-    {/* Mix management, live A/B listening and return to the track */}
-    <div className="flex items-center gap-2.5">
-      {/* Live A/B comparison: the original master or the stem mix */}
-      <SegmentedControl
-        label={t.stems.listenSourceLabel}
-        value={isOriginalMode ? 'original' : 'stems'}
-        onChange={(v) => (v === 'original' ? handleSwitchToOriginal() : handleSwitchToStems())}
-        items={[
-          { value: 'original', icon: <Music size={13} />, label: t.stems.originalMaster },
-          { value: 'stems', icon: <Sliders size={13} />, label: t.stems.liveStemMix, ariaLabel: t.stems.switchToStemsTooltip },
-        ]}
-      />
+          {/* Live A/B comparison: the original master or the stem mix */}
+          <SegmentedControl
+            label={t.stems.listenSourceLabel}
+            value={studio.isOriginalMode ? 'original' : 'stems'}
+            onChange={(source) => void (source === 'original' ? studio.switchToOriginal() : studio.switchToStems(isPlaying))}
+            items={[
+              { value: 'original', icon: <Music size={14} />, label: t.stems.originalMaster },
+              { value: 'stems', icon: <Sliders size={14} />, label: t.stems.liveStemMix, ariaLabel: t.stems.switchToStemsTooltip },
+            ]}
+          />
 
-      {/* Return to the original track and close the studio */}
-      <Button variant="secondary" onClick={handleReturnToOriginalAndClose} title={t.stems.returnToOriginalCloseTooltip}>
-        <RotateCcw />
-        {t.stems.returnToTrack}
-      </Button>
+          <Select
+            aria-label={t.stems.mixSelectLabel}
+            value={studio.activeMixName}
+            options={[
+              { value: DEFAULT_MIX, label: t.stems.defaultMix },
+              ...studio.mixes.map((m) => ({ value: m.name, label: m.name })),
+            ]}
+            onChange={studio.loadMix}
+            className="w-auto"
+          />
 
-      <Select
-        aria-label={t.stems.mixSelectLabel}
-        value={activeMixName}
-        options={[
-          { value: DEFAULT_MIX, label: t.stems.defaultMix },
-          ...mixes.map((m) => ({ value: m.name, label: m.name })),
-        ]}
-        onChange={(name) => {
-          const selected = mixes.find((m) => m.name === name);
-          if (selected) handleLoadMix(selected);
-          else if (name === DEFAULT_MIX) handleResetAllToUnity();
+          <SaveMixButton onSave={studio.saveMix} t={t} />
+
+          <Button busy={studio.isExporting} onClick={() => void studio.exportZip()} title={t.stems.exportZipTooltip}>
+            <Download /> {t.stems.exportZip}
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
+/** Asks for the name of the mix in a panel under the button. */
+function SaveMixButton({ onSave, t }: { onSave: StemProjectStudio['saveMix']; t: Translations }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const save = async () => {
+    if (saving || !name.trim()) return;
+    setSaving(true);
+    setError(null);
+    const failure = await onSave(name.trim());
+    setSaving(false);
+    setError(failure);
+    if (failure) return;
+    setName('');
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  return (
+    <Popover
+      open={open}
+      onClose={() => setOpen(false)}
+      fixed
+      align="end"
+      role="dialog"
+      label={t.stems.saveMixTitle}
+      className="w-72 p-4"
+      trigger={
+        <Button
+          ref={triggerRef}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          title={t.stems.saveMixTooltip}
+          onClick={() => setOpen(!open)}
+        >
+          <Save /> {t.stems.saveMix}
+        </Button>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
         }}
-        className="w-auto"
-      />
-
-      <Button onClick={() => setIsSavingMix(true)} title={t.stems.saveMixTooltip}>
-        <Save />
-        {t.stems.saveMix}
-      </Button>
-
-      <Button onClick={handleExportZip} title={t.stems.exportZipTooltip}>
-        <Download />
-        {t.stems.exportZip}
-      </Button>
-
-      <IconButton label={t.stems.closeStudio} onClick={handleClose}>
-        <X />
-      </IconButton>
-    </div>
-  </Card>
-);
+      >
+        <TextField
+          autoFocus
+          aria-label={t.stems.saveMixTitle}
+          placeholder={t.stems.mixNamePlaceholder}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          error={error}
+        />
+        <div className="mt-3 flex justify-end">
+          <Button type="submit" variant="primary" size="sm" busy={saving} disabled={!name.trim()}>
+            {t.stems.saveMix}
+          </Button>
+        </div>
+      </form>
+    </Popover>
+  );
+}

@@ -14,17 +14,11 @@ describe('SliderRow', () => {
 
   it('reports numeric changes', () => {
     const onChange = vi.fn();
-    render(<SliderRow label="Gain" value={5} min={0} max={10} onChange={onChange} />);
+    render(<SliderRow label="Gain" value={5} min={0} max={10} onChange={onChange} format={String} />);
     fireEvent.change(screen.getByRole('slider', { name: 'Gain' }), { target: { value: '7' } });
     expect(onChange).toHaveBeenCalledWith(7);
   });
 
-  it('renders nudge buttons when given steps', () => {
-    const onChange = vi.fn();
-    render(<SliderRow label="Pitch" value={0} min={-12} max={12} nudges={[-1, 1]} onChange={onChange} />);
-    fireEvent.click(screen.getByRole('button', { name: '+1' }));
-    expect(onChange).toHaveBeenCalledWith(1);
-  });
 });
 
 describe('NudgeButtons', () => {
@@ -49,7 +43,7 @@ describe('NudgeButtons', () => {
     expect(onChange).toHaveBeenCalledWith(12);
     cleanup();
     render(<NudgeButtons value={12} steps={[-1, 1]} min={-12} max={12} onChange={onChange} />);
-    expect((screen.getByRole('button', { name: '+1' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: '−1' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '+1' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '−1' }).disabled).toBe(false);
   });
 });

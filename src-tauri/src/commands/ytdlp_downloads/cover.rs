@@ -29,7 +29,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const COVER_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// For the search in the stores, so that there is time left for the picture of the video.
-pub(super) const STORE_TIMEOUT: Duration = Duration::from_secs(8);
+const STORE_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// After this many songs in a row without an answer, the rest of the job goes without covers, or
 /// without asking the stores.
@@ -129,15 +129,12 @@ impl CoverFetcher {
         // A value that is no length becomes 0, with which nothing is found.
         let duration_ms = (info.duration? * 1000.0) as u64;
         let artists = song.artists.join(" / ");
-        let search = stores.find_release_cover(title, &artists, duration_ms);
-        let found = tokio::time::timeout(STORE_TIMEOUT, search)
-            .await
-            .unwrap_or(ReleaseCover::Unanswered);
+        let found = release_cover(stores, title, &artists, duration_ms).await;
         if found == ReleaseCover::Unanswered {
             self.unanswered_songs += 1;
-        } else {
-            self.unanswered_songs = 0;
+            return None;
         }
+        self.unanswered_songs = 0;
         match found {
             ReleaseCover::Found { full_url, .. } => Some(full_url),
             ReleaseCover::NotFound | ReleaseCover::Unanswered => None,
@@ -163,25 +160,28 @@ pub(super) fn cover_http() -> LazyClient {
 
 /// The picture at `url` as a square JPEG or PNG.
 pub(super) async fn fetch_square_cover(http: &LazyClient, url: &str) -> Option<Vec<u8>> {
-    let bytes = match metadata::cover_io::fetch_public_image(http, url).await {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            warn!("Failed to get the cover of a download: {e}");
-            return None;
-        }
+    let fetched = async {
+        let bytes = metadata::cover_io::fetch_public_image(http, url).await?;
+        let framed = is_framed(url);
+        let square = tokio::task::spawn_blocking(move || square_cover(bytes, framed)).await??;
+        Ok::<_, Box<dyn std::error::Error + Send + Sync>>(square)
     };
-    let framed = is_framed(url);
-    match tokio::task::spawn_blocking(move || square_cover(bytes, framed)).await {
-        Ok(Ok(cover)) => Some(cover),
-        Ok(Err(e)) => {
-            warn!("The cover of a download cannot be used: {e}");
-            None
-        }
-        Err(e) => {
-            warn!("Preparing the cover of a download failed: {e}");
-            None
-        }
-    }
+    fetched
+        .await
+        .inspect_err(|e| warn!("Failed to get the cover of a download: {e}"))
+        .ok()
+}
+
+/// The cover of a song's release in the stores, which have a limited time to answer.
+pub(super) async fn release_cover(
+    stores: &CoverArtArchiveClient,
+    title: &str,
+    artist: &str,
+    duration_ms: u64,
+) -> ReleaseCover {
+    let search = stores.find_release_cover(title, artist, duration_ms);
+    let found = tokio::time::timeout(STORE_TIMEOUT, search).await;
+    found.unwrap_or(ReleaseCover::Unanswered)
 }
 
 /// The square art YouTube Music has for the song: the cover of its release.
@@ -212,8 +212,7 @@ fn is_framed(url: &str) -> bool {
 
 /// The middle of the picture as a square. One that is fine already stays as it came. Blocking.
 fn square_cover(bytes: Vec<u8>, framed: bool) -> image::ImageResult<Vec<u8>> {
-    let mut reader = ImageReader::new(Cursor::new(bytes.as_slice())).with_guessed_format()?;
-    reader.limits(source_limits());
+    let reader = picture_reader(&bytes)?;
     let embeddable = matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::Png));
     let picture = reader.decode()?;
 
@@ -249,7 +248,8 @@ pub(super) fn shows_the_same(old: &[u8], new: &[u8]) -> bool {
     if old == new {
         return true;
     }
-    let (Some(old), Some(new)) = (decode(old), decode(new)) else {
+    let decode = |bytes| picture_reader(bytes)?.decode();
+    let (Ok(old), Ok(new)) = (decode(old), decode(new)) else {
         return false;
     };
     if old.width() < new.width() || old.height() < new.height() {
@@ -270,19 +270,13 @@ pub(super) fn shows_the_same(old: &[u8], new: &[u8]) -> bool {
     difference <= MAX_DIFFERENCE * old.len() as u64
 }
 
-fn decode(bytes: &[u8]) -> Option<DynamicImage> {
-    let mut reader = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?;
-    reader.limits(source_limits());
-    reader.decode().ok()
-}
-
-fn source_limits() -> image::Limits {
+fn picture_reader(bytes: &[u8]) -> image::ImageResult<ImageReader<Cursor<&[u8]>>> {
+    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_SOURCE_SIDE);
     limits.max_image_height = Some(MAX_SOURCE_SIDE);
-    limits
+    reader.limits(limits);
+    Ok(reader)
 }
 
 #[cfg(test)]

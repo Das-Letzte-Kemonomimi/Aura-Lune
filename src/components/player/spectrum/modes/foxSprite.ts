@@ -4,6 +4,8 @@
  * leap exists without drawing frames by hand, and the pixels never rotate off the grid.
  */
 
+import { TAU } from '../../canvasArt';
+
 export const FOX_COLS = 54;
 export const FOX_ROWS = 30;
 /** Grid row the paws stand on. */
@@ -36,7 +38,6 @@ const HEAD = [
 const HEAD_INK: Record<string, number> = { o: FOX_INK.light, s: FOX_INK.shade, '#': FOX_INK.dark };
 
 const TAIL_JOINTS = 11;
-const TAU = Math.PI * 2;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Draws `pose` into `grid` (`FOX_COLS * FOX_ROWS` cells, row by row). */

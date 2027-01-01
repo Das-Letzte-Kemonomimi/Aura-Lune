@@ -9,6 +9,7 @@
  */
 import type { Translations } from '../i18n';
 import type { MainTabType } from '../types/navigation';
+import { parseJsonObject } from './json';
 
 /** A key combination. `mod` is Ctrl on Linux and Windows, Cmd on macOS. */
 export interface Binding {
@@ -26,53 +27,12 @@ export interface DefaultBinding extends Binding {
   display?: string;
 }
 
-export type ShortcutCategory = 'playback' | 'navigation' | 'dsp' | 'view' | 'views' | 'loop';
+/** Groups of actions, in the order they are listed. */
+export const SHORTCUT_CATEGORIES = ['playback', 'navigation', 'dsp', 'view', 'views', 'loop'] as const;
+type ShortcutCategory = (typeof SHORTCUT_CATEGORIES)[number];
 
-export const SHORTCUT_CATEGORIES: readonly ShortcutCategory[] = ['playback', 'navigation', 'dsp', 'view', 'views', 'loop'];
-
-export type ShortcutActionId =
-  | 'playPause'
-  | 'seekBack'
-  | 'seekForward'
-  | 'volumeUp'
-  | 'volumeDown'
-  | 'mute'
-  | 'miniPlayer'
-  | 'fullscreen'
-  | 'previousTrack'
-  | 'nextTrack'
-  | 'shuffle'
-  | 'loop'
-  | 'queue'
-  | 'lyrics'
-  | 'pitchDown'
-  | 'pitchUp'
-  | 'tempoDown'
-  | 'tempoUp'
-  | 'resetDsp'
-  | 'zoomIn'
-  | 'zoomOut'
-  | 'resetScale'
-  | 'searchLibrary'
-  | 'nextVisualizer'
-  | 'openSettings'
-  | 'commandPalette'
-  | 'goPlayer'
-  | 'goLibrary'
-  | 'goPlaylists'
-  | 'goDsp'
-  | 'goSearch'
-  | 'goStemProjects'
-  | 'goRadio'
-  | 'goStats'
-  | 'loopA'
-  | 'loopB'
-  | 'loopClear'
-  | 'toggleHelp'
-  | 'close';
-
-export interface ShortcutAction {
-  id: ShortcutActionId;
+interface ActionSpec {
+  id: string;
   category: ShortcutCategory;
   defaults: readonly DefaultBinding[];
   /** Cannot be rebound: shown read-only and never given to another action. */
@@ -92,8 +52,7 @@ const key = (code: string, extra: Partial<Omit<DefaultBinding, 'code'>> = {}): D
 
 const digit = (n: number): DefaultBinding => key(`Digit${n}`, { chars: [String(n)] });
 
-/** All shortcut actions, in the order they are listed and matched. */
-export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
+const ACTIONS = [
   { id: 'playPause', category: 'playback', defaults: [key('Space', { chars: [' '], display: 'Space' })], label: (l) => l.shortcuts.playPause },
   { id: 'seekBack', category: 'playback', defaults: [key('ArrowLeft')], label: (l) => l.shortcuts.seekBack },
   { id: 'seekForward', category: 'playback', defaults: [key('ArrowRight')], label: (l) => l.shortcuts.seekForward },
@@ -158,7 +117,16 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
     label: (l) => l.shortcuts.toggleHelp,
   },
   { id: 'close', category: 'loop', defaults: [key('Escape')], fixed: true, label: (l) => l.common.close },
-];
+] as const satisfies readonly ActionSpec[];
+
+export type ShortcutActionId = (typeof ACTIONS)[number]['id'];
+
+interface ShortcutAction extends ActionSpec {
+  id: ShortcutActionId;
+}
+
+/** All shortcut actions, in the order they are listed and matched. */
+export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = ACTIONS;
 
 const ACTIONS_BY_ID: ReadonlyMap<ShortcutActionId, ShortcutAction> = new Map(SHORTCUT_ACTIONS.map((a) => [a.id, a]));
 
@@ -169,21 +137,16 @@ export function getShortcutAction(id: ShortcutActionId): ShortcutAction {
 }
 
 /** Heading of a group of actions. */
-export function shortcutCategoryLabel(category: ShortcutCategory, loc: Translations): string {
-  switch (category) {
-    case 'playback':
-      return loc.shortcuts.catPlayback;
-    case 'navigation':
-      return loc.shortcuts.catNavigation;
-    case 'dsp':
-      return loc.shortcuts.catDsp;
-    case 'view':
-      return loc.shortcuts.viewAndUiScale;
-    case 'views':
-      return loc.shortcuts.catViews;
-    case 'loop':
-      return loc.shortcuts.catLoop;
-  }
+export function shortcutCategoryLabel(category: ShortcutCategory, { shortcuts }: Translations): string {
+  const labels: Record<ShortcutCategory, string> = {
+    playback: shortcuts.catPlayback,
+    navigation: shortcuts.catNavigation,
+    dsp: shortcuts.catDsp,
+    view: shortcuts.viewAndUiScale,
+    views: shortcuts.catViews,
+    loop: shortcuts.catLoop,
+  };
+  return labels[category];
 }
 
 /** Main view each `go…` action opens. */
@@ -214,7 +177,7 @@ const MAX_BINDINGS_PER_ACTION = 4;
 const DEFAULT_REF = /^~(\d+)$/;
 
 /** Reads a saved list of combinations for `action`; `null` when any part is unreadable. */
-export function parseBindingList(text: unknown, action: ShortcutAction): DefaultBinding[] | null {
+function parseBindingList(text: unknown, action: ShortcutAction): DefaultBinding[] | null {
   if (typeof text !== 'string') return null;
   const parts = text.split(',');
   if (parts.length > MAX_BINDINGS_PER_ACTION) return null;
@@ -279,14 +242,12 @@ export function serializeBinding({ code, mod, shift, alt }: Binding): string {
 export function parseBinding(text: unknown): Binding | null {
   if (typeof text !== 'string') return null;
   const parts = text.split('+');
-  const code = parts.pop();
-  if (!code || !/^[A-Za-z0-9]+$/.test(code) || UNASSIGNABLE_CODES.has(code)) return null;
-  const seen = new Set<string>();
-  for (const part of parts) {
-    if (!(MODIFIER_ORDER as readonly string[]).includes(part) || seen.has(part)) return null;
-    seen.add(part);
-  }
-  return { code, mod: seen.has('Mod'), shift: seen.has('Shift'), alt: seen.has('Alt') };
+  const code = parts.pop() ?? '';
+  if (!/^[A-Za-z0-9]+$/.test(code) || UNASSIGNABLE_CODES.has(code)) return null;
+  const names = new Set(parts);
+  const known = MODIFIER_ORDER.filter((name) => names.has(name));
+  if (known.length !== parts.length) return null;
+  return { code, mod: names.has('Mod'), shift: names.has('Shift'), alt: names.has('Alt') };
 }
 
 /** The combination a key press makes; `null` for a modifier on its own and for keys that cannot be assigned. */
@@ -306,11 +267,8 @@ function collides(candidate: Binding, other: DefaultBinding, key?: string): bool
   return candidate.shift === other.shift || Boolean(other.chars?.length);
 }
 
-const toDefaults = (): Record<ShortcutActionId, readonly DefaultBinding[]> =>
-  Object.fromEntries(SHORTCUT_ACTIONS.map((a) => [a.id, a.defaults])) as Record<ShortcutActionId, readonly DefaultBinding[]>;
-
 /** An action's combination that would also fire on a candidate. */
-export interface ShortcutConflict {
+interface ShortcutConflict {
   id: ShortcutActionId;
   binding: DefaultBinding;
 }
@@ -319,7 +277,7 @@ export interface ShortcutConflict {
  * The action (other than `except`) whose keys would also fire on `candidate`, with the one
  * combination that clashes. `key` is the character the candidate key press produced, if known.
  */
-export function findConflictDetail(
+export function findConflict(
   bindings: ResolvedBindings,
   except: ShortcutActionId,
   candidate: Binding,
@@ -333,27 +291,8 @@ export function findConflictDetail(
   return null;
 }
 
-/** The action (other than `except`) whose keys would also fire on `candidate`. */
-export function findConflict(
-  bindings: ResolvedBindings,
-  except: ShortcutActionId,
-  candidate: Binding,
-  key?: string,
-): ShortcutActionId | null {
-  return findConflictDetail(bindings, except, candidate, key)?.id ?? null;
-}
-
 /** Combinations the browser engine keeps for itself (copy, paste, reload, DevTools, …). */
-const RESERVED_MOD_CODES: ReadonlySet<string> = new Set([
-  'KeyC',
-  'KeyV',
-  'KeyX',
-  'KeyA',
-  'KeyZ',
-  'KeyY',
-  'KeyW',
-  'KeyR',
-]);
+const RESERVED_MOD_CODES = new Set(['KeyC', 'KeyV', 'KeyX', 'KeyA', 'KeyZ', 'KeyY', 'KeyW', 'KeyR']);
 
 /** Whether the WebView handles `binding` itself, so an app shortcut on it would misfire or never fire. */
 export function isBrowserReserved(binding: Binding): boolean {
@@ -366,26 +305,27 @@ export function isBrowserReserved(binding: Binding): boolean {
  * keys that clash with another action are ignored, so a hand-edited or outdated value is harmless.
  */
 export function resolveBindings(overrides: ShortcutOverrides): ResolvedBindings {
-  const chosen: [ShortcutActionId, readonly DefaultBinding[]][] = [];
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- every action id gets an entry.
+  const resolved = Object.fromEntries(
+    SHORTCUT_ACTIONS.map(({ id, defaults }) => [id, defaults]),
+  ) as Record<ShortcutActionId, readonly DefaultBinding[]>;
   for (const action of SHORTCUT_ACTIONS) {
-    if (action.fixed) continue;
-    const list = parseBindingList(overrides[action.id], action);
-    if (list) chosen.push([action.id, list]);
+    const list = action.fixed ? null : parseBindingList(overrides[action.id], action);
+    if (list) resolved[action.id] = list;
   }
-
-  const resolved = toDefaults();
-  for (const [id, list] of chosen) resolved[id] = list;
 
   // Where two actions end up on the same key, the one earlier in the list keeps its choice and the
   // other falls back to its defaults. Falling back can expose another clash, so repeat until stable.
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const [id, list] of [...chosen].reverse()) {
-      if (resolved[id] !== list) continue;
-      if (!list.some((binding) => findConflict(resolved, id, binding) !== null)) continue;
-      resolved[id] = getShortcutAction(id).defaults;
-      changed = true;
+  const lastFirst = [...SHORTCUT_ACTIONS].reverse();
+  const clashes = ({ id, defaults }: ShortcutAction) =>
+    resolved[id] !== defaults && resolved[id].some((binding) => findConflict(resolved, id, binding));
+  let hasChanged = true;
+  while (hasChanged) {
+    hasChanged = false;
+    for (const action of lastFirst) {
+      if (!clashes(action)) continue;
+      resolved[action.id] = action.defaults;
+      hasChanged = true;
     }
   }
   return resolved;
@@ -393,18 +333,12 @@ export function resolveBindings(overrides: ShortcutOverrides): ResolvedBindings 
 
 /** Parses the saved text; unreadable text is treated as "nothing changed". */
 export function parseShortcutOverrides(raw: string): ShortcutOverrides | undefined {
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const saved = parseJsonObject(raw);
+  if (!saved) return undefined;
 
   const clean: ShortcutOverrides = {};
   for (const action of SHORTCUT_ACTIONS) {
-    if (action.fixed) continue;
-    const list = parseBindingList((value as Record<string, unknown>)[action.id], action);
+    const list = action.fixed ? null : parseBindingList(saved[action.id], action);
     if (list) clean[action.id] = serializeBindingList(list, action);
   }
   return clean;
@@ -416,21 +350,18 @@ export function parseShortcutOverrides(raw: string): ShortcutOverrides | undefin
 
 const SHIFT_TOLERANT_CODE = /^(Key[A-Z]|Arrow(Up|Down|Left|Right)|Space)$/;
 
-function matchesByCode(e: KeyEventLike, b: DefaultBinding): boolean {
-  if ((e.ctrlKey || e.metaKey) !== b.mod || e.altKey !== b.alt) return false;
-  return e.code === b.code && e.shiftKey === b.shift;
-}
+const hasMod = (e: KeyEventLike) => e.ctrlKey || e.metaKey;
 
-function matchesByChar(e: KeyEventLike, b: DefaultBinding): boolean {
-  if ((e.ctrlKey || e.metaKey) !== b.mod || e.altKey !== b.alt) return false;
-  return Boolean(b.chars?.includes(e.key));
-}
+const matchesByCode = (e: KeyEventLike, b: DefaultBinding): boolean =>
+  hasMod(e) === b.mod && e.altKey === b.alt && e.code === b.code && e.shiftKey === b.shift;
+
+const matchesByChar = (e: KeyEventLike, b: DefaultBinding): boolean =>
+  hasMod(e) === b.mod && e.altKey === b.alt && Boolean(b.chars?.includes(e.key));
 
 function matchesLoosely(e: KeyEventLike, b: DefaultBinding, action: ShortcutAction): boolean {
   if (e.altKey !== b.alt || e.code !== b.code) return false;
-  const arrow = b.code.startsWith('Arrow');
   // Volume arrows tolerate Shift / Ctrl (a finer / coarser step); letters and arrows tolerate Shift.
-  const modOk = (e.ctrlKey || e.metaKey) === b.mod || (Boolean(action.stepModifiers) && arrow && !b.mod);
+  const modOk = hasMod(e) === b.mod || (Boolean(action.stepModifiers) && b.code.startsWith('Arrow') && !b.mod);
   const shiftOk = e.shiftKey === b.shift || (!b.shift && SHIFT_TOLERANT_CODE.test(b.code));
   return modOk && shiftOk;
 }
@@ -443,18 +374,9 @@ function matchesLoosely(e: KeyEventLike, b: DefaultBinding, action: ShortcutActi
  */
 export function matchAction(e: KeyEventLike, bindings: ResolvedBindings): ShortcutActionId | null {
   if (!e.code && !e.key) return null;
-  for (const action of SHORTCUT_ACTIONS) {
-    if (bindings[action.id].some((b) => matchesByCode(e, b))) return action.id;
-  }
-  for (const action of SHORTCUT_ACTIONS) {
-    if (bindings[action.id].some((b) => matchesByChar(e, b))) return action.id;
-  }
-  for (const action of SHORTCUT_ACTIONS) {
-    if (bindings[action.id].some((b) => matchesLoosely(e, b, action))) return action.id;
+  for (const matches of [matchesByCode, matchesByChar, matchesLoosely]) {
+    const action = SHORTCUT_ACTIONS.find((a) => bindings[a.id].some((b) => matches(e, b, a)));
+    if (action) return action.id;
   }
   return null;
 }
-
-// ---------------------------------------------------------------------------
-// Display
-// ---------------------------------------------------------------------------

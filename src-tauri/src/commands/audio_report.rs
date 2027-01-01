@@ -192,14 +192,14 @@ impl AudioReportState {
 #[tauri::command]
 pub async fn analyze_audio_file(
     path: String,
-    force_recompute: Option<bool>,
+    force_recompute: bool,
     state: State<'_, AppState>,
 ) -> Result<Option<AudioFileReportDto>, CommandError> {
     let cancel = state.audio_reports.begin(&path);
     let resolved = resolve_analysis_source(&state, &path).await?;
     state
         .audio_reports
-        .report(resolved, force_recompute.unwrap_or(false), cancel)
+        .report(resolved, force_recompute, cancel)
         .await
 }
 
@@ -258,7 +258,7 @@ fn file_facts(
     let (codec, lossless) = tagged
         .and_then(|file| codec_of(path, file.file_type()))
         .unwrap_or_else(|| (extension_label(path), None));
-    let properties = tagged.map(|file| file.properties());
+    let properties = tagged.map(AudioFile::properties);
     let average_kbps = (size_bytes * 8)
         .checked_div(duration_ms)
         .and_then(|kbps| u32::try_from(kbps).ok());
@@ -266,10 +266,10 @@ fn file_facts(
         codec,
         lossless,
         bit_depth: properties
-            .and_then(|p| p.bit_depth())
+            .and_then(lofty::properties::FileProperties::bit_depth)
             .filter(|_| lossless == Some(true)),
         bitrate_kbps: properties
-            .and_then(|p| p.audio_bitrate())
+            .and_then(lofty::properties::FileProperties::audio_bitrate)
             .filter(|&kbps| kbps > 0)
             .or(average_kbps),
         size_bytes,
@@ -319,8 +319,7 @@ fn wavpack_lossless(path: &Path) -> Option<bool> {
 
 fn extension_label(path: &Path) -> String {
     path.extension()
-        .map(|extension| extension.to_string_lossy().to_uppercase())
-        .unwrap_or_default()
+        .map_or_default(|extension| extension.to_string_lossy().to_uppercase())
 }
 
 /// The gain in the file's own tag. The library's value can come from the app's own scan instead.

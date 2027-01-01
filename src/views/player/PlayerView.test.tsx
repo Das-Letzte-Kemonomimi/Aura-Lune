@@ -7,7 +7,7 @@ import { DEFAULT_PLAYBACK_STATUS } from '../../types/player';
 
 type SectionProps = Record<string, unknown>;
 
-const seen = vi.hoisted(() => ({} as Record<string, SectionProps[]>));
+const seen = vi.hoisted((): Record<string, SectionProps[]> => ({}));
 
 /** Replaces a section with a stub that records the props it was rendered with. */
 function stubSection(name: string) {

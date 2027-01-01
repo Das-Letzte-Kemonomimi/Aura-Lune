@@ -3,6 +3,7 @@
 use super::envelope::{Fade, FadeControl, install_fade};
 use super::track_gain::{GainSettings, TrackGain};
 use super::*;
+use crate::elements::{discard, is_audio_pad, link_chain, make, make_f32_filter, pad};
 use gstreamer_audio as gst_audio;
 
 /// What a source decodes.
@@ -72,41 +73,24 @@ impl TrackSource {
         settings: GainSettings,
         locked: bool,
     ) -> Result<Self, AudioEngineError> {
-        let make = |factory: &'static str| {
-            gst::ElementFactory::make(factory)
-                .build()
-                .map_err(|_| AudioEngineError::MissingElement(factory))
-        };
         let decoder = build_decoder(&spec)?;
         let convert = make("audioconvert")?;
         // One sample format for every source: the fade and the mixer both work in F32LE.
-        let format = gst::ElementFactory::make("capsfilter")
-            .property(
-                "caps",
-                gst::Caps::builder("audio/x-raw")
-                    .field("format", "F32LE")
-                    .field("layout", "interleaved")
-                    .build(),
-            )
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("capsfilter"))?;
+        let format = make_f32_filter()?;
         let gain = TrackGain::new(spec.known_gain(), settings)?;
         let relay = make("identity")?;
         let bin = gst::Bin::new();
         bin.add_many([&decoder, &convert, &format, gain.element(), &relay])?;
-        gst::Element::link_many([&convert, &format, gain.element(), &relay])
-            .map_err(|_| AudioEngineError::ElementLink("Failed to link a track source".into()))?;
+        link_chain(
+            [&convert, &format, gain.element(), &relay],
+            "a track source",
+        )?;
 
-        let convert_sink = convert
-            .static_pad("sink")
-            .ok_or(AudioEngineError::MissingElement("audioconvert.sink"))?;
-        let decoded = convert_sink.clone();
+        let decoded = pad(&convert, "sink")?;
+        let convert_sink = decoded.clone();
         decoder.connect_pad_added(move |_, pad| link_audio_pad(pad, &convert_sink));
 
-        let relay_src = relay
-            .static_pad("src")
-            .ok_or(AudioEngineError::MissingElement("identity.src"))?;
-        let output: gst::Pad = gst::GhostPad::builder_with_target(&relay_src)?
+        let output: gst::Pad = gst::GhostPad::builder_with_target(&pad(&relay, "src")?)?
             .name("src")
             .build()
             .upcast();
@@ -117,9 +101,7 @@ impl TrackSource {
         let fade: FadeControl = Arc::default();
         install_fade(&output, Arc::clone(&fade));
 
-        if locked {
-            bin.set_locked_state(true);
-        }
+        bin.set_locked_state(locked);
         pipeline.add(&bin)?;
         Ok(Self {
             bin,
@@ -204,7 +186,7 @@ impl TrackSource {
 
     /// Disconnects and removes the source. Releasing the input first wakes a decoder thread that
     /// is waiting inside the join for its turn.
-    pub(super) fn unplug(self, pipeline: &gst::Pipeline, join: &gst::Element) {
+    pub(super) fn unplug(self) {
         if let Some(input) = &self.input {
             // The decoder may push once more after the input is gone. Pushing into nothing is an
             // error that marks the whole pipeline as failed (the next seek would never resume),
@@ -213,9 +195,11 @@ impl TrackSource {
                 gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
                 |_, _| gst::PadProbeReturn::Drop,
             );
-            join.release_request_pad(input);
+            if let Some(join) = input.parent_element() {
+                join.release_request_pad(input);
+            }
         }
-        discard(pipeline, self.bin.upcast_ref());
+        discard(&self.bin);
     }
 
     pub(super) fn spec(&self) -> &SourceSpec {
@@ -270,14 +254,8 @@ impl TrackSource {
 
     /// Duration of this track. A pipeline query would reach whichever source the join asks.
     pub(super) fn duration(&self) -> Option<Duration> {
-        let mut query = gst::query::Duration::new(gst::Format::Time);
-        if !self.output.query(&mut query) {
-            return None;
-        }
-        match query.result() {
-            gst::GenericFormattedValue::Time(Some(t)) => Some(Duration::from_nanos(t.nseconds())),
-            _ => None,
-        }
+        let duration = self.output.query_duration::<gst::ClockTime>();
+        duration.map(Duration::from)
     }
 
     pub(super) fn is_seekable(&self) -> bool {
@@ -302,7 +280,7 @@ impl TrackSource {
     pub(super) fn running_time_of(&self, at: Duration) -> Option<u64> {
         let event = self.output.sticky_event::<gst::event::Segment>(0)?;
         let segment = event.segment().downcast_ref::<gst::ClockTime>()?;
-        let nanos = |t: Option<gst::ClockTime>| t.map_or(0, |t| t.nseconds());
+        let nanos = |t: Option<gst::ClockTime>| t.map_or(0, gstreamer::ClockTime::nseconds);
         let own = u64::try_from(at.as_nanos())
             .ok()?
             .saturating_sub(nanos(segment.start()))
@@ -316,29 +294,16 @@ impl TrackSource {
             1.0,
             gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
             gst::SeekType::Set,
-            gst::ClockTime::from_nseconds(to.as_nanos() as u64),
+            elements::clock_time(to),
             gst::SeekType::None,
             gst::ClockTime::NONE,
         ))
     }
 }
 
-/// Shuts `element` down and takes it out of a pipeline that may be playing.
-///
-/// The state is locked first: a pipeline still on its way to `Playing` would otherwise start the
-/// element again before it is removed, and dropping the last reference to a removed element that
-/// is still running deadlocks the dropping thread.
-pub(super) fn discard(pipeline: &gst::Pipeline, element: &gst::Element) {
-    element.set_locked_state(true);
-    let _ = element.set_state(gst::State::Null);
-    let _ = pipeline.remove(element);
-}
-
 fn build_decoder(spec: &SourceSpec) -> Result<gst::Element, AudioEngineError> {
-    let decoder = gst::ElementFactory::make("uridecodebin")
-        .property("uri", &spec.resolved.uri)
-        .build()
-        .map_err(|_| AudioEngineError::MissingElement("uridecodebin"))?;
+    let decoder = make("uridecodebin")?;
+    decoder.set_property("uri", &spec.resolved.uri);
 
     let provider = spec.provider;
     let user_agent = spec.resolved.user_agent.clone();
@@ -380,7 +345,7 @@ fn build_decoder(spec: &SourceSpec) -> Result<gst::Element, AudioEngineError> {
 /// Connects the decoder's audio stream, the first one of a file that has several. A decoder that
 /// starts over adds its pad again, which then takes the place of the old one.
 fn link_audio_pad(pad: &gst::Pad, sink: &gst::Pad) {
-    if !crate::pads::is_audio_pad(pad) {
+    if !is_audio_pad(pad) {
         return;
     }
     if let Some(peer) = sink.peer() {

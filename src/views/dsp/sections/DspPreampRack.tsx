@@ -1,22 +1,20 @@
 import React from 'react';
 import { Gauge } from '../../../components/ui/icons';
 import { Card, SectionHeader } from '../../../components/ui';
-import type { PlaybackStatus } from '../../../types/player';
 import type { DspStudioViewProps } from '../DspStudioView';
 import { PreampControl } from './PreampControl';
 
-export type DspPreampRackProps = Pick<
+type DspPreampRackProps = Pick<
   DspStudioViewProps,
   | 'loc'
+  | 'status'
   | 'preampDb'
   | 'preampAuto'
   | 'autoPreampValue'
   | 'handlePreampChange'
   | 'handleTogglePreampAuto'
   | 'handleResetClipIndicator'
-> & {
-  status: PlaybackStatus;
-};
+>;
 
 /**
  * Standalone preamp / gain block. It sits outside the equalizer card because it is applied
@@ -34,7 +32,7 @@ export const DspPreampRack: React.FC<DspPreampRackProps> = ({
 }) => (
   <Card variant="panel" className="flex flex-col md:w-auto md:max-w-56 md:shrink-0" data-testid="dsp-preamp-card">
     <SectionHeader
-      icon={<Gauge size={18} />}
+      icon={<Gauge />}
       title={loc.dsp.preamp}
       description={loc.dsp.preampBlockDesc}
     />

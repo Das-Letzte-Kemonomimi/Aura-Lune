@@ -1,17 +1,11 @@
 //! System font enumeration façade (fontconfig on Linux, DirectWrite on Windows).
 
-use crate::commands::error::CommandError;
 use std::collections::BTreeMap;
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-use linux as imp;
-
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-use windows as imp;
+#[cfg_attr(target_os = "windows", path = "windows.rs")]
+#[cfg_attr(not(target_os = "windows"), path = "linux.rs")]
+mod imp;
+pub use imp::list_system_fonts;
 
 /// Family names from newline-separated font output: trimmed, without hidden (dot-prefixed)
 /// families, deduplicated ignoring case, and sorted ignoring case.
@@ -23,9 +17,4 @@ pub fn parse_font_families(output: &str) -> Vec<String> {
         .map(|name| (name.to_lowercase(), name))
         .collect();
     families.into_values().map(str::to_owned).collect()
-}
-
-/// Lists the locally installed font families.
-pub async fn list_system_fonts() -> Result<Vec<String>, CommandError> {
-    imp::list_system_fonts().await
 }

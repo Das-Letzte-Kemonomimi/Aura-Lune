@@ -43,7 +43,6 @@ export default defineConfig({
         codeSplitting: {
           // The first group that matches a module takes it.
           groups: [
-            { name: 'icons-vendor', test: /node_modules[\\/]@tabler[\\/]icons-react/ },
             { name: 'react-vendor', test: /node_modules[\\/].*(?:react|scheduler)/ },
             { name: 'tauri-vendor', test: /node_modules[\\/]@tauri-apps/ },
             { name: 'vendor', test: /node_modules/ },

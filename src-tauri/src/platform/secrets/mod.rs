@@ -1,17 +1,11 @@
 //! OS credential store trait (`SecretStore`) and private file creation helpers.
 
 use std::collections::HashMap;
-use std::path::Path;
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-use linux as imp;
-
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-use windows as imp;
+#[cfg_attr(target_os = "windows", path = "windows.rs")]
+#[cfg_attr(not(target_os = "windows"), path = "linux.rs")]
+mod imp;
+pub use imp::{default_secret_store, open_private_file_create_new};
 
 /// Target prefix used for OS keyring entries.
 pub const KEYRING_APP_ID: &str = "com.auralune.player";
@@ -45,37 +39,5 @@ impl SecretStore for NoopSecretStore {
 
     fn delete(&self, _key: &str) -> bool {
         true
-    }
-}
-
-/// Returns the platform's default [`SecretStore`].
-pub fn default_secret_store() -> &'static dyn SecretStore {
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    {
-        imp::default_store()
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-    {
-        static NOOP: NoopSecretStore = NoopSecretStore;
-        &NOOP
-    }
-}
-
-/// Atomically creates a brand-new private file (`0600` on Unix) without a world-readable window.
-pub fn open_private_file_create_new(path: &Path) -> std::io::Result<std::fs::File> {
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    {
-        imp::open_private_file_create_new(path)
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-    {
-        let mut opts = std::fs::OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600);
-        }
-        opts.open(path)
     }
 }

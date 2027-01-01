@@ -17,10 +17,14 @@ export function localDateString(utcSecs: number, utcOffsetMin: number): string {
 const DAY_MS = 86_400_000;
 const CALENDAR_MAX_DAYS = 53 * 7;
 
-/** Last day of the month a `YYYY-MM-DD` date falls in. */
-function endOfMonth(date: string): string {
-  const [year, month] = date.split('-').map(Number);
-  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+/** Days since 1970-01-01 of a `YYYY-MM-DD` date, and back. */
+export const toDay = (date: string): number => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+export const toDate = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
+
+/** The first day of the month after the one `day` falls in. */
+export function nextMonth(day: number): number {
+  const date = new Date(day * DAY_MS);
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) / DAY_MS;
 }
 
 export interface CalendarSpan {
@@ -43,24 +47,22 @@ const FULL_RANGE_DAYS = 360;
  * no listening.
  */
 export function calendarSpan(recap: Recap, utcOffsetMin: number, nowSecs: number): CalendarSpan | null {
-  const first = recap.rhythm.daily[0]?.date;
-  const last = recap.rhythm.daily[recap.rhythm.daily.length - 1]?.date;
-  if (!first || !last) return null;
-  const today = localDateString(nowSecs, utcOffsetMin);
+  const first = recap.rhythm.daily.at(0);
+  if (!first) return null;
+  const localDay = (secs: number) => toDay(localDateString(secs, utcOffsetMin));
+  const today = localDay(nowSecs);
   // All time starts at the first listening day.
-  const rangeStart = recap.from > 0 ? localDateString(recap.from, utcOffsetMin) : first;
-  const rangeEnd = localDateString(recap.to - 1, utcOffsetMin);
-  const end = rangeEnd >= today && endOfMonth(today) > rangeEnd ? endOfMonth(today) : rangeEnd;
-  const windowStart = new Date(Date.parse(`${end}T00:00:00Z`) - (CALENDAR_MAX_DAYS - 1) * DAY_MS)
-    .toISOString()
-    .slice(0, 10);
-  const rangeDays = (Date.parse(`${rangeEnd}T00:00:00Z`) - Date.parse(`${rangeStart}T00:00:00Z`)) / DAY_MS + 1;
-  const start = rangeDays >= FULL_RANGE_DAYS && rangeStart > windowStart ? rangeStart : windowStart;
+  const rangeStart = recap.from > 0 ? localDay(recap.from) : toDay(first.date);
+  const rangeEnd = localDay(recap.to - 1);
+  const end = rangeEnd >= today ? Math.max(rangeEnd, nextMonth(today) - 1) : rangeEnd;
+  const windowStart = end - CALENDAR_MAX_DAYS + 1;
+  const fillsGrid = rangeEnd - rangeStart + 1 >= FULL_RANGE_DAYS;
+  const start = fillsGrid ? Math.max(rangeStart, windowStart) : windowStart;
   return {
-    start,
-    end,
-    activeFrom: rangeStart < start ? start : rangeStart,
-    activeTo: rangeEnd < today ? rangeEnd : today,
+    start: toDate(start),
+    end: toDate(end),
+    activeFrom: toDate(Math.max(rangeStart, start)),
+    activeTo: toDate(Math.min(rangeEnd, today)),
   };
 }
 
@@ -101,16 +103,20 @@ export function createStatsFormat(loc: Translations, language: Language): StatsF
   const numberFormat = new Intl.NumberFormat(locale);
   const compactFormat = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
   const units = { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit };
+  /** Writes a `YYYY-MM-DD` date in the UI language. */
+  const dateWriter = (options: Intl.DateTimeFormatOptions) => {
+    const writer = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' });
+    return (date: string) => writer.format(new Date(`${date}T00:00:00Z`));
+  };
   // 2024-01-01 was a Monday.
   const weekdayNames = (weekday: 'long' | 'short') =>
-    Array.from({ length: 7 }, (_, i) =>
-      new Intl.DateTimeFormat(locale, { weekday, timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + i))),
-    );
+    Array.from({ length: 7 }, (_, i) => dateWriter({ weekday })(`2024-01-0${i + 1}`));
   const hour = (value: number) => `${String(value).padStart(2, '0')}:00`;
   const weekdays = { long: weekdayNames('long'), short: weekdayNames('short') };
+  const monthName = dateWriter({ month: 'long' });
+  const monthYear = dateWriter({ month: 'short', year: 'numeric' });
+  const localDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
   const mediumDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
-  const dayMonthDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  const midnight = (date: string) => new Date(`${date}T00:00:00Z`);
   return {
     time: (ms) => formatListenTime(ms, units),
     number: (value) => numberFormat.format(value),
@@ -122,17 +128,13 @@ export function createStatsFormat(loc: Translations, language: Language): StatsF
         ? null
         : fmt(loc.stats.peakSentence, hour(peak.start), hour(peak.end), weekdays.long[weekday]),
     weekdays,
-    monthName: (month) =>
-      new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, month - 1, 1))),
-    shortMonthName: (date) =>
-      new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
-    monthYear: (month) =>
-      new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`)),
-    dateFromSecs: (secs) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(secs * 1000)),
-    dateLabel: (date) =>
-      new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
-    dayMonth: (date) => dayMonthDate.format(midnight(date)),
-    period: (start, end) => mediumDate.formatRange(midnight(start), midnight(end)),
+    monthName: (month) => monthName(`2024-${String(month).padStart(2, '0')}-01`),
+    shortMonthName: dateWriter({ month: 'short' }),
+    monthYear: (month) => monthYear(`${month}-01`),
+    dateFromSecs: (secs) => localDate.format(new Date(secs * 1000)),
+    dateLabel: dateWriter({ dateStyle: 'long' }),
+    dayMonth: dateWriter({ day: 'numeric', month: 'short' }),
+    period: (start, end) => mediumDate.formatRange(new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`)),
     days: (count) => `${count} ${loc.stats.daysUnit}`,
   };
 }

@@ -1,15 +1,15 @@
+import type { CueSheet, CueTrack } from '../../../types/library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { getTranslations } from '../../../i18n';
 import { TestAppContexts } from '../../../test/appContexts';
 import { invokeMock } from '../../../test/ipcMock';
 import { fmt } from '../../../utils/fmt';
-import type { CueSheetDto, CueTrackDto } from '../CueSheetModal';
 import { CueSheetModalHost } from './libraryModalHosts';
 
 const loc = getTranslations('en');
 
-function cueTrack(number: number, audio_file: string, start_offset_ms = 0): CueTrackDto {
+function cueTrack(number: number, audio_file: string, start_offset_ms = 0): CueTrack {
   return { number, title: `Song ${number}`, performer: 'Band', audio_file, start_offset_ms, end_offset_ms: null, duration_ms: null };
 }
 
@@ -17,7 +17,7 @@ const addItemsToQueue = vi.fn();
 const handleLoadAndPlay = vi.fn();
 
 /** Opens the dialog and reads a sheet with these tracks. `library` holds the known files by name. */
-async function openSheet(tracks: CueTrackDto[], sheet: Partial<CueSheetDto> = {}, library: Record<string, object> = {}) {
+async function openSheet(tracks: CueTrack[], sheet: Partial<CueSheet> = {}, library: Record<string, object> = {}) {
   invokeMock.mockImplementation(async (cmd, args) => {
     if (cmd === 'find_library_track_by_file_name') return library[args.fileName] ?? null;
     if (cmd !== 'parse_cue_sheet_content') return undefined;

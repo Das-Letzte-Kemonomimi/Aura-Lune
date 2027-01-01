@@ -2,22 +2,26 @@
 
 use crate::{StorageError, TrackRecord};
 use domain::album_grouping::UNKNOWN_ALBUM;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{FromRow, Row, SqliteConnection};
-
-/// Values bound to one `IN (…)`. SQLite limits the variables of a statement.
-pub(crate) const SQLITE_IN_CHUNK: usize = 500;
-
-/// `?, ?, ?` for an `IN (…)` with `len` values.
-pub(crate) fn in_placeholders(len: usize) -> String {
-    vec!["?"; len].join(", ")
-}
 
 pub(crate) fn unix_now_secs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs() as i64
+}
+
+/// A unit variant of an enum as text: its name in JSON.
+pub(crate) fn enum_text(value: impl Serialize) -> Result<String, StorageError> {
+    Ok(serde_json::from_value(serde_json::to_value(value)?)?)
+}
+
+/// The variant with this name; `None` when this version does not know it.
+pub(crate) fn enum_from_text<T: DeserializeOwned>(text: String) -> Option<T> {
+    serde_json::from_value(text.into()).ok()
 }
 
 /// Start of a query whose rows [`track_with_album_from_row`] reads.
@@ -70,18 +74,25 @@ pub(crate) async fn prune_empty_albums_conn(
     Ok(())
 }
 
-/// Deletes an album that has no tracks left.
-pub(crate) async fn prune_empty_album_conn(
+/// Deletes tracks, and the albums that have none left after it. Returns how many tracks there were.
+pub(crate) async fn delete_tracks_conn(
     conn: &mut SqliteConnection,
-    album_id: i64,
-) -> Result<(), StorageError> {
-    sqlx::query(
-        "DELETE FROM albums WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = ?1);",
+    track_ids: &[i64],
+) -> Result<usize, StorageError> {
+    let ids = serde_json::to_string(track_ids)?;
+    let albums: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT album_id FROM tracks
+         WHERE id IN (SELECT value FROM json_each(?1)) AND album_id IS NOT NULL;",
     )
-    .bind(album_id)
-    .execute(conn)
+    .bind(&ids)
+    .fetch_all(&mut *conn)
     .await?;
-    Ok(())
+    let deleted = sqlx::query("DELETE FROM tracks WHERE id IN (SELECT value FROM json_each(?1));")
+        .bind(&ids)
+        .execute(&mut *conn)
+        .await?;
+    prune_empty_albums_conn(conn, &albums).await?;
+    Ok(deleted.rows_affected() as usize)
 }
 
 /// Whether the songs of album `a` have different embedded pictures. The index on

@@ -5,7 +5,7 @@ import { LIBRARY_SORT_FIELDS, type LibrarySortField } from './trackModel';
 import type { LibraryColumnGroup, LibraryColumnId } from './libraryColumnsModel';
 
 /** Readable name of every track sort; a `Record` so a new field cannot ship without a label. */
-export function librarySortLabels(loc: Translations): Record<LibrarySortField, string> {
+function librarySortLabels(loc: Translations): Record<LibrarySortField, string> {
   const l = loc.library;
   return {
     default: l.sortDefault,

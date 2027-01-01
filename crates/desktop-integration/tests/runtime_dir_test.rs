@@ -1,7 +1,7 @@
-#![cfg(unix)]
+#![cfg(target_os = "linux")]
 
-use desktop_integration::runtime_dir::{WAYBAR_STATUS_FILE, ensure_private_dir};
-use desktop_integration::{WaybarStatus, write_waybar_status_to_path};
+use audio_engine::private_dir::ensure_private_dir;
+use desktop_integration::{WAYBAR_STATUS_FILE, WaybarStatus, write_waybar_status_to_path};
 use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::PathBuf;

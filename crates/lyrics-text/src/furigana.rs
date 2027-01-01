@@ -69,25 +69,22 @@ fn match_runs(runs: &[Run], reading: &[char], found: &mut Vec<Option<String>>) -
         return reading.is_empty();
     };
     let count = run.text.len();
-    if !run.kanji {
-        let fits = reading.len() >= count
-            && run
+    // Kana stand for themselves, so they take as many as they are.
+    let most = if run.kanji { reading.len() } else { count };
+    for taken in count..=most {
+        let Some(read) = reading.get(..taken) else {
+            return false;
+        };
+        if !run.kanji
+            && !run
                 .text
                 .iter()
-                .zip(reading)
-                .all(|(c, r)| to_hiragana(*c) == *r);
-        if !fits {
+                .map(|c| to_hiragana(*c))
+                .eq(read.iter().copied())
+        {
             return false;
         }
-        found.push(None);
-        if match_runs(rest, &reading[count..], found) {
-            return true;
-        }
-        found.pop();
-        return false;
-    }
-    for taken in count..=reading.len() {
-        found.push(Some(reading[..taken].iter().collect()));
+        found.push(run.kanji.then(|| read.iter().collect()));
         if match_runs(rest, &reading[taken..], found) {
             return true;
         }

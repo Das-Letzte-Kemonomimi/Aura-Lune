@@ -9,7 +9,6 @@ import { usePlaylistManager } from '../hooks/usePlaylistManager';
 import { useToasts } from '../hooks/useToasts';
 import { useToolMissingToasts } from '../hooks/useToolMissingToasts';
 import { useVisualizerMode } from '../hooks/useVisualizerMode';
-import { formatTime } from '../utils/timeFormat';
 import {
   DspProvider,
   LibraryProvider,
@@ -31,7 +30,7 @@ import { useShellDomain } from './domains/useShellDomain';
  */
 export function AppProviders({ children }: { children: ReactNode }) {
   const modals = useModalManager();
-  const { showMessage, dismiss: dismissToast } = useToasts();
+  const { showMessage, dismiss: dismissToast, hold: holdToasts } = useToasts();
   const player = usePlayerState();
   const preferences = usePreferencesDomain({
     showMessage,
@@ -40,7 +39,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const { loc } = preferences;
   const shell = useShellDomain({ modals, showMessage, loc });
   usePlaybackErrorToasts(showMessage);
-  useToolMissingToasts(showMessage, loc);
+  useToolMissingToasts({ showMessage, loc });
 
   const libraryManager = useLibraryManager({
     mainContentRef: shell.mainContentRef,
@@ -53,13 +52,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
     isLibraryActive: shell.activeTab === 'library',
   });
   const playlists = usePlaylistManager({
-    language: preferences.language,
     loc,
-    t: loc,
     showMessage,
-    setTrackDirectCover: player.setTrackDirectCover,
-    setActiveTrackId: player.setActiveTrackId,
-    closeAddToPlaylist: modals.closeAddToPlaylist,
     libraryVersion: libraryManager.libraryVersion,
   });
   const dsp = useDspDomain({ player, preferences, library: libraryManager });
@@ -79,23 +73,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
     loadLibrary: library.loadLibrary,
     loadThemes: preferences.loadThemes,
     refreshQueue: playback.refreshQueue,
-    setAppVersion: preferences.setAppVersion,
-    setLanguage: preferences.setLanguage,
-    setCloseToTray: preferences.setCloseToTray,
-    setListeningHistoryEnabled: preferences.setListeningHistoryEnabledState,
-    setDesktopNotificationsEnabled: preferences.setDesktopNotificationsEnabledState,
-    setAutoFetchCoversBg: preferences.setAutoFetchCoversBg,
-    setCrossfadeDuration: dsp.setCrossfadeDuration,
-    setBassBoost: dsp.setBassBoost,
-    setStereoWidenerActive: dsp.setStereoWidenerActive,
-    setStereoWidenerAmount: dsp.setStereoWidenerAmount,
-    setLimiterEnabled: dsp.setLimiterEnabled,
+    restoreLanguage: preferences.restoreLanguage,
     handleDropPaths: library.handleDropPaths,
     isWallpaperDropActive: modals.isSettingsOpen && modals.settingsTab === 'appearance',
     onDropWallpaperPath: preferences.applyWallpaperFromPath,
-    stereoWidenerActive: dsp.stereoWidenerActive,
-    stereoWidenerAmount: dsp.stereoWidenerAmount,
-    albumPlaybackMode: preferences.albumPlaybackMode,
   });
 
   useMaintenanceNotice(showMessage, loc, startup.bootState.isReady);
@@ -134,16 +115,15 @@ export function AppProviders({ children }: { children: ReactNode }) {
     handleIncreaseScale: preferences.handleIncreaseScale,
     handleDecreaseScale: preferences.handleDecreaseScale,
     handleResetScale: preferences.handleResetScale,
-    formatTime,
     formatVolumeValue: preferences.formatVolumeValue,
     showMessage,
-    t: loc,
+    loc,
     librarySearchInputRef: library.librarySearchInputRef,
   });
 
   return (
     <PreferencesProvider value={preferences}>
-      <ShellProvider value={{ ...shell, ...startup, dismissToast }}>
+      <ShellProvider value={{ ...shell, ...startup, dismissToast, holdToasts }}>
         <ModalStateProvider value={modals}>
           <DspProvider value={dsp}>
             <PlaybackProvider value={playback}>

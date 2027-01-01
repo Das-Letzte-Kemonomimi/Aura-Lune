@@ -6,6 +6,7 @@ use crate::commands::queue::{find_download, persist_queue_state, swap_queued_dow
 use audio_engine::sync::RwLockExt;
 use audio_engine::{AudioEngineError, ResolvedSourceUri};
 use providers::redirects::settle_stream_redirects;
+use providers::youtube::PROVIDER_ID;
 use providers::{ResolvedStream, parse_logical_uri};
 use std::sync::{Arc, RwLock};
 
@@ -35,7 +36,7 @@ impl PlayingUri {
         let uri = self.0.read_safe().clone();
         uri.as_deref()
             .and_then(parse_logical_uri)
-            .filter(|(provider_id, _, _)| provider_id == "youtube")
+            .filter(|(provider_id, _, _)| provider_id == PROVIDER_ID)
             .map(|(_, _, external_id)| external_id)
             .into_iter()
             .collect()
@@ -65,7 +66,7 @@ fn still_upcoming(state: &AppState, logical_uri: &str) -> bool {
 }
 
 /// Waits for `future` on a thread that may or may not belong to the runtime.
-fn block_on_runtime<F: std::future::Future>(state: &AppState, future: F) -> F::Output {
+fn block_on_runtime<F: Future>(state: &AppState, future: F) -> F::Output {
     if tokio::runtime::Handle::try_current().is_ok() {
         tokio::task::block_in_place(|| state.rt.block_on(future))
     } else {
@@ -96,28 +97,20 @@ pub fn resolve_provider_uri_blocking(
         .get(&provider_id)
         .map_err(|e| AudioEngineError::Validation(e.to_string()))?;
 
-    if provider_id != "youtube"
+    if provider_id != PROVIDER_ID
         && let Some(cached_path) =
             cache_meta::find_any_cached_audio(&state.providers.data_dir, &provider_id, &external_id)
     {
         providers::youtube::cache::touch_cache_file(&cached_path);
         if let Ok(url) = reqwest::Url::from_file_path(&cached_path) {
-            let resolved_local = ResolvedStream {
-                url: url.to_string(),
+            let url = url.to_string();
+            let stream = ResolvedStream {
+                url: url.clone(),
                 local_path: Some(cached_path.to_string_lossy().into_owned()),
                 ..Default::default()
             };
-            if let Some(meta) =
-                cache_meta::build_cached_track_meta(state, logical_uri, Some(&resolved_local))
-            {
-                cache_meta::store_provider_track_meta(state, meta);
-            }
-            cache_meta::spawn_async_track_enrichment(
-                state.clone(),
-                logical_uri.to_string(),
-                Some(resolved_local.clone()),
-            );
-            return Ok(ResolvedSourceUri::from_uri(resolved_local.url));
+            cache_meta::note_resolved_stream(state, logical_uri, stream);
+            return Ok(ResolvedSourceUri::from_uri(url));
         }
     }
 
@@ -139,15 +132,8 @@ pub fn resolve_provider_uri_blocking(
         // Transport errors quote the signed request URL.
         other => AudioEngineError::Pipeline(domain::redact::redact_urls(&other.to_string())),
     })?;
-    if let Some(meta) = cache_meta::build_cached_track_meta(state, logical_uri, Some(&stream)) {
-        cache_meta::store_provider_track_meta(state, meta);
-    }
-    cache_meta::spawn_async_track_enrichment(
-        state.clone(),
-        logical_uri.to_string(),
-        Some(stream.clone()),
-    );
-    let track_gain = if provider_id == "youtube" {
+    cache_meta::note_resolved_stream(state, logical_uri, stream.clone());
+    let track_gain = if provider_id == PROVIDER_ID {
         loudness::schedule_analysis(&stream);
         loudness::known_track_gain(&stream)
     } else {
@@ -156,18 +142,13 @@ pub fn resolve_provider_uri_blocking(
 
     // The engine follows no redirects for a stream with extra headers.
     let stream = block_on_runtime(state, settle_stream_redirects(stream));
-    let mut user_agent: Option<String> = None;
-    let mut headers = Vec::new();
-    for (k, v) in stream.headers {
-        if k.eq_ignore_ascii_case("user-agent") {
-            user_agent = Some(v);
-        } else {
-            headers.push((k, v));
-        }
-    }
+    let (user_agents, headers): (Vec<_>, Vec<_>) = stream
+        .headers
+        .into_iter()
+        .partition(|(name, _)| name.eq_ignore_ascii_case("user-agent"));
     Ok(ResolvedSourceUri {
         uri: stream.url,
-        user_agent,
+        user_agent: user_agents.into_iter().next_back().map(|(_, value)| value),
         headers,
         replaygain_track_gain_db: track_gain.map(|(gain_db, _)| gain_db),
         replaygain_track_peak: track_gain.and_then(|(_, peak)| peak),
@@ -209,33 +190,27 @@ pub async fn prewarm_provider_uri(state: &AppState, logical_uri: &str) {
         );
         return;
     }
-    let registry = current_registry(state).await;
-    if let Ok(provider) = registry.get(&provider_id) {
-        let started = std::time::Instant::now();
-        let result = BACKGROUND_RESOLVE
-            .scope(true, provider.resolve_stream(kind, &external_id))
-            .await;
-        tracing::info!(
-            provider = provider_id.as_str(),
-            external_id = external_id.as_str(),
-            ok = result.is_ok(),
-            elapsed_ms = started.elapsed().as_millis() as u64,
-            "Provider stream pre-warmed"
-        );
-        if let Ok(stream) = result {
-            if provider_id == "youtube" {
-                loudness::schedule_analysis(&stream);
-            }
-            if let Some(meta) =
-                cache_meta::load_cached_track_meta(state, logical_uri, Some(stream.clone())).await
-            {
-                cache_meta::store_provider_track_meta(state, meta);
-            }
-            cache_meta::spawn_async_track_enrichment(
-                state.clone(),
-                logical_uri.to_string(),
-                Some(stream),
-            );
+    let Ok(provider) = current_registry(state).await.get(&provider_id) else {
+        return;
+    };
+    let started = std::time::Instant::now();
+    let result = BACKGROUND_RESOLVE
+        .scope(true, provider.resolve_stream(kind, &external_id))
+        .await;
+    tracing::info!(
+        provider = provider_id.as_str(),
+        external_id = external_id.as_str(),
+        ok = result.is_ok(),
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "Provider stream pre-warmed"
+    );
+    if let Ok(stream) = result {
+        if provider_id == PROVIDER_ID {
+            loudness::schedule_analysis(&stream);
         }
+        let uri = logical_uri.to_string();
+        let _ = state
+            .run_blocking(move |state| cache_meta::note_resolved_stream(state, &uri, stream))
+            .await;
     }
 }

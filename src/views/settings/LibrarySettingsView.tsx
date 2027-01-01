@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image as ImageIcon, Music } from '../../components/ui/icons';
-import { Badge, Button, SettingsGroup, Spinner } from '../../components/ui';
+import { Button, SettingsGroup } from '../../components/ui';
 import type { Translations } from '../../i18n';
 import type { CoverSyncProgress } from '../../types/library';
 import { SettingsPage } from './SettingsPage';
@@ -41,30 +41,15 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
         onChange={onToggleAutoFetchCoversBg}
       >
         {autoFetchCoversBg && (
-          <div className="flex justify-end">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={coverSyncProgress?.running}
-              aria-busy={coverSyncProgress?.running}
-              onClick={onTriggerBackgroundCoverFetch}
-            >
-              {coverSyncProgress?.running ? (
-                <>
-                  <Spinner />
-                  {loc.library.syncingMissingCovers}
-                  {coverSyncProgress.total > 0 && (
-                    <Badge tone="cyan" size="xs" mono>
-                      {coverSyncProgress.processed}/{coverSyncProgress.total}
-                    </Badge>
-                  )}
-                </>
-              ) : (
-                <>
-                  <ImageIcon />
-                  {loc.settings.autoFetchCoversNow}
-                </>
-              )}
+          <div className="flex items-center justify-end gap-3">
+            {coverSyncProgress?.running && coverSyncProgress.total > 0 && (
+              <span className="text-xs text-fg-muted tabular-nums">
+                {coverSyncProgress.processed} / {coverSyncProgress.total}
+              </span>
+            )}
+            <Button size="sm" busy={coverSyncProgress?.running} onClick={onTriggerBackgroundCoverFetch}>
+              <ImageIcon />
+              {loc.settings.autoFetchCoversNow}
             </Button>
           </div>
         )}

@@ -1,3 +1,4 @@
+use crate::json::{owned, rows, text};
 use crate::model::{CatalogItem, CatalogItemKind};
 use crate::shared::parse_duration_text_ms;
 use serde_json::Value;
@@ -20,40 +21,33 @@ pub(super) fn find_renderer<'a>(node: &'a Value, keys: &[&str]) -> Option<&'a Va
     }
 }
 
-pub(super) fn runs_text(val: &Value) -> Option<String> {
-    let runs = val.get("runs")?.as_array()?;
-    let mut buf = String::new();
-    for r in runs {
-        if let Some(t) = r.get("text").and_then(Value::as_str) {
-            buf.push_str(t);
-        }
-    }
-    let trimmed = buf.trim();
+/// The words of a text, whose runs are its differently styled or linked parts.
+pub(super) fn runs_text(text: &Value) -> Option<String> {
+    let joined: String = rows(&text["runs"])
+        .iter()
+        .filter_map(|run| run["text"].as_str())
+        .collect();
+    let trimmed = joined.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
-pub(super) fn text_or_simple(val: &Value) -> Option<String> {
-    if let Some(s) = val.get("simpleText").and_then(Value::as_str) {
-        let trimmed = s.trim();
-        return (!trimmed.is_empty()).then(|| trimmed.to_string());
-    }
-    runs_text(val)
+/// [`runs_text`] for the answers of youtube.com, which also have plain texts.
+pub(super) fn text_or_simple(text: &Value) -> Option<String> {
+    owned(&text["simpleText"]).or_else(|| runs_text(text))
 }
 
-pub(super) fn largest_thumbnail(val: &Value) -> Option<String> {
-    let arr = val.get("thumbnails")?.as_array()?;
-    arr.last()
-        .and_then(|t| t.get("url"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|u| !u.is_empty())
-        .map(|u| {
-            if u.starts_with("//") {
-                format!("https:{u}")
-            } else {
-                u.to_string()
-            }
-        })
+/// The last and largest picture of `{ "thumbnails": [...] }`.
+pub(super) fn largest_thumbnail(picture: &Value) -> Option<String> {
+    let url = text(&rows(&picture["thumbnails"]).last()?["url"])?;
+    Some(match url.strip_prefix("//") {
+        Some(rest) => format!("https://{rest}"),
+        None => url.to_string(),
+    })
+}
+
+/// The picture of a `thumbnail` or `thumbnailRenderer`.
+pub(super) fn music_thumbnail(holder: &Value) -> Option<String> {
+    largest_thumbnail(&holder["musicThumbnailRenderer"]["thumbnail"])
 }
 
 /// Asks Google's image host for a larger rendition of square artwork. Lists come with 120 px
@@ -81,53 +75,9 @@ pub fn square_art_url(url: &str, px: u32) -> Option<String> {
     (width == height && width < px).then(|| format!("{base}=w{px}-h{px}{flags}"))
 }
 
-pub(super) fn responsive_thumb(item: &Value) -> Option<String> {
-    largest_thumbnail(
-        item.get("thumbnail")?
-            .get("musicThumbnailRenderer")?
-            .get("thumbnail")?,
-    )
-}
-
-pub(super) fn two_row_thumb(item: &Value) -> Option<String> {
-    largest_thumbnail(
-        item.get("thumbnailRenderer")?
-            .get("musicThumbnailRenderer")?
-            .get("thumbnail")?,
-    )
-}
-
-pub(super) fn flex_column_text(item: &Value, index: usize) -> Option<String> {
-    let cols = item.get("flexColumns")?.as_array()?;
-    let col = cols.get(index)?;
-    runs_text(
-        col.get("musicResponsiveListItemFlexColumnRenderer")?
-            .get("text")?,
-    )
-}
-
-pub(super) fn flex_column_runs(item: &Value, index: usize) -> Vec<(&Value, String)> {
-    let Some(cols) = item.get("flexColumns").and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    cols.get(index)
-        .and_then(|col| col.get("musicResponsiveListItemFlexColumnRenderer"))
-        .and_then(|r| r.get("text"))
-        .map(text_runs)
-        .unwrap_or_default()
-}
-
-/// The non-empty runs of a text, each with its trimmed words.
-pub(super) fn text_runs(text: &Value) -> Vec<(&Value, String)> {
-    let Some(runs) = text.get("runs").and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    runs.iter()
-        .filter_map(|r| {
-            let text = r.get("text")?.as_str()?.trim();
-            (!text.is_empty()).then(|| (r, text.to_string()))
-        })
-        .collect()
+/// The text in column `index` of a list row.
+fn flex_column(item: &Value, index: usize) -> &Value {
+    &item["flexColumns"][index]["musicResponsiveListItemFlexColumnRenderer"]["text"]
 }
 
 /// What a line of runs such as "Song • Artist • Album • 3:45" says.
@@ -138,219 +88,124 @@ pub(super) struct Subtitle {
     pub(super) duration_ms: Option<u64>,
 }
 
-pub(super) fn split_subtitle_runs(runs: &[(&Value, String)]) -> Subtitle {
-    let mut artists = Vec::new();
-    let mut album: Option<String> = None;
-    let mut duration_ms: Option<u64> = None;
-
-    for (run, text) in runs {
-        // Separator runs, including the ones between several artists.
-        if matches!(text.as_str(), "•" | "·" | "&" | ",") {
-            continue;
-        }
-        if let Some(ms) = parse_duration_text_ms(text) {
-            duration_ms = Some(ms);
-            continue;
-        }
-        let page_type = run
-            .get("navigationEndpoint")
-            .and_then(|n| n.get("browseEndpoint"))
-            .and_then(|b| b.get("browseEndpointContextSupportedConfigs"))
-            .and_then(|c| c.get("browseEndpointContextMusicConfig"))
-            .and_then(|m| m.get("pageType"))
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if page_type.contains("ALBUM") {
-            album = Some(text.clone());
-        } else if !matches!(
-            text.as_str(),
-            "Song" | "Video" | "Album" | "EP" | "Single" | "Playlist" | "Artist"
-        ) {
-            artists.push(text.clone());
-        }
-    }
-    Subtitle {
-        artists,
-        album,
-        duration_ms,
-    }
-}
-
-pub(super) fn detect_kind_from_browse_id(browse_id: &str) -> CatalogItemKind {
-    if browse_id.starts_with("MPREb_") || browse_id.starts_with("OLAK") {
-        CatalogItemKind::Album
-    } else if browse_id.starts_with("UC") {
-        CatalogItemKind::Artist
-    } else {
-        CatalogItemKind::Playlist
-    }
-}
-
-pub(super) fn normalize_playlist_id(browse_id: &str) -> String {
-    browse_id
-        .strip_prefix("VL")
-        .unwrap_or(browse_id)
-        .to_string()
-}
-
-pub(super) fn parse_responsive_item(item: &Value) -> Option<CatalogItem> {
-    let title = flex_column_text(item, 0)?;
-    let cover_url = responsive_thumb(item);
-
-    let video_id = item
-        .get("playlistItemData")
-        .and_then(|d| d.get("videoId"))
-        .and_then(Value::as_str)
-        .or_else(|| {
-            item.get("overlay")
-                .and_then(|o| o.get("musicItemThumbnailOverlayRenderer"))
-                .and_then(|r| r.get("content"))
-                .and_then(|c| c.get("musicPlayButtonRenderer"))
-                .and_then(|b| b.get("playNavigationEndpoint"))
-                .and_then(|e| e.get("watchEndpoint"))
-                .and_then(|w| w.get("videoId"))
-                .and_then(Value::as_str)
-        })
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-
-    let browse_ep = item
-        .get("navigationEndpoint")
-        .and_then(|n| n.get("browseEndpoint"));
-    let browse_id = browse_ep
-        .and_then(|b| b.get("browseId"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-
-    let Subtitle {
-        artists: artist_parts,
-        album,
-        mut duration_ms,
-    } = split_subtitle_runs(&flex_column_runs(item, 1));
-
-    if duration_ms.is_none()
-        && let Some(fixed_cols) = item.get("fixedColumns").and_then(Value::as_array)
-    {
-        for col in fixed_cols {
-            if let Some(txt) = col
-                .get("musicResponsiveListItemFixedColumnRenderer")
-                .and_then(|f| f.get("text"))
-                .and_then(runs_text)
-                && let Some(ms) = parse_duration_text_ms(&txt)
-            {
-                duration_ms = Some(ms);
-                break;
+impl Subtitle {
+    pub(super) fn parse(line: &Value) -> Self {
+        let mut subtitle = Self::default();
+        for run in rows(&line["runs"]) {
+            // Separator runs, including the ones between several artists.
+            let Some(text) =
+                text(&run["text"]).filter(|text| !matches!(*text, "•" | "·" | "&" | ","))
+            else {
+                continue;
+            };
+            let page = &run["navigationEndpoint"]["browseEndpoint"]["browseEndpointContextSupportedConfigs"]
+                ["browseEndpointContextMusicConfig"];
+            let page_type = page["pageType"].as_str().unwrap_or_default();
+            if let Some(ms) = parse_duration_text_ms(text) {
+                subtitle.duration_ms = Some(ms);
+            } else if page_type.contains("ALBUM") {
+                subtitle.album = Some(text.to_string());
+            } else if !matches!(
+                text,
+                "Song" | "Video" | "Album" | "EP" | "Single" | "Playlist" | "Artist"
+            ) {
+                subtitle.artists.push(text.to_string());
             }
         }
+        subtitle
     }
 
-    let explicit = item
-        .get("badges")
-        .and_then(Value::as_array)
-        .is_some_and(|badges| {
-            badges.iter().any(|b| {
-                b.get("musicInlineBadgeRenderer")
-                    .and_then(|r| r.get("icon"))
-                    .and_then(|i| i.get("iconType"))
-                    .and_then(Value::as_str)
-                    == Some("MUSIC_EXPLICIT_BADGE")
-            })
-        });
-
-    let subtitle = (!artist_parts.is_empty()).then(|| artist_parts.join(", "));
-
-    if let Some(vid) = video_id {
-        return Some(CatalogItem {
-            id: vid.to_string(),
-            provider_id: PROVIDER_ID.to_string(),
-            kind: CatalogItemKind::Track,
-            title,
-            subtitle,
-            album,
-            duration_ms,
-            cover_url,
-            explicit,
-            browse_params: None,
-        });
+    pub(super) fn artist_line(&self) -> Option<String> {
+        (!self.artists.is_empty()).then(|| self.artists.join(", "))
     }
-
-    if let Some(bid) = browse_id {
-        let kind = detect_kind_from_browse_id(bid);
-        let id = if kind == CatalogItemKind::Playlist {
-            normalize_playlist_id(bid)
-        } else {
-            bid.to_string()
-        };
-        return Some(CatalogItem {
-            id,
-            provider_id: PROVIDER_ID.to_string(),
-            kind,
-            title,
-            subtitle,
-            album,
-            duration_ms,
-            cover_url: cover_url.map(upscale_art_url),
-            explicit,
-            browse_params: None,
-        });
-    }
-
-    None
 }
 
-pub(super) fn parse_two_row_item(item: &Value) -> Option<CatalogItem> {
-    let title = runs_text(item.get("title")?)?;
-    let subtitle = item.get("subtitle").and_then(runs_text);
-    let cover_url = two_row_thumb(item);
-    let nav = item.get("navigationEndpoint")?;
+/// An item of YouTube of which nothing but the title is known.
+pub(super) fn new_item(kind: CatalogItemKind, id: &str, title: String) -> CatalogItem {
+    CatalogItem::new(PROVIDER_ID, kind, id, title)
+}
 
-    if let Some(vid) = nav
-        .get("watchEndpoint")
-        .and_then(|w| w.get("videoId"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
+/// The album, artist or playlist that a link opens.
+fn linked_collection(link: &Value, title: String) -> Option<CatalogItem> {
+    let endpoint = &link["browseEndpoint"];
+    let browse_id = text(&endpoint["browseId"])?;
+    let (kind, id) = if browse_id.starts_with("MPREb_") || browse_id.starts_with("OLAK") {
+        (CatalogItemKind::Album, browse_id)
+    } else if browse_id.starts_with("UC") {
+        (CatalogItemKind::Artist, browse_id)
+    } else {
+        let id = browse_id.strip_prefix("VL").unwrap_or(browse_id);
+        (CatalogItemKind::Playlist, id)
+    };
+    Some(CatalogItem {
+        browse_params: endpoint["params"].as_str().map(str::to_string),
+        ..new_item(kind, id, title)
+    })
+}
+
+/// The song or collection that the link of a card opens.
+pub(super) fn linked_item(
+    link: &Value,
+    title: String,
+    subtitle: Option<String>,
+    cover_url: Option<String>,
+) -> Option<CatalogItem> {
+    if let Some(video_id) = text(&link["watchEndpoint"]["videoId"]) {
         return Some(CatalogItem {
-            id: vid.to_string(),
-            provider_id: PROVIDER_ID.to_string(),
-            kind: CatalogItemKind::Track,
-            title,
             subtitle,
-            album: None,
-            duration_ms: None,
             cover_url,
-            explicit: false,
-            browse_params: None,
+            ..new_item(CatalogItemKind::Track, video_id, title)
         });
     }
+    Some(CatalogItem {
+        subtitle,
+        cover_url: cover_url.map(upscale_art_url),
+        ..linked_collection(link, title)?
+    })
+}
 
-    let browse_ep = nav.get("browseEndpoint")?;
-    let browse_id = browse_ep.get("browseId")?.as_str()?.trim();
-    if browse_id.is_empty() {
-        return None;
-    }
-    let kind = detect_kind_from_browse_id(browse_id);
-    let id = if kind == CatalogItemKind::Playlist {
-        normalize_playlist_id(browse_id)
-    } else {
-        browse_id.to_string()
+/// A row of a list: a song, or else the collection it leads to.
+pub(super) fn parse_responsive_item(item: &Value) -> Option<CatalogItem> {
+    let title = runs_text(flex_column(item, 0))?;
+    let cover_url = music_thumbnail(&item["thumbnail"]);
+    let play_button = &item["overlay"]["musicItemThumbnailOverlayRenderer"]["content"]["musicPlayButtonRenderer"]
+        ["playNavigationEndpoint"];
+    let video_id = text(&item["playlistItemData"]["videoId"])
+        .or_else(|| text(&play_button["watchEndpoint"]["videoId"]));
+    let (linked, cover_url) = match video_id {
+        Some(id) => (new_item(CatalogItemKind::Track, id, title), cover_url),
+        None => (
+            linked_collection(&item["navigationEndpoint"], title)?,
+            cover_url.map(upscale_art_url),
+        ),
     };
 
+    let line = Subtitle::parse(flex_column(item, 1));
+    let fixed_column_ms = || {
+        rows(&item["fixedColumns"]).iter().find_map(|column| {
+            let text = &column["musicResponsiveListItemFixedColumnRenderer"]["text"];
+            parse_duration_text_ms(&runs_text(text)?)
+        })
+    };
     Some(CatalogItem {
-        id,
-        provider_id: PROVIDER_ID.to_string(),
-        kind,
-        title,
-        subtitle,
-        album: None,
-        duration_ms: None,
-        cover_url: cover_url.map(upscale_art_url),
-        explicit: false,
-        browse_params: browse_ep
-            .get("params")
-            .and_then(Value::as_str)
-            .map(str::to_string),
+        subtitle: line.artist_line(),
+        duration_ms: line.duration_ms.or_else(fixed_column_ms),
+        album: line.album,
+        cover_url,
+        explicit: rows(&item["badges"]).iter().any(|badge| {
+            badge["musicInlineBadgeRenderer"]["icon"]["iconType"] == "MUSIC_EXPLICIT_BADGE"
+        }),
+        browse_params: None,
+        ..linked
     })
+}
+
+/// A card: a picture with two lines of text below it.
+pub(super) fn parse_two_row_item(item: &Value) -> Option<CatalogItem> {
+    linked_item(
+        &item["navigationEndpoint"],
+        runs_text(&item["title"])?,
+        runs_text(&item["subtitle"]),
+        music_thumbnail(&item["thumbnailRenderer"]),
+    )
 }

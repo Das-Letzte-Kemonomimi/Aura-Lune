@@ -1,28 +1,35 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type { ServerPlaylist, ServerTrackState } from '../types/integrations';
+import { useStableCallback } from './useStableCallback';
+import type { ShowMessage } from './useToasts';
 
 /** Providers whose server accepts changes (favorites, ratings, playlist edits). */
 const SERVER_SYNC_PROVIDERS: ReadonlySet<string> = new Set(['navidrome', 'jellyfin']);
 
 export const canSyncProvider = (providerId: string): boolean => SERVER_SYNC_PROVIDERS.has(providerId);
 
-/** Rename and delete for one server playlist. Both return whether the server accepted. */
-export function useServerPlaylist(providerId: string, playlistId: string, showMessage?: (msg: string, isError?: boolean) => void) {
+/** Runs one request at a time to the server, and says whether it worked. */
+function useServerRequest(onError: (message: string) => void) {
   const [busy, setBusy] = useState(false);
-
-  const run = async (action: () => Promise<void>): Promise<boolean> => {
+  const run = useStableCallback(async (action: () => Promise<void>): Promise<boolean> => {
     setBusy(true);
     try {
       await action();
       return true;
     } catch (e: unknown) {
-      showMessage?.(errorMessage(e), true);
+      onError(errorMessage(e));
       return false;
     } finally {
       setBusy(false);
     }
-  };
+  });
+  return { busy, run };
+}
+
+/** Rename and delete for one server playlist. Both return whether the server accepted. */
+export function useServerPlaylist(providerId: string, playlistId: string, showMessage?: ShowMessage) {
+  const { busy, run } = useServerRequest((message) => showMessage?.(message, true));
 
   const rename = (name: string) => run(() => invoke('server_rename_playlist', { providerId, playlistId, name }));
   const remove = () => run(() => invoke('server_delete_playlist', { providerId, playlistId }));
@@ -37,35 +44,23 @@ export function useServerPlaylist(providerId: string, playlistId: string, showMe
 export function useServerTrack(providerId: string, trackId: string) {
   const [state, setState] = useState<ServerTrackState | null>(null);
   const [playlists, setPlaylists] = useState<ServerPlaylist[]>([]);
-  const [busy, setBusy] = useState(false);
+  /** The last failure, shown in the menu until the next request. */
   const [error, setError] = useState<string | null>(null);
-
-  /** Runs one request; reports a failure in the menu and returns whether it worked. */
-  const run = useCallback(async (action: () => Promise<void>): Promise<boolean> => {
-    setBusy(true);
+  const { busy, run: request } = useServerRequest(setError);
+  const run = (action: () => Promise<void>) => {
     setError(null);
-    try {
-      await action();
-      return true;
-    } catch (e: unknown) {
-      setError(errorMessage(e));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+    return request(action);
+  };
 
-  const load = useCallback(
-    () =>
-      run(async () => {
-        const [nextState, nextPlaylists] = await Promise.all([
-          invoke<ServerTrackState>('server_track_state', { providerId, trackId }),
-          invoke<ServerPlaylist[]>('server_playlists', { providerId }),
-        ]);
-        setState(nextState);
-        setPlaylists(nextPlaylists);
-      }),
-    [providerId, trackId, run],
+  const load = useStableCallback(() =>
+    run(async () => {
+      const [nextState, nextPlaylists] = await Promise.all([
+        invoke<ServerTrackState>('server_track_state', { providerId, trackId }),
+        invoke<ServerPlaylist[]>('server_playlists', { providerId }),
+      ]);
+      setState(nextState);
+      setPlaylists(nextPlaylists);
+    }),
   );
 
   const setFavorite = (favorite: boolean) =>

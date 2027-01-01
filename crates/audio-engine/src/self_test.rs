@@ -1,8 +1,7 @@
 //! Proves that a DSP engine works by running a short tone through it. Nothing is played.
 
+use crate::dsp_node::new_processor;
 use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspError, DspParams};
-use dsp_rubberband::RubberBandProcessor;
-use dsp_soundtouch::SoundTouchProcessor;
 
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
@@ -18,11 +17,9 @@ const MIN_RMS: f64 = 0.1;
 /// Speeds a generated tone up with `engine` and checks the result. Bypass has nothing to test.
 /// Takes a few milliseconds and touches no playback state.
 pub fn test_dsp_engine(engine: DspEngine) -> Result<(), DspError> {
-    match engine {
-        DspEngine::Bypass => Ok(()),
-        DspEngine::RubberBand => test_processor(engine, &mut RubberBandProcessor::new()),
-        DspEngine::RubberBandR3 => test_processor(engine, &mut RubberBandProcessor::finer()),
-        DspEngine::SoundTouch => test_processor(engine, &mut SoundTouchProcessor::new()),
+    match new_processor(engine) {
+        Some(mut processor) => test_processor(engine, processor.as_mut()),
+        None => Ok(()),
     }
 }
 

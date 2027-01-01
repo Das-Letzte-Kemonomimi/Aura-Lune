@@ -61,7 +61,7 @@ impl Database {
         tracks: &[ScannedTrack],
         cache: &mut ScanWriteCache,
     ) -> Result<Vec<i64>, StorageError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         let mut saved: HashMap<String, SavedAlbum> = HashMap::new();
         let mut ids = Vec::with_capacity(tracks.len());
 
