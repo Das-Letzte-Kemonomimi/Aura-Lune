@@ -41,34 +41,23 @@ export function PlaylistsViewSkeleton({ label, hasSelectedPlaylist }: { label: s
   return (
     <ViewSkeleton
       label={label}
-      actions={['h-9 w-20 rounded-lg']}
-      toolbar={
-        <>
-          <div className="flex gap-2">
-            <Blocks of={['h-9 flex-1 rounded-lg', hasSelectedPlaylist ? 'h-9 w-24 rounded-lg' : 'h-9 w-44 rounded-lg']} />
-          </div>
-          {hasSelectedPlaylist ? <ShelfSkeleton /> : <GallerySkeleton />}
-        </>
-      }
+      actions={['h-9 w-56 rounded-lg', hasSelectedPlaylist ? 'h-9 w-24 rounded-lg' : 'h-9 w-44 rounded-lg', 'h-9 w-20 rounded-lg']}
+      toolbar={hasSelectedPlaylist ? <ShelfSkeleton /> : <GallerySkeleton />}
     >
       {hasSelectedPlaylist && (
-        <>
-          <PanelSkeleton>
-            <div className="flex items-center gap-4">
-              <Skeleton className="size-28 shrink-0 rounded-xl short:size-14" />
-              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-                <Blocks of={['h-7 w-64 max-w-full rounded-lg', 'h-3.5 w-80 max-w-full rounded-md']} />
-                <div className="flex flex-wrap gap-2">
-                  <Blocks of={['h-9 w-20 rounded-lg', 'h-9 w-24 rounded-lg', 'h-9 w-28 rounded-lg', 'size-9 rounded-lg']} />
-                </div>
+        <PanelSkeleton className="gap-3">
+          <div className="flex items-center gap-4">
+            <Skeleton className="size-28 shrink-0 rounded-xl short:size-14" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+              <Blocks of={['h-7 w-64 max-w-full rounded-lg', 'h-3.5 w-80 max-w-full rounded-md']} />
+              <div className="flex flex-wrap gap-2">
+                <Blocks of={['h-9 w-20 rounded-lg', 'h-9 w-24 rounded-lg', 'h-9 w-28 rounded-lg', 'size-9 rounded-lg']} />
               </div>
             </div>
-          </PanelSkeleton>
-          <PanelSkeleton className="gap-3">
-            <Skeleton className="h-9 w-full rounded-lg" />
-            <PlaylistTracksSkeleton />
-          </PanelSkeleton>
-        </>
+          </div>
+          <Skeleton className="h-9 w-full rounded-lg" />
+          <PlaylistTracksSkeleton />
+        </PanelSkeleton>
       )}
     </ViewSkeleton>
   );

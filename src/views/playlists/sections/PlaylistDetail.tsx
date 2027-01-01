@@ -97,29 +97,29 @@ export function PlaylistDetail(props: PlaylistDetailProps) {
 
   return (
     <>
-      <PlaylistDetailHero
-        playlist={playlist}
-        stats={detailStats}
-        coverUrls={detailCovers.coverUrls}
-        coverAlbumIds={detailCovers.coverAlbumIds}
-        albumsById={albumsById}
-        isPlaying={nowPlayingPlaylist?.playlistId === playlist.id}
-        loc={loc}
-        onPlay={() => props.onPlayLibraryTrack(playlistTracks[0], playlistTracks, playlist, 0)}
-        onShuffle={() => props.onShuffleAll(playlistTracks, playlist)}
-        onAddToQueue={() => queueTracks(playlistTracks)}
-        onOpenAddTracks={() => setAddTracksOpen(true)}
-        onTogglePin={() => void props.onTogglePinPlaylist(playlist)}
-        onOpenEdit={() => props.onEdit({ kind: 'edit', playlist })}
-        onOpenDuplicate={() => props.onEdit({ kind: 'duplicate', playlist })}
-        onPickCover={() => void props.onPickPlaylistCover(playlist.id)}
-        onClearCover={() => void props.onClearPlaylistCover(playlist.id)}
-        onExportM3u8={() => props.onExportPlaylistM3u8(playlist)}
-        onRemoveDuplicates={handleRemoveDuplicates}
-        onRequestDelete={() => props.onRequestDelete(playlist)}
-      />
-
       <Card variant="panel" padding="md" className="flex flex-col gap-3">
+        <PlaylistDetailHero
+          playlist={playlist}
+          stats={detailStats}
+          coverUrls={detailCovers.coverUrls}
+          coverAlbumIds={detailCovers.coverAlbumIds}
+          albumsById={albumsById}
+          isPlaying={nowPlayingPlaylist?.playlistId === playlist.id}
+          loc={loc}
+          onPlay={() => props.onPlayLibraryTrack(playlistTracks[0], playlistTracks, playlist, 0)}
+          onShuffle={() => props.onShuffleAll(playlistTracks, playlist)}
+          onAddToQueue={() => queueTracks(playlistTracks)}
+          onOpenAddTracks={() => setAddTracksOpen(true)}
+          onTogglePin={() => void props.onTogglePinPlaylist(playlist)}
+          onOpenEdit={() => props.onEdit({ kind: 'edit', playlist })}
+          onOpenDuplicate={() => props.onEdit({ kind: 'duplicate', playlist })}
+          onPickCover={() => void props.onPickPlaylistCover(playlist.id)}
+          onClearCover={() => void props.onClearPlaylistCover(playlist.id)}
+          onExportM3u8={() => props.onExportPlaylistM3u8(playlist)}
+          onRemoveDuplicates={handleRemoveDuplicates}
+          onRequestDelete={() => props.onRequestDelete(playlist)}
+        />
+
         {playlistTracks.length > 0 && !isLoadingTracks && (
           <div className="flex flex-wrap items-center gap-2">
             <div className="grow basis-50">
