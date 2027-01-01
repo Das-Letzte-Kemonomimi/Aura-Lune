@@ -1,8 +1,8 @@
 import type { YtDlpJobDto } from '../types/downloads';
 
 /**
- * Whether an earlier download of the same address already delivered this file and then ended in a way
- * that can be retried, so it arrives a second time only because of the retry.
+ * Whether an earlier download of the same address already delivered this file and then ended with
+ * something missing, so it arrives a second time only because the address was entered again.
  */
 export function deliveredByEarlierTry(jobs: readonly YtDlpJobDto[], jobId: string, filePath: string): boolean {
   const current = jobs.findIndex((job) => job.id === jobId);

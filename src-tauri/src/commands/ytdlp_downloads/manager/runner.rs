@@ -4,7 +4,7 @@ use super::import::{Delivery, StagedSong, staged_file};
 use super::staging::{Staging, remove_abandoned, unreported_songs};
 use super::*;
 use crate::commands::integrations::search::youtube_cookies::CookieCopy;
-use crate::commands::ytdlp_downloads::args::{ID_BYTES, STAGING_DEPTH, YtDlpDoneLine};
+use crate::commands::ytdlp_downloads::args::{ID_BYTES, STAGING_DEPTH, YtDlpDoneLine, skip_config};
 use crate::commands::ytdlp_downloads::cover::CoverFetcher;
 use std::collections::HashSet;
 use tokio::io::Split;
@@ -25,8 +25,8 @@ enum Attempt {
         log: StderrLog,
         failure: String,
     },
-    /// Nothing was downloaded for this reason, and yt-dlp's default player clients may do better.
-    RetryWithDefaultClients(String),
+    /// Songs are missing for this reason, and a run with the other player clients may get them.
+    RunAgain(String),
 }
 
 /// What yt-dlp prints, read as bytes: one line that is not UTF-8 must not end the reading.
@@ -83,6 +83,9 @@ fn failure_message(exit_ok: bool, stderr_detail: &str, audio_fmt: &str, url: &st
     ]
     .iter()
     .any(|wording| lower.contains(wording));
+    if is_youtube_url(url) && stderr_detail.contains(REFUSED) {
+        return "YouTube refused the download (HTTP 403). This is usually temporary, so try again in a few minutes.".to_string();
+    }
     if stderr_detail.is_empty() {
         let nothing = "yt-dlp finished without downloading any audio.";
         let failed = "yt-dlp download failed.";
@@ -106,9 +109,10 @@ impl YtDlpDownloadManager {
     pub(super) async fn run_job(&self, job_id: String, mut cancel_rx: watch::Receiver<bool>) {
         let job = self.with_job(&job_id, |job| {
             let JobRecord { dto, dest_dir, .. } = job;
-            (dto.url.clone(), dest_dir.clone(), dto.format.clone())
+            let (url, format) = (dto.url.clone(), dto.format.clone());
+            (url, dest_dir.clone(), format, dto.is_playlist)
         });
-        let Some((url, dest_dir, audio_fmt)) = job else {
+        let Some((url, dest_dir, audio_fmt, is_list)) = job else {
             return;
         };
 
@@ -143,12 +147,24 @@ impl YtDlpDownloadManager {
         };
 
         let mut outcome = self
-            .run_attempt(&job_id, &mut cancel_rx, &staging, &mut delivery, 1)
+            .run_attempt(
+                &job_id,
+                &mut cancel_rx,
+                &staging,
+                &mut delivery,
+                (1, is_list),
+            )
             .await;
-        if let Attempt::RetryWithDefaultClients(reason) = &outcome {
-            warn!("Retrying yt-dlp job {job_id} with the default player clients: {reason}");
+        if let Attempt::RunAgain(reason) = &outcome {
+            warn!("Running yt-dlp job {job_id} again with other player clients: {reason}");
             outcome = self
-                .run_attempt(&job_id, &mut cancel_rx, &staging, &mut delivery, 2)
+                .run_attempt(
+                    &job_id,
+                    &mut cancel_rx,
+                    &staging,
+                    &mut delivery,
+                    (2, !is_list),
+                )
                 .await;
         }
 
@@ -178,7 +194,7 @@ impl YtDlpDownloadManager {
                 }
             }
             // The second run never asks for a third.
-            Attempt::RetryWithDefaultClients(_) => {}
+            Attempt::RunAgain(_) => {}
         });
     }
 
@@ -190,18 +206,21 @@ impl YtDlpDownloadManager {
         CookieCopy::of(self.youtube_cookies.as_ref()?).await
     }
 
-    /// Runs yt-dlp once, in a folder of its own inside `staging`. The second attempt is the one with
-    /// yt-dlp's default player clients.
+    /// Runs yt-dlp once, in a folder of its own inside `staging`, with yt-dlp's default player
+    /// clients or the one of playback: see [`DownloadArgsSpec::player_client_args`].
     async fn run_attempt(
         &self,
         job_id: &str,
         cancel_rx: &mut watch::Receiver<bool>,
         staging: &Staging,
         delivery: &mut Delivery,
-        attempt: u32,
+        (attempt, use_fallback_client): (u32, bool),
     ) -> Attempt {
         // Anew for every attempt: the one before may have found out that the address is a list.
-        let Some(job) = self.with_job(job_id, |job| job.dto.clone()) else {
+        let job = self.with_job(job_id, |job| {
+            (job.dto.clone(), job.delivered_ids(), job.remaining_limit())
+        });
+        let Some((job, skip_ids, max_items)) = job else {
             return Attempt::Cancelled;
         };
         delivery.attempt_dir = match staging.attempt_dir(attempt) {
@@ -211,22 +230,28 @@ impl YtDlpDownloadManager {
             }
         };
         delivery.reported.clear();
+        // Next to the folder, where yt-dlp's own files are.
+        let skip_file = delivery.attempt_dir.with_extension("conf");
+        let skips = !skip_ids.is_empty();
+        if skips && let Err(e) = tokio::fs::write(&skip_file, skip_config(&skip_ids)).await {
+            return Attempt::Failed(format!("Failed to prepare the download folder: {e}"));
+        }
 
         let cookies = self.copy_cookies(&job.url).await;
-        let use_fallback_client = attempt > 1;
         let spec = DownloadArgsSpec {
             url: &job.url,
             output_template: &build_output_template(Some(&job.folder_structure)),
             audio_fmt: &job.format,
             bitrate: &job.bitrate,
             is_playlist: job.is_playlist,
-            max_items: job.max_items,
+            max_items,
             selected_indices: &job.selected_indices,
             cookies_path: cookies.as_ref().map(CookieCopy::path),
             use_fallback_client,
+            skip_config: skips.then_some(skip_file.as_path()),
         };
-        // Only a run that named a player client has another set of clients left to try.
-        let can_retry = !use_fallback_client && spec.player_client_args().is_some();
+        // A track needs a second run only if the first named a player client: see there.
+        let named_client = spec.player_client_args().is_some();
 
         let mut cmd = (self.cmd_factory)();
         cmd.args(build_download_args(&spec))
@@ -265,9 +290,15 @@ impl YtDlpDownloadManager {
         // yt-dlp ends with 101 when it reached the "max items".
         let exit_ok = status.is_some_and(|status| status.success() || status.code() == Some(101));
         let detail = log.detail();
-        let got_nothing = self.with_job(job_id, |job| !job.has_song()) == Some(true);
-        if got_nothing && !exit_ok && can_retry && may_work_with_default_clients(&detail) {
-            return Attempt::RetryWithDefaultClients(detail);
+        let (got_nothing, is_list) = self
+            .with_job(job_id, |job| (!job.has_song(), job.dto.is_playlist))
+            .unwrap_or_default();
+        let other_client_may_help =
+            got_nothing && named_client && may_work_with_default_clients(&detail);
+        // Even with the same clients, new addresses may be accepted.
+        let list_was_refused = is_list && is_youtube_url(&job.url) && log.has_refusal();
+        if attempt == 1 && !exit_ok && (other_client_may_help || list_was_refused) {
+            return Attempt::RunAgain(detail);
         }
         let failure = failure_message(exit_ok, &detail, &job.format, &job.url);
         Attempt::Exited { log, failure }

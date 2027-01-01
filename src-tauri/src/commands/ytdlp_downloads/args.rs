@@ -188,8 +188,10 @@ pub struct DownloadArgsSpec<'a> {
     pub selected_indices: &'a [usize],
     /// The YouTube sign-in cookie file, if the user is signed in. Used only for a YouTube URL.
     pub cookies_path: Option<&'a Path>,
-    /// `true` for the retry with yt-dlp's default player clients.
+    /// `true` for the run with yt-dlp's default player clients.
     pub use_fallback_client: bool,
+    /// A file with what [`skip_config`] returns, if an earlier run has delivered songs of the list.
+    pub skip_config: Option<&'a Path>,
 }
 
 impl<'a> DownloadArgsSpec<'a> {
@@ -202,16 +204,15 @@ impl<'a> DownloadArgsSpec<'a> {
     /// `--extractor-args` value for this run, or `None` for yt-dlp's default player clients.
     ///
     /// A guest download of one track starts with the client playback uses, which skips the
-    /// pre-roll wait; if that run fails, the caller runs it again with the defaults.
+    /// pre-roll wait; if that run fails, the caller runs it again with the defaults. A list goes the
+    /// other way round: that client cannot serve every song ("Made for kids" videos), so it only
+    /// gets what YouTube refused to the defaults.
     ///
     /// A signed-in download keeps yt-dlp's defaults: `visionos` takes no cookies, so yt-dlp (read
     /// in 2026.12.12) drops it when signed in and is left with `web_music` alone, while its own
     /// signed-in defaults are the clients that list the formats of a Premium account.
-    ///
-    /// A playlist keeps them too: one run downloads all its tracks, so a track the first client
-    /// cannot serve ("Made for kids" videos) would be skipped with no second run to fetch it.
     pub fn player_client_args(&self) -> Option<String> {
-        if self.is_playlist || self.cookies().is_some() || !is_youtube_url(self.url) {
+        if self.cookies().is_some() || !is_youtube_url(self.url) {
             return None;
         }
         providers::youtube::player_client_extractor_args(self.use_fallback_client)
@@ -219,6 +220,13 @@ impl<'a> DownloadArgsSpec<'a> {
 }
 
 /// Builds the full `yt-dlp` argument vector for downloading audio with machine-readable progress.
+/// The yt-dlp configuration that leaves out these videos. A file, because the ids of a long list do
+/// not fit in a command line on Windows.
+pub fn skip_config(ids: &[String]) -> String {
+    let skip = ids.iter().map(|id| format!("id!='{id}'"));
+    format!("--match-filters \"{}\"\n", Vec::from_iter(skip).join(" & "))
+}
+
 pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
     let mut args: Vec<String> = Vec::new();
     let mut add = |more: &[&str]| args.extend(more.iter().map(ToString::to_string));
@@ -246,6 +254,9 @@ pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
         }
         if let Some(max) = spec.max_items.filter(|&max| max > 0) {
             add(&["--max-downloads", &max.to_string()]);
+        }
+        if let Some(file) = spec.skip_config {
+            add(&["--config-locations", &file.to_string_lossy()]);
         }
     } else {
         add(&["--no-playlist"]);

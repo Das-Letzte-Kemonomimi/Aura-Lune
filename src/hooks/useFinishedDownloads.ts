@@ -34,7 +34,7 @@ export function useFinishedDownloads(
 
   useTauriEvent<YtDlpItemDoneEvent>(YTDLP_ITEM_DONE_EVENT, (done) => {
     void onLibraryUpdated();
-    // A retry reports the songs it already has again; they were played or queued the first time.
+    // Downloading an unfinished list anew reports its first songs again; they were played or queued then.
     const path = done.item.file_path;
     if (path && deliveredByEarlierTry(downloadJobsStore.get(), done.job_id, path)) return;
     handoverRef.current = handoverRef.current

@@ -39,7 +39,7 @@ use tracing::{info, warn};
 
 pub use dto::*;
 use dto::{YtDlpItemDoneEvent, YtDlpProgressEvent};
-use job::{JobRecord, StderrLog};
+use job::{JobRecord, REFUSED, StderrLog};
 
 const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -176,12 +176,8 @@ impl YtDlpDownloadManager {
                 "Invalid URL protocol (https:// required).",
             ));
         }
-        if !self.skip_env_checks {
-            metadata::net_guard::ensure_public_https_url(&url).await?;
-            let format = ytdlp_audio_format(req.format.as_deref());
-            let url = url.clone();
-            tokio::task::spawn_blocking(move || ensure_tools(format, &url)).await??;
-        }
+        let format = ytdlp_audio_format(req.format.as_deref());
+        self.ensure_can_run(format, &url).await?;
 
         let target_dir = req.target_dir.take();
         let dest_dir =
@@ -200,6 +196,45 @@ impl YtDlpDownloadManager {
         let job = JobRecord::new(url, dest_dir, req);
         let dto = job.dto.clone();
         self.jobs.lock_safe().push(job);
+        self.emit_progress(&dto);
+        self.schedule_dispatch();
+        Ok(dto)
+    }
+
+    async fn ensure_can_run(&self, format: &str, url: &str) -> Result<(), CommandError> {
+        if self.skip_env_checks {
+            return Ok(());
+        }
+        metadata::net_guard::ensure_public_https_url(url).await?;
+        let (format, url) = (format.to_string(), url.to_string());
+        tokio::task::spawn_blocking(move || ensure_tools(&format, &url)).await?
+    }
+
+    /// Downloads what is missing of a job that has ended, as the same job. One that waits or runs
+    /// stays as it is, so a second click adds nothing.
+    pub async fn retry(&self, job_id: &str) -> Result<YtDlpJobDto, CommandError> {
+        let job = self.with_job(job_id, |job| (job.dto.clone(), job.dest_dir.clone()));
+        let (dto, dest_dir) = job.ok_or_else(|| job_not_found(job_id))?;
+        if dto.completed_at_ms.is_none() {
+            return Ok(dto);
+        }
+        self.ensure_can_run(&dto.format, &dto.url).await?;
+
+        let (manager, id) = (self.clone(), job_id.to_string());
+        let restarted = tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(&dest_dir).map_err(|e| {
+                CommandError::from(e).context("Failed to create the target directory")
+            })?;
+            let restarted = manager.with_job(&id, |job| {
+                // Another click may have been quicker.
+                if job.dto.completed_at_ms.is_some() {
+                    job.restart();
+                }
+                job.dto.clone()
+            });
+            restarted.ok_or_else(|| job_not_found(&id))
+        });
+        let dto = restarted.await??;
         self.emit_progress(&dto);
         self.schedule_dispatch();
         Ok(dto)
@@ -228,11 +263,7 @@ impl YtDlpDownloadManager {
             };
             (job.dto.clone(), is_active)
         });
-        let Some((dto, is_active)) = cancelled else {
-            return Err(CommandError::not_found(format!(
-                "Download job not found: {job_id}"
-            )));
-        };
+        let (dto, is_active) = cancelled.ok_or_else(|| job_not_found(job_id))?;
         if is_active {
             self.emit_progress(&dto);
         }
@@ -274,6 +305,10 @@ impl YtDlpDownloadManager {
             });
         }
     }
+}
+
+fn job_not_found(job_id: &str) -> CommandError {
+    CommandError::not_found(format!("Download job not found: {job_id}"))
 }
 
 /// Whether yt-dlp, and ffmpeg where this download needs it, can be used. Blocking.

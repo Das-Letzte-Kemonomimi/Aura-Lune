@@ -49,12 +49,6 @@ function showJob(job: YtDlpJobDto): void {
   downloadJobsStore.set((jobs) => upsertDownloadJob(jobs, job));
 }
 
-/** yt-dlp's names of formats that a download request names differently. */
-const REQUEST_FORMATS = new Map([
-  ['best', 'original'],
-  ['vorbis', 'ogg'],
-]);
-
 /** A download preference, kept as text. A change applies at once, even when it cannot be saved. */
 function useDownloadSetting(key: SettingKey, fallback: string) {
   const [value, setValue] = useState(fallback);
@@ -203,17 +197,8 @@ export function useDownloadsManager({
   });
 
   const retryJob = useStableCallback(async (job: YtDlpJobDto) => {
-    await enqueue({
-      url: job.url,
-      title: job.title,
-      target_dir: job.dest_dir,
-      format: REQUEST_FORMATS.get(job.format) ?? job.format,
-      bitrate: job.bitrate === '0' ? '0' : `${job.bitrate}k`,
-      download_playlist: job.is_playlist,
-      max_items: job.max_items,
-      selected_indices: job.selected_indices,
-      folder_structure: job.folder_structure,
-    });
+    setEnqueueError(null);
+    await attempt(async () => showJob(await invoke<YtDlpJobDto>('ytdlp_retry', { jobId: job.id })));
   });
 
   const clearFinished = useStableCallback(async () => {
