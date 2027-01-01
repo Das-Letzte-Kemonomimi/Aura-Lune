@@ -142,7 +142,7 @@ describe('useFinishedDownloads', () => {
       return main;
     }
 
-    it('a retry neither plays nor queues the songs already delivered', async () => {
+    it('neither plays nor queues the songs that an unfinished download delivered', async () => {
       const main = await finishSecond(
         { completed_items: 1, total_items: 3 },
         ['/music/1.opus', '/music/2.opus', '/music/3.opus'],
