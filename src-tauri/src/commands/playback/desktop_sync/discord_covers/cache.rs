@@ -30,40 +30,26 @@ impl DiscordCoverCache {
         self.entries.get(key).map(|cover| cover.url.as_str())
     }
 
-    pub fn insert(&mut self, key: String, url: String) {
-        self.store(
-            key,
-            CachedCover {
-                url,
-                album_id: None,
-            },
-        );
-    }
-
-    fn store(&mut self, key: String, cover: CachedCover) {
-        if !self.entries.contains_key(&key) {
+    /// Caches under `key` only, remembering which album the cover was found for.
+    pub fn insert_for_album(&mut self, key: &str, album_id: Option<i64>, url: &str) {
+        if key.is_empty() {
+            return;
+        }
+        if !self.entries.contains_key(key) {
             while self.entries.len() >= DISCORD_COVER_CACHE_CAP {
                 let Some(evicted) = self.order.pop_front() else {
                     break;
                 };
                 self.entries.remove(&evicted);
             }
-            self.order.push_back(key.clone());
+            self.order.push_back(key.to_string());
         }
-        self.misses.remove(&key);
-        self.entries.insert(key, cover);
-    }
-
-    /// Caches under `cache_key` only, remembering which album the cover was found for.
-    pub fn insert_for_album(&mut self, cache_key: &str, album_id: Option<i64>, url: &str) {
-        if cache_key.is_empty() {
-            return;
-        }
+        self.misses.remove(key);
         let cover = CachedCover {
             url: url.to_string(),
             album_id: album_id.filter(|&id| id > 0),
         };
-        self.store(cache_key.to_string(), cover);
+        self.entries.insert(key.to_string(), cover);
     }
 
     pub fn insert_album_and_key(&mut self, album_id: Option<i64>, cache_key: &str, url: &str) {
@@ -92,15 +78,10 @@ impl DiscordCoverCache {
         found == Some(album_id) || missed == Some(album_id)
     }
 
-    pub fn recently_missed(&mut self, cache_key: &str) -> bool {
-        match self.misses.get(cache_key) {
-            Some((at, _)) if at.elapsed() < COVER_MISS_TTL => true,
-            Some(_) => {
-                self.misses.remove(cache_key);
-                false
-            }
-            None => false,
-        }
+    pub fn recently_missed(&self, cache_key: &str) -> bool {
+        self.misses
+            .get(cache_key)
+            .is_some_and(|(at, _)| at.elapsed() < COVER_MISS_TTL)
     }
 
     pub fn remember_miss(&mut self, cache_key: String, album_id: Option<i64>) {
@@ -108,15 +89,11 @@ impl DiscordCoverCache {
             // Room for one more: the expired misses go first, then the oldest one.
             self.misses
                 .retain(|_, (at, _)| at.elapsed() < COVER_MISS_TTL);
-            if self.misses.len() >= DISCORD_COVER_CACHE_CAP {
-                let oldest = self
-                    .misses
-                    .iter()
-                    .min_by_key(|(_, (at, _))| *at)
-                    .map(|(key, _)| key.clone());
-                if let Some(oldest) = oldest {
-                    self.misses.remove(&oldest);
-                }
+            let oldest = self.misses.iter().min_by_key(|(_, (at, _))| *at);
+            if self.misses.len() >= DISCORD_COVER_CACHE_CAP
+                && let Some(oldest) = oldest.map(|(key, _)| key.clone())
+            {
+                self.misses.remove(&oldest);
             }
         }
         self.misses.insert(cache_key, (Instant::now(), album_id));

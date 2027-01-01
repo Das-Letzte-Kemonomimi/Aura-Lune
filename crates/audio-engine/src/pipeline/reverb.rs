@@ -21,111 +21,72 @@ impl AudioEngine {
         level: f64,
     ) {
         let _reverb_guard = self.reverb_switch_lock.lock_safe();
-
-        let clamp01 = |v: f64, fallback: f64| {
-            if v.is_finite() {
-                v.clamp(0.0, 1.0)
-            } else {
-                fallback
-            }
-        };
-
-        let relink_targets = {
+        {
+            // Under the lock that the tick reads the signal path with.
             let mut inner = self.inner.lock_safe();
             inner.effects.reverb_enabled = enabled;
-            inner.effects.reverb_room_size = clamp01(room_size, 0.5);
-            inner.effects.reverb_damping = clamp01(damping, 0.2);
-            inner.effects.reverb_width = clamp01(width, 1.0);
-            inner.effects.reverb_level = clamp01(level, 0.0);
             self.reverb_target.store(enabled, Ordering::Release);
-
-            if let Some(ref fv) = inner.freeverb {
-                let actual_level = if enabled {
-                    inner.effects.reverb_level as f32
-                } else {
-                    0.0f32
-                };
-                fv.set_property("level", actual_level);
-                fv.set_property("room-size", inner.effects.reverb_room_size as f32);
-                fv.set_property("damping", inner.effects.reverb_damping as f32);
-                fv.set_property("width", inner.effects.reverb_width as f32);
-
-                let linked = Self::is_fv_linked(inner.reverb_upstream(), fv);
-                if linked != enabled || self.reverb_probe_pending.load(Ordering::Acquire) {
-                    Some((
-                        inner.pipeline.clone(),
-                        inner.reverb_upstream().clone(),
-                        fv.clone(),
-                        inner.equalizer.clone(),
-                    ))
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
+        }
+        let Some(freeverb) = &self.graph.freeverb else {
+            return;
         };
-
-        if let Some((pipeline, upstream, fv, equalizer)) = relink_targets {
-            self.relink_reverb(pipeline, upstream, fv, equalizer, enabled);
+        let level = if enabled { level } else { 0.0 };
+        for (property, value, fallback) in [
+            ("level", level, 0.0),
+            ("room-size", room_size, 0.5),
+            ("damping", damping, 0.2),
+            ("width", width, 1.0),
+        ] {
+            freeverb.set_property(property, clamp_finite(value, 0.0..=1.0, fallback) as f32);
+        }
+        if self.is_reverb_linked() != enabled || self.reverb_probe_pending.load(Ordering::Acquire) {
+            self.relink_reverb(freeverb, enabled);
         }
     }
 
-    pub(super) fn is_fv_linked(upstream: &gst::Element, fv: &gst::Element) -> bool {
-        upstream
-            .static_pad("src")
-            .and_then(|pad| pad.peer())
-            .and_then(|peer| peer.parent_element())
-            .is_some_and(|parent| parent == *fv)
-    }
-
-    /// `freeverb` when it is neither wanted nor linked. It must be parked whenever the
-    /// pipeline stops, or restarting the pipeline would start the orphaned element too.
-    pub(super) fn unused_reverb(&self, inner: &PipelineInner) -> Option<gst::Element> {
-        if self.reverb_target.load(Ordering::Acquire) {
-            return None;
-        }
-        inner
-            .freeverb
+    /// Returns whether `freeverb` is currently linked between `queue_sink` and `equalizer_10bands`.
+    pub fn is_reverb_linked(&self) -> bool {
+        let Graph {
+            queue_sink,
+            freeverb,
+            ..
+        } = &*self.graph;
+        freeverb
             .as_ref()
-            .filter(|fv| !Self::is_fv_linked(inner.reverb_upstream(), fv))
-            .cloned()
+            .is_some_and(|freeverb| is_linked_after(queue_sink, freeverb))
+    }
+
+    /// Parks `freeverb` when it is neither wanted nor linked. It must be parked whenever the
+    /// pipeline stops, or restarting the pipeline would start the orphaned element too.
+    pub(super) fn park_unused_reverb(&self) {
+        if let Some(freeverb) = &self.graph.freeverb
+            && !self.reverb_target.load(Ordering::Acquire)
+            && !self.is_reverb_linked()
+        {
+            Self::park_reverb(freeverb);
+        }
     }
 
     /// Locks an unlinked `freeverb` in `Null`.
-    pub(super) fn park_reverb(freeverb: Option<gst::Element>) {
-        if let Some(fv) = freeverb {
-            fv.set_locked_state(true);
-            let _ = fv.set_state(gst::State::Null);
-        }
+    pub(super) fn park_reverb(freeverb: &gst::Element) {
+        freeverb.set_locked_state(true);
+        let _ = freeverb.set_state(gst::State::Null);
     }
 
     /// Parks an unlinked `freeverb` after a deferred `IDLE` probe unlinked it off-thread.
     pub(super) fn park_pending_reverb(&self) {
-        if !self.reverb_park_pending.swap(false, Ordering::AcqRel) {
-            return;
+        if self.reverb_park_pending.swap(false, Ordering::AcqRel) {
+            let _reverb_guard = self.reverb_switch_lock.lock_safe();
+            self.park_unused_reverb();
         }
-        let _reverb_guard = self.reverb_switch_lock.lock_safe();
-        let unused = {
-            let inner = self.inner.lock_safe();
-            self.unused_reverb(&inner)
-        };
-        Self::park_reverb(unused);
     }
 
-    fn relink_reverb(
-        &self,
-        pipeline: gst::Pipeline,
-        upstream: gst::Element,
-        fv: gst::Element,
-        equalizer: gst::Element,
-        enable: bool,
-    ) {
+    fn relink_reverb(&self, freeverb: &gst::Element, enable: bool) {
         // Ensure `freeverb` matches the pipeline state before linking it in.
         if enable {
             self.reverb_park_pending.store(false, Ordering::Release);
-            fv.set_locked_state(false);
-            let _ = fv.sync_state_with_parent();
+            freeverb.set_locked_state(false);
+            let _ = freeverb.sync_state_with_parent();
         }
 
         // If a deferred probe from a paused state is already armed, updating `reverb_target`
@@ -137,7 +98,7 @@ impl AudioEngine {
             return;
         }
 
-        let Some(upstream_src) = upstream.static_pad("src") else {
+        let Some(upstream_src) = self.graph.queue_sink.static_pad("src") else {
             self.reverb_probe_pending.store(false, Ordering::Release);
             return;
         };
@@ -147,13 +108,13 @@ impl AudioEngine {
         let park_pending = Arc::clone(&self.reverb_park_pending);
         let done = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
         let done_probe = Arc::clone(&done);
-        let fv_probe = fv.clone();
-        let upstream_probe = upstream.clone();
-        let eq_probe = equalizer.clone();
+        let fv_probe = freeverb.clone();
+        let upstream_probe = self.graph.queue_sink.clone();
+        let eq_probe = self.graph.equalizer.clone();
 
         upstream_src.add_probe(gst::PadProbeType::IDLE, move |_pad, _info| {
             let want = target.load(Ordering::Acquire);
-            let linked = AudioEngine::is_fv_linked(&upstream_probe, &fv_probe);
+            let linked = is_linked_after(&upstream_probe, &fv_probe);
             if want && !linked {
                 upstream_probe.unlink(&eq_probe);
                 if upstream_probe.link(&fv_probe).is_err() || fv_probe.link(&eq_probe).is_err() {
@@ -162,63 +123,48 @@ impl AudioEngine {
                     fv_probe.unlink(&eq_probe);
                     let _ = upstream_probe.link(&eq_probe);
                 }
-            } else if !want && linked {
-                upstream_probe.unlink(&fv_probe);
-                fv_probe.unlink(&eq_probe);
-                if upstream_probe.link(&eq_probe).is_err() {
-                    warn!("Failed to relink the output queue directly to equalizer after unlinking freeverb");
+            }
+            if !want {
+                if linked {
+                    upstream_probe.unlink(&fv_probe);
+                    fv_probe.unlink(&eq_probe);
+                    if upstream_probe.link(&eq_probe).is_err() {
+                        warn!(
+                            "Failed to relink the output queue to the equalizer without freeverb"
+                        );
+                    }
                 }
-                park_pending.store(true, Ordering::Release);
-            } else if !want {
                 park_pending.store(true, Ordering::Release);
             }
             pending.store(false, Ordering::Release);
             let (mtx, cv) = &*done_probe;
-            if let Ok(mut guard) = mtx.lock() {
-                *guard = true;
-                cv.notify_all();
-            }
+            *mtx.lock_safe() = true;
+            cv.notify_all();
             gst::PadProbeReturn::Remove
         });
 
-        let wait_limit = if pipeline.current_state() == gst::State::Paused {
+        let wait_limit = if self.graph.pipeline.current_state() == gst::State::Paused {
             RELINK_WAIT_PAUSED
         } else {
             RELINK_WAIT
         };
         let (mtx, cv) = &*done;
-        let finished = mtx
-            .lock()
-            .ok()
-            .and_then(|guard| cv.wait_timeout_while(guard, wait_limit, |done| !*done).ok())
-            .is_some_and(|(guard, _)| *guard);
+        let finished = cv
+            .wait_timeout_while(mtx.lock_safe(), wait_limit, |done| !*done)
+            .is_ok_and(|(done, _)| *done);
 
         // Transition `freeverb` back to `Null` outside the streaming thread once unlinked.
-        if finished && !enable && !Self::is_fv_linked(&upstream, &fv) {
+        if finished && !enable && !self.is_reverb_linked() {
             self.reverb_park_pending.store(false, Ordering::Release);
-            fv.set_locked_state(true);
-            let _ = fv.set_state(gst::State::Null);
+            Self::park_reverb(freeverb);
         }
     }
+}
 
-    /// Returns whether `freeverb` is currently linked between `queue_sink` and `equalizer_10bands`.
-    pub fn is_reverb_linked(&self) -> bool {
-        let inner = self.inner.lock_safe();
-        inner
-            .freeverb
-            .as_ref()
-            .is_some_and(|fv| Self::is_fv_linked(inner.reverb_upstream(), fv))
-    }
-
-    /// Returns the current reverb parameters (enabled, room_size, damping, width, level).
-    pub fn reverb_params(&self) -> (bool, f64, f64, f64, f64) {
-        let inner = self.inner.lock_safe();
-        (
-            inner.effects.reverb_enabled,
-            inner.effects.reverb_room_size,
-            inner.effects.reverb_damping,
-            inner.effects.reverb_width,
-            inner.effects.reverb_level,
-        )
-    }
+fn is_linked_after(upstream: &gst::Element, freeverb: &gst::Element) -> bool {
+    upstream
+        .static_pad("src")
+        .and_then(|pad| pad.peer())
+        .and_then(|peer| peer.parent_element())
+        .is_some_and(|parent| parent == *freeverb)
 }

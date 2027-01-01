@@ -7,16 +7,14 @@ pub mod probe;
 pub mod release_covers;
 mod tags;
 
-pub use manager::{
-    YtDlpDownloadManager, YtDlpEnqueueRequest, YtDlpItemDoneEvent, YtDlpJobDto, YtDlpJobItemDto,
-    YtDlpProgressEvent,
-};
+pub use manager::{YtDlpDownloadManager, YtDlpEnqueueRequest, YtDlpJobDto, YtDlpJobItemDto};
 pub use probe::{YtDlpProbeEntryDto, YtDlpProbeResultDto};
 pub use release_covers::*;
 
 use super::error::CommandError;
 use crate::AppState;
-use serde::{Deserialize, Serialize};
+use providers::CatalogItemKind;
+use serde::Deserialize;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 pub const YTDLP_DOWNLOAD_PROGRESS_EVENT: &str = "auralune://ytdlp-download-progress";
@@ -37,10 +35,10 @@ pub async fn ytdlp_enqueue(
     state.ytdlp_downloads.enqueue(request).await
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Deserialize)]
 pub struct YtDlpProviderItemRequest {
     pub provider_id: String,
-    pub kind: String,
+    pub kind: CatalogItemKind,
     pub external_id: String,
     pub title: Option<String>,
 }
@@ -51,13 +49,13 @@ pub async fn ytdlp_enqueue_provider_items(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<YtDlpJobDto, CommandError> {
-    if !request.provider_id.trim().eq_ignore_ascii_case("youtube") {
+    if request.provider_id != providers::youtube::PROVIDER_ID {
         return Err(CommandError::validation(
             "Direct downloads are only supported for YouTube Music.",
         ));
     }
     let (url, download_playlist) =
-        args::youtube_provider_item_url(&request.kind, &request.external_id)?;
+        args::youtube_provider_item_url(request.kind, &request.external_id)?;
 
     let mut defaults = state
         .db
@@ -69,26 +67,17 @@ pub async fn ytdlp_enqueue_provider_items(
         ])
         .await
         .unwrap_or_default();
-    let target_dir = defaults.remove("ytdlp_default_dir");
-    let format = defaults.remove("ytdlp_default_format");
-    let bitrate = defaults.remove("ytdlp_default_bitrate");
-    let folder_structure = defaults.remove("ytdlp_default_folder_structure");
-
-    state.ytdlp_downloads.set_app_handle(app);
-    state
-        .ytdlp_downloads
-        .enqueue(YtDlpEnqueueRequest {
-            url,
-            title: request.title,
-            target_dir,
-            format,
-            bitrate,
-            download_playlist: Some(download_playlist),
-            max_items: None,
-            selected_indices: None,
-            folder_structure,
-        })
-        .await
+    let request = YtDlpEnqueueRequest {
+        url,
+        title: request.title,
+        target_dir: defaults.remove("ytdlp_default_dir"),
+        format: defaults.remove("ytdlp_default_format"),
+        bitrate: defaults.remove("ytdlp_default_bitrate"),
+        download_playlist: Some(download_playlist),
+        folder_structure: defaults.remove("ytdlp_default_folder_structure"),
+        ..Default::default()
+    };
+    ytdlp_enqueue(request, app, state).await
 }
 
 #[tauri::command]

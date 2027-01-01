@@ -1,6 +1,6 @@
 mod common;
 
-use common::{add, make_dummy_track, setup_test_db};
+use common::{add, artist_index, make_dummy_track, save_scanned_track, setup_test_db};
 use storage::{
     Database, NewTrackChords, PlayEventUpsert, TrackMerge, TrackMetadataUpdate, TrackRecord,
 };
@@ -30,9 +30,7 @@ fn event(key: &str, track_id: i64, started_at: i64) -> PlayEventUpsert {
 }
 
 async fn save(db: &Database, track: &TrackRecord, album: &str, album_artist: &str) -> i64 {
-    db.save_scanned_track(track, album, album_artist, Some(2010), None, None)
-        .await
-        .unwrap()
+    save_scanned_track(db, track, album, album_artist, Some(2010), None).await
 }
 
 async fn album_rows(db: &Database) -> Vec<(String, String, i64)> {
@@ -291,7 +289,7 @@ async fn test_reconcile_artists_unifies_real_library_variants() {
         "Tenmon, Shindou Chihiro and Yanase Natsumi spellings"
     );
 
-    let index = db.artist_index().await.unwrap();
+    let index = artist_index(&db).await;
     let names: Vec<&str> = index.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(
         names,
@@ -316,10 +314,10 @@ async fn test_reconcile_artists_unifies_real_library_variants() {
     assert_eq!(yanase.other_track_ids, ids[3..5].to_vec());
 
     // Only credited artists have a row; a rerun is stable.
-    let artists = db.list_artists().await.unwrap();
+    let artists = db.list_library_artists().await.unwrap();
     assert_eq!(artists.len(), index.len());
     assert_eq!(db.reconcile_library().await.unwrap().artists_merged, 3);
-    assert_eq!(db.artist_index().await.unwrap(), index);
+    assert_eq!(artist_index(&db).await, index);
 }
 
 #[tokio::test]
@@ -422,7 +420,7 @@ async fn real_db_reconcile_smoke() {
     for (title, artist, n) in &rows {
         println!("album: {title} | {artist} | {n} tracks");
     }
-    let index = db.artist_index().await.unwrap();
+    let index = artist_index(&db).await;
     for a in &index {
         println!(
             "artist: {} (primary {}, other {})",

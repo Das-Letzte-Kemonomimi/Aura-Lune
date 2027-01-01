@@ -7,10 +7,12 @@ use super::error::CommandError;
 use crate::AppState;
 use domain::queue::{LoopMode, PlaybackQueue, QueueCleanupAction, QueueItem, QueueMutationAck};
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::State;
 use tracing::{info, warn};
 
 pub use downloaded::*;
+pub(crate) use edit::edit_queue;
 pub use edit::*;
 pub(crate) use navigation::after_track_switch;
 pub use navigation::*;
@@ -22,11 +24,9 @@ pub use saver::*;
 /// got the same ID, which broke MPRIS sync, silence trimming
 /// and removing from the queue by ID.
 pub fn new_queue_item_id(prefix: &str) -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let ms = crate::clock::unix_millis();
-    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("{prefix}-{ms}-{n}")
+    let now = crate::clock::unix_millis();
+    format!("{prefix}-{now}-{}", COUNTER.fetch_add(1, Ordering::Relaxed))
 }
 
 /// A queue item for a library track with its own id: the same track can sit in the queue more
@@ -38,7 +38,7 @@ pub fn library_queue_item(track: &storage::TrackRecord, album_title: Option<Stri
     }
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub struct QueueShuffleOrderDto {
     pub shuffle_order: Vec<usize>,
     pub shuffle_cursor: usize,
@@ -47,25 +47,19 @@ pub struct QueueShuffleOrderDto {
 
 #[tauri::command]
 pub async fn get_queue(state: State<'_, AppState>) -> Result<PlaybackQueue, CommandError> {
-    state
-        .run_in_order(move |state| state.engine.queue())
-        .await
-        .map_err(CommandError::from)
+    state.run_in_order(|state| state.engine.queue()).await
 }
 
 #[tauri::command]
 pub async fn get_queue_shuffle_order(
     state: State<'_, AppState>,
 ) -> Result<QueueShuffleOrderDto, CommandError> {
-    state
-        .run_in_order(move |state| -> Result<QueueShuffleOrderDto, CommandError> {
-            let (shuffle_order, shuffle_cursor, items_revision) =
-                state.engine.queue_shuffle_order();
-            Ok(QueueShuffleOrderDto {
-                shuffle_order,
-                shuffle_cursor,
-                items_revision,
-            })
-        })
-        .await?
+    let (shuffle_order, shuffle_cursor, items_revision) = state
+        .run_in_order(|state| state.engine.queue_shuffle_order())
+        .await?;
+    Ok(QueueShuffleOrderDto {
+        shuffle_order,
+        shuffle_cursor,
+        items_revision,
+    })
 }

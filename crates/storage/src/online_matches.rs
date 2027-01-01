@@ -62,7 +62,7 @@ pub struct LibraryMatch {
 /// The tracks recorded under some ids of one provider and scope. `?1` = provider, `?2` = scope,
 /// `?3` = the ids as JSON.
 const EXACT_SQL: &str = "
-    SELECT o.external_id, t.id, t.title, t.artist, t.album_id, a.title, t.format
+    SELECT o.external_id, t.id, t.title, t.artist, t.album_id, a.title AS album, t.format
     FROM track_origins o
     JOIN tracks t ON t.id = o.track_id
     LEFT JOIN albums a ON a.id = t.album_id
@@ -80,10 +80,10 @@ const ORIGIN_SQL: &str = "
 /// The tracks of some artists (`?1`, match keys as JSON) or with some titles (`?2`, as JSON). The
 /// titles find fresh downloads, whose artists are not sorted out yet.
 const CANDIDATES_SQL: &str = "
-    SELECT t.id, t.title, t.artist, t.album_id, a.title, t.duration_ms, t.format,
+    SELECT t.id, t.title, t.artist, t.album_id, a.title AS album, t.duration_ms, t.format,
            (SELECT ar.name FROM track_artists ta JOIN artists ar ON ar.id = ta.artist_id
              WHERE ta.track_id = t.id AND ta.role = 'primary'
-             ORDER BY ta.position LIMIT 1)
+             ORDER BY ta.position LIMIT 1) AS credited
     FROM tracks t
     LEFT JOIN albums a ON a.id = t.album_id
     WHERE t.id IN (
@@ -96,7 +96,7 @@ const CANDIDATES_SQL: &str = "
 /// The albums with some titles (`?1`, lower case, as JSON) or of some artists (`?2`, match keys as
 /// JSON), and how many songs they hold. The artists find titles spelled another way.
 const ALBUMS_SQL: &str = "
-    SELECT a.id, a.title, a.album_artist, COUNT(t.id)
+    SELECT a.id, a.title, a.album_artist, COUNT(t.id) AS track_count
     FROM albums a
     JOIN tracks t ON t.album_id = a.id
     WHERE a.id IN (
@@ -108,47 +108,54 @@ const ALBUMS_SQL: &str = "
          WHERE ar.match_key IN (SELECT value FROM json_each(?2)))
     GROUP BY a.id;";
 
-type ExactRow = (
-    String,
-    i64,
-    String,
-    String,
-    Option<i64>,
-    Option<String>,
-    String,
-);
+/// A library track as [`LibraryMatch`] tells of it.
+#[derive(sqlx::FromRow)]
+struct SongRow {
+    id: i64,
+    title: String,
+    artist: String,
+    album_id: Option<i64>,
+    album: Option<String>,
+    format: String,
+}
+
+impl SongRow {
+    fn matched(&self, basis: MatchBasis) -> LibraryMatch {
+        LibraryMatch {
+            basis,
+            track_id: Some(self.id),
+            album_id: self.album_id,
+            title: self.title.clone(),
+            artist: self.artist.clone(),
+            album: self.album.clone(),
+            format: Some(self.format.clone()),
+            track_count: None,
+        }
+    }
+}
 
 #[derive(sqlx::FromRow)]
-struct CandidateRow(
-    i64,
-    String,
-    String,
-    Option<i64>,
-    Option<String>,
-    i64,
-    String,
-    Option<String>,
-);
+struct ExactRow {
+    external_id: String,
+    #[sqlx(flatten)]
+    song: SongRow,
+}
 
-fn track_match(
-    basis: MatchBasis,
-    track_id: i64,
-    title: &str,
-    artist: &str,
-    album_id: Option<i64>,
-    album: Option<&str>,
-    format: &str,
-) -> LibraryMatch {
-    LibraryMatch {
-        basis,
-        track_id: Some(track_id),
-        album_id,
-        title: title.to_string(),
-        artist: artist.to_string(),
-        album: album.map(str::to_string),
-        format: Some(format.to_string()),
-        track_count: None,
-    }
+#[derive(sqlx::FromRow)]
+struct CandidateRow {
+    #[sqlx(flatten)]
+    song: SongRow,
+    duration_ms: i64,
+    /// The primary artist the library sorted the song under.
+    credited: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct AlbumRow {
+    id: i64,
+    title: String,
+    album_artist: String,
+    track_count: i64,
 }
 
 fn json<'a>(values: impl IntoIterator<Item = &'a str>) -> Result<String, StorageError> {
@@ -165,7 +172,7 @@ impl Database {
         scope: &str,
         external_ids: &[&str],
     ) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
         for external_id in external_ids.iter().filter(|id| !id.is_empty()) {
             sqlx::query(
                 "INSERT OR IGNORE INTO track_origins (provider_id, scope, external_id, track_id)
@@ -268,23 +275,13 @@ impl Database {
                 .fetch_all(&self.pool)
                 .await?;
             // Of several copies, the first one.
-            let mut by_id: HashMap<&str, &ExactRow> = HashMap::new();
+            let mut by_id: HashMap<&str, &SongRow> = HashMap::new();
             for row in &rows {
-                by_id.entry(row.0.as_str()).or_insert(row);
+                by_id.entry(&row.external_id).or_insert(&row.song);
             }
             for i in indices {
-                found[i] = by_id.get(items[i].external_id.as_str()).map(|row| {
-                    let (_, id, title, artist, album_id, album, format) = *row;
-                    track_match(
-                        MatchBasis::Exact,
-                        *id,
-                        title,
-                        artist,
-                        *album_id,
-                        album.as_deref(),
-                        format,
-                    )
-                });
+                let song = by_id.get(items[i].external_id.as_str());
+                found[i] = song.map(|song| song.matched(MatchBasis::Exact));
             }
         }
         Ok(())
@@ -329,12 +326,12 @@ impl Database {
                 .iter()
                 .map(|row| {
                     LibrarySong::new(
-                        row.0,
-                        &row.1,
-                        &row.2,
-                        row.7.as_deref(),
-                        row.4.as_deref(),
-                        row.5,
+                        row.song.id,
+                        &row.song.title,
+                        &row.song.artist,
+                        row.credited.as_deref(),
+                        row.song.album.as_deref(),
+                        row.duration_ms,
                     )
                 })
                 .collect();
@@ -342,24 +339,15 @@ impl Database {
             for song in &songs {
                 by_title.entry(song.title_key()).or_default().push(song);
             }
-            let by_id: HashMap<i64, &CandidateRow> = rows.iter().map(|row| (row.0, row)).collect();
+            let by_id: HashMap<i64, &SongRow> =
+                rows.iter().map(|row| (row.song.id, &row.song)).collect();
             wanted
                 .iter()
                 .filter_map(|(index, song)| {
                     let titles: BTreeSet<&str> = song.title_keys().collect();
                     let candidates = titles.iter().filter_map(|title| by_title.get(title));
                     let id = pick_library_song(song, candidates.flatten().copied())?;
-                    let row = by_id.get(&id)?;
-                    let matched = track_match(
-                        MatchBasis::SameSong,
-                        row.0,
-                        &row.1,
-                        &row.2,
-                        row.3,
-                        row.4.as_deref(),
-                        &row.6,
-                    );
-                    Some((*index, matched))
+                    Some((*index, by_id.get(&id)?.matched(MatchBasis::SameSong)))
                 })
                 .collect::<Vec<_>>()
         })
@@ -389,29 +377,29 @@ impl Database {
         let titles = wanted.iter().flat_map(|(_, album)| album.titles());
         let titles = json(titles.map(String::as_str))?;
         let artists = json(wanted.iter().flat_map(|(_, album)| album.artist_keys()))?;
-        let mut rows: Vec<(i64, String, String, i64)> = sqlx::query_as(ALBUMS_SQL)
+        let mut rows: Vec<AlbumRow> = sqlx::query_as(ALBUMS_SQL)
             .bind(titles)
             .bind(artists)
             .fetch_all(&self.pool)
             .await?;
         // The fullest album first, so that it is the one found.
-        rows.sort_by_key(|row| (std::cmp::Reverse(row.3), row.0));
-        let keys: Vec<String> = rows.iter().map(|row| song_title_key(&row.1)).collect();
+        rows.sort_by_key(|row| (std::cmp::Reverse(row.track_count), row.id));
+        let keys: Vec<String> = rows.iter().map(|row| song_title_key(&row.title)).collect();
 
         for (index, album) in wanted {
             let same = rows
                 .iter()
                 .zip(&keys)
-                .find(|((_, _, artist, _), key)| album.is_titled(key) && album.is_by(artist));
-            found[index] = same.map(|((id, title, artist, count), _)| LibraryMatch {
+                .find(|(row, key)| album.is_titled(key) && album.is_by(&row.album_artist));
+            found[index] = same.map(|(row, _)| LibraryMatch {
                 basis: MatchBasis::Album,
                 track_id: None,
-                album_id: Some(*id),
-                title: title.clone(),
-                artist: artist.clone(),
-                album: Some(title.clone()),
+                album_id: Some(row.id),
+                title: row.title.clone(),
+                artist: row.album_artist.clone(),
+                album: Some(row.title.clone()),
                 format: None,
-                track_count: Some(*count),
+                track_count: Some(row.track_count),
             });
         }
         Ok(())

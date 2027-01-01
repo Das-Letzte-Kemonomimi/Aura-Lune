@@ -1,6 +1,6 @@
 mod common;
 
-use common::{make_dummy_track, setup_test_db};
+use common::{artist_index, make_dummy_track, setup_test_db};
 use storage::LibraryTrackQuery;
 
 #[tokio::test]
@@ -145,7 +145,7 @@ async fn test_query_library_tracks_pagination_search_and_offsets() {
     let new_id = db.upsert_track(&new_track).await.unwrap();
     db.reconcile_library().await.unwrap();
 
-    let index = db.artist_index().await.unwrap();
+    let index = artist_index(&db).await;
     assert!(
         index
             .iter()

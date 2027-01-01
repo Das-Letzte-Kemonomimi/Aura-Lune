@@ -5,20 +5,19 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-use linux as imp;
-#[cfg(target_os = "linux")]
-pub use linux::{
-    appimage_gst_registry_path, bundled_gst_plugins_dir, bundled_gst_scanner,
-    sanitize_host_env_from_iter, strip_appimage_env, strip_appimage_env_tokio,
+#[cfg_attr(target_os = "windows", path = "windows.rs")]
+#[cfg_attr(not(target_os = "windows"), path = "linux.rs")]
+mod imp;
+pub use imp::{
+    EXECUTABLE_EXT, configure_webview, host_command, host_path_without_appdir, is_executable_file,
+    is_flatpak, lower_child_priority, lower_current_thread_priority, main_window_raw_handle,
+    mark_executable, replace_executable_file, watch_window_obscured,
 };
-
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-use windows as imp;
+#[cfg(target_os = "linux")]
+pub use imp::{
+    appimage_gst_registry_path, bundled_gst_plugins_dir, bundled_gst_scanner,
+    sanitize_host_env_from_iter, spawn_and_reap,
+};
 
 /// Flatpak application ID, as in `packaging/flatpak/com.auralune.player.yml`.
 pub const FLATPAK_APP_ID: &str = "com.auralune.player";
@@ -93,20 +92,17 @@ pub fn current_ytdlp_launch() -> YtDlpLaunch {
 
 /// Presence-only launch resolution (no version probes): managed copies first, then the host `PATH`.
 pub fn quick_ytdlp_launch(data_dir: Option<&Path>, path_var: Option<&OsStr>) -> YtDlpLaunch {
-    let managed = |path: PathBuf| is_executable_file(&path).then_some(path);
-    let executable = data_dir
-        .map(managed_ytdlp_path_in)
-        .and_then(managed)
-        .or_else(|| find_executable_path_in_path(path_var, &[imp::YTDLP_BIN_NAME]).map(|(_, p)| p));
-    let js_runtime = data_dir
-        .map(managed_deno_path_in)
-        .and_then(managed)
-        .or_else(|| find_executable_path_in_path(path_var, &[imp::DENO_BIN_NAME]).map(|(_, p)| p))
-        .map(|p| (JsRuntimeKind::Deno, p))
-        .or_else(|| {
-            find_executable_path_in_path(path_var, imp::NODE_BIN_NAMES)
-                .map(|(_, p)| (JsRuntimeKind::Node, p))
-        });
+    let on_path = |names| find_executable_path_in_path(path_var, names).map(|(_, path)| path);
+    let managed = |path_in: fn(&Path) -> PathBuf| {
+        data_dir
+            .map(path_in)
+            .filter(|path| is_executable_file(path))
+    };
+    let executable = managed(managed_ytdlp_path_in).or_else(|| on_path(&[imp::YTDLP_BIN_NAME]));
+    let deno = managed(managed_deno_path_in).or_else(|| on_path(&[imp::DENO_BIN_NAME]));
+    let js_runtime = deno
+        .map(|path| (JsRuntimeKind::Deno, path))
+        .or_else(|| Some((JsRuntimeKind::Node, on_path(imp::NODE_BIN_NAMES)?)));
     YtDlpLaunch {
         executable,
         js_runtime,
@@ -133,39 +129,20 @@ pub fn ytdlp_launch_args(launch: &YtDlpLaunch) -> Vec<OsString> {
     ]
 }
 
-/// Whether the app runs inside a Flatpak sandbox. There, some of the app's usual jobs belong to
-/// Flatpak (updates, the desktop entry and icons, GStreamer paths) or are out of reach (the host's
-/// browser profiles). See `packaging/flatpak/README.md`.
-pub fn is_flatpak() -> bool {
-    imp::is_flatpak()
-}
-
-pub fn is_executable_file(path: &Path) -> bool {
-    imp::is_executable_file(path)
-}
-
 /// Resolves the first executable matching any name in `names` within a `PATH`-formatted string.
 pub fn find_executable_path_in_path(
     path_var: Option<&OsStr>,
     names: &[&str],
 ) -> Option<(String, PathBuf)> {
     let raw_path = path_var?;
-    for dir in std::env::split_paths(raw_path) {
-        if dir.as_os_str().is_empty() {
-            continue;
-        }
-        for name in names {
-            if let Some(found) = imp::find_executable_in_dir(&dir, name) {
-                return Some(((*name).to_string(), found));
-            }
-        }
-    }
-    None
-}
-
-/// Returns host `PATH` with any bundled AppImage entries removed.
-pub fn host_path_without_appdir() -> Option<OsString> {
-    imp::host_path_without_appdir()
+    std::env::split_paths(raw_path)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .find_map(|dir| {
+            names.iter().find_map(|name| {
+                let found = imp::find_executable_in_dir(&dir, name)?;
+                Some(((*name).to_string(), found))
+            })
+        })
 }
 
 /// Returns whether an app-managed or system `yt-dlp` executable is available.
@@ -175,51 +152,9 @@ pub fn is_ytdlp_available() -> bool {
         .is_some_and(|p| is_executable_file(&p))
 }
 
-/// Builds a `std::process::Command` configured for running a host binary cleanly.
-pub fn host_command(program: impl AsRef<OsStr>) -> std::process::Command {
-    imp::host_command(program)
-}
-
 /// Builds a `tokio::process::Command` configured for running a host binary cleanly.
 pub fn host_tokio_command(program: impl AsRef<OsStr>) -> tokio::process::Command {
-    imp::host_tokio_command(program)
-}
-
-/// Starts `cmd`'s child at background priority for non-interactive work.
-pub fn lower_child_priority(cmd: &mut tokio::process::Command) {
-    imp::lower_child_priority(cmd);
-}
-
-/// Lowers the calling worker thread priority so audio decoding/playback threads win.
-pub fn lower_current_thread_priority() {
-    imp::lower_current_thread_priority();
-}
-
-/// Executable file extension on this OS (`""` on Unix, `".exe"` on Windows).
-pub fn executable_extension() -> &'static str {
-    imp::EXECUTABLE_EXT
-}
-
-/// Marks a newly installed binary as executable on OSes with POSIX mode bits.
-pub async fn mark_executable(
-    path: &Path,
-    label: &str,
-) -> Result<(), crate::commands::error::CommandError> {
-    imp::mark_executable(path, label).await
-}
-
-/// Replaces `target` with `staged`, handling Windows sharing violations gracefully.
-pub async fn replace_executable_file(
-    staged: &Path,
-    target: &Path,
-    label: &str,
-) -> Result<(), crate::commands::error::CommandError> {
-    imp::replace_executable_file(staged, target, label).await
-}
-
-/// Returns the native window handle integer when the OS media controls require one (Windows SMTC).
-pub fn main_window_raw_handle(app: &tauri::App) -> Option<isize> {
-    imp::main_window_raw_handle(app)
+    host_command(program).into()
 }
 
 /// Builds a host-sanitized `tokio::process::Command` for the managed (or system) `yt-dlp`, with the
@@ -227,11 +162,8 @@ pub fn main_window_raw_handle(app: &tauri::App) -> Option<isize> {
 /// fails with `NotFound` and callers report the tool as missing.
 pub fn ytdlp_tokio_command() -> tokio::process::Command {
     let launch = current_ytdlp_launch();
-    let program = launch
-        .executable
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(imp::YTDLP_BIN_NAME));
-    let mut cmd = host_tokio_command(program);
+    let program = launch.executable.as_deref();
+    let mut cmd = host_tokio_command(program.unwrap_or(Path::new(imp::YTDLP_BIN_NAME)));
     cmd.args(ytdlp_launch_args(&launch));
     cmd
 }
@@ -252,6 +184,10 @@ pub unsafe fn init_environment() {
 /// a later edit, when other threads run, does not compile without a new `unsafe` block.
 struct StartupEnv(());
 
+#[expect(
+    clippy::unused_self,
+    reason = "the receiver proves that no other thread runs"
+)]
 impl StartupEnv {
     /// # Safety
     ///
@@ -269,15 +205,4 @@ impl StartupEnv {
         // SAFETY: as in `set`.
         unsafe { std::env::remove_var(name) };
     }
-}
-
-/// Applies platform-specific WebView tweaks after window creation.
-pub fn configure_webview(app: &tauri::App) {
-    imp::configure_webview(app);
-}
-
-/// Reports whenever the compositor stops or resumes showing the window, e.g. when the user goes
-/// to another workspace. Does nothing where the desktop does not say so.
-pub fn watch_window_obscured(window: &tauri::WebviewWindow, on_change: impl Fn(bool) + 'static) {
-    imp::watch_window_obscured(window, on_change);
 }

@@ -1,5 +1,5 @@
 use auralune_desktop::commands::playback::{
-    StationApiKind, detect_station_api, normalize_gensokyo_album_art, parse_gensokyo_playing,
+    StationApi, detect_station_api, normalize_gensokyo_album_art, parse_gensokyo_playing,
     parse_icy_tag, parse_nightwave_plaza_status,
 };
 use auralune_desktop::commands::themes::{store_playlist_cover_file, store_radio_cover_file};
@@ -12,19 +12,19 @@ use serde_json::json;
 fn detects_rest_enabled_stations_by_id_or_url() {
     assert_eq!(
         detect_station_api("gensokyo-radio", "https://stream.gensokyoradio.net/3/"),
-        StationApiKind::GensokyoRadio
+        Some(StationApi::GensokyoRadio)
     );
     assert_eq!(
         detect_station_api("custom-1", "https://stream.gensokyoradio.net/1/"),
-        StationApiKind::GensokyoRadio
+        Some(StationApi::GensokyoRadio)
     );
     assert_eq!(
         detect_station_api("nightwave-plaza", "https://radio.plaza.one/mp3"),
-        StationApiKind::NightwavePlaza
+        Some(StationApi::NightwavePlaza)
     );
     assert_eq!(
         detect_station_api("listen-moe-jpop", "https://listen.moe/stream"),
-        StationApiKind::None
+        None
     );
 }
 

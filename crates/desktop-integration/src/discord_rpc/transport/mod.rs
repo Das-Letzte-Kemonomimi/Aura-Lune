@@ -2,31 +2,51 @@
 
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tracing::debug;
 
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
-use unix as imp;
+pub(super) use unix::connect;
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-use windows as imp;
+pub(super) use windows::connect;
 
 /// Timeout for writing one frame to the Discord IPC channel.
 const IPC_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Timeout waiting for Discord's `READY` handshake frame.
-pub(super) const HANDSHAKE_TIMEOUT: Duration = Duration::from_millis(800);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_millis(800);
 
 pub(in crate::discord_rpc) type BoxedIpcRead = Box<dyn AsyncRead + Unpin + Send>;
 pub(in crate::discord_rpc) type BoxedIpcWrite = Box<dyn AsyncWrite + Unpin + Send>;
 
-/// Connects to a local Discord IPC endpoint and completes the opcode-0 handshake.
-pub(in crate::discord_rpc) async fn connect_and_handshake(
+/// The opcode-0 handshake on a fresh connection to `endpoint`. `None` when Discord is not the one
+/// that answers.
+async fn handshake(
+    mut stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    endpoint: &str,
     client_id: &str,
-) -> Option<(BoxedIpcRead, BoxedIpcWrite, String)> {
-    imp::connect_and_handshake(client_id).await
+) -> Option<(BoxedIpcRead, BoxedIpcWrite)> {
+    let hello = serde_json::json!({ "v": 1, "client_id": client_id }).to_string();
+    if let Err(e) = send_ipc_frame(&mut stream, 0, &hello).await {
+        debug!("Failed to send the handshake to {endpoint}: {e}");
+        return None;
+    }
+    match tokio::time::timeout(HANDSHAKE_TIMEOUT, read_ipc_frame(&mut stream)).await {
+        Ok(Ok((1, _))) => {
+            let (read_half, write_half) = tokio::io::split(stream);
+            return Some((Box::new(read_half), Box::new(write_half)));
+        }
+        Ok(Ok((opcode, payload))) => {
+            debug!("Unexpected Discord IPC response (opcode {opcode}): {payload}");
+        }
+        Ok(Err(e)) => debug!("Failed to read the handshake response from {endpoint}: {e}"),
+        Err(_) => debug!("Handshake response from {endpoint} timed out"),
+    }
+    None
 }
 
 /// Writes a binary Discord IPC protocol frame:

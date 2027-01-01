@@ -237,14 +237,19 @@ pub async fn install_previous_version(
     }
     install_asset(&app, &build, &previous.asset, &sha256, &target).await?;
     OLDER_VERSION_READY.store(true, Ordering::SeqCst);
-    // The older version works without either of these, so they do not undo the installation.
-    if let Err(e) = state.db.mark_for_older_release().await {
+    prepare_older_version(&state.db, &build.version).await;
+    Ok(())
+}
+
+/// Leaves notes for the older version that runs next. It works without them, so a failure does not
+/// undo the installation.
+async fn prepare_older_version(db: &Database, left: &str) {
+    if let Err(e) = db.mark_for_older_release().await {
         warn!("The older version will not go back to its own safety copies: {e}");
     }
-    if let Err(e) = skip_left_version(&state.db, &build.version).await {
-        warn!("The older version will announce {}: {e}", build.version);
+    if let Err(e) = skip_left_version(db, left).await {
+        warn!("The older version will announce {left}: {e}");
     }
-    Ok(())
 }
 
 async fn skip_left_version(db: &Database, version: &str) -> Result<(), CommandError> {
@@ -268,12 +273,15 @@ pub async fn restart_after_update(app: AppHandle) -> Result<(), CommandError> {
         let build = updater::current_build_info();
         let home = crate::platform::paths::home_dir();
         let appimage = current_install_target(&build).map(|p| p.to_string_lossy().into_owned());
-        let target =
-            install::restart_target(build.install_kind, home.as_deref(), appimage.as_deref())
-                .ok_or_else(|| {
-                    CommandError::validation("No staged update or launcher was found to restart")
-                })?;
-        install::spawn_detached_restart(build.install_kind, &target)
+        let target = crate::platform::updater::restart_target(
+            build.install_kind,
+            home.as_deref(),
+            appimage.as_deref(),
+        )
+        .ok_or_else(|| {
+            CommandError::validation("No staged update or launcher was found to restart")
+        })?;
+        crate::platform::updater::spawn_detached_restart(build.install_kind, &target)
     })
     .await??;
     PENDING.handed_over();
@@ -287,7 +295,7 @@ pub(crate) fn apply_pending_on_quit() {
     let Some(kind) = PENDING.take_on_quit(session_ending, is_installing()) else {
         return;
     };
-    let Some(target) = install::restart_target(kind, None, None) else {
+    let Some(target) = crate::platform::updater::restart_target(kind, None, None) else {
         warn!("The downloaded update is gone; nothing to apply on quit");
         return;
     };

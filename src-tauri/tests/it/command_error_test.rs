@@ -122,7 +122,6 @@ fn test_crate_errors_map_to_meaningful_codes() {
         code_of(providers::ProviderError::Validation("empty query".into())),
         ErrorCode::Validation
     );
-    assert_eq!(code_of("anything"), ErrorCode::Internal);
 }
 
 #[test]

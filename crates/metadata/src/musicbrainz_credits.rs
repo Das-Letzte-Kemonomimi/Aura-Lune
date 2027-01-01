@@ -89,8 +89,7 @@ fn recording_query(title: &str, artist: &str) -> Option<String> {
     let primary = cover_query::split_artists(&artist)
         .into_iter()
         .next()
-        .map(|a| quote(&a))
-        .unwrap_or_default();
+        .map_or_default(|a| quote(&a));
     if title.is_empty() || primary.is_empty() || cover_query::is_neutral_artist(&primary) {
         return None;
     }

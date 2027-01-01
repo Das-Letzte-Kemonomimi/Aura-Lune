@@ -4,6 +4,11 @@
 //! The audio thread and raw PCM samples are fully isolated from the WebView and the database.
 //! Tauri commands only control the player, query state and index the library.
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
 use audio_engine::AudioEngine;
 use std::sync::Arc;
 use tauri::Manager;
@@ -11,13 +16,12 @@ use tracing::info;
 
 mod clock;
 pub mod commands;
-pub use metadata::fs_util;
+pub use metadata::{fs_util, single_flight};
 pub mod logging;
 pub mod media_cache;
 pub mod media_protocol;
 pub mod platform;
 pub mod setup;
-pub mod single_flight;
 pub mod state;
 pub mod updater;
 
@@ -77,36 +81,29 @@ pub fn run() {
 
     logging::init_logging();
 
-    let rt = Arc::new(
+    let rt = or_exit(
+        "Failed to create the tokio runtime",
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .worker_threads(4)
             .thread_name("auralune-rt")
-            .build()
-            .expect("Failed to create the tokio runtime"),
+            .build(),
     );
+    let rt = Arc::new(rt);
     tauri::async_runtime::set(rt.handle().clone());
 
-    let engine = match AudioEngine::new() {
-        Ok(e) => Arc::new(e),
-        Err(err) => {
-            setup::fatal::report_fatal_startup_error(&format!(
-                "Failed to initialise the audio engine (GStreamer): {err}"
-            ));
-            std::process::exit(1);
-        }
-    };
+    let engine = Arc::new(or_exit(
+        "Failed to initialise the audio engine (GStreamer)",
+        AudioEngine::new(),
+    ));
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .register_asynchronous_uri_scheme_protocol(
             media_protocol::MEDIA_SCHEME,
             media_protocol::handle_request,
         )
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-            info!(
-                "Another Auralune instance was started. Args: {:?}, Cwd: {}",
-                argv, cwd
-            );
+            info!("Another Auralune instance was started. Args: {argv:?}, Cwd: {cwd}");
 
             setup::tray::show_main_window(app);
 
@@ -114,19 +111,12 @@ pub fn run() {
             if !files.is_empty()
                 && let Some(state) = app.try_state::<AppState>()
             {
-                let state_clone = state.inner().clone();
-                let app_handle = app.clone();
-                let rt = state_clone.rt.clone();
-                rt.spawn(async move {
-                    enqueue_and_play_files(files, &state_clone, &app_handle).await;
-                });
+                let (app, state) = (app.clone(), state.inner().clone());
+                let rt = state.rt.clone();
+                rt.spawn(async move { enqueue_and_play_files(files, &state, &app).await });
             }
         }))
-        .setup({
-            let rt = rt.clone();
-            let engine = engine.clone();
-            move |app| setup::init_app(app, rt, engine, launch_started)
-        })
+        .setup(move |app| setup::init_app(app, rt, engine, launch_started))
         .invoke_handler(tauri::generate_handler![
             list_system_fonts,
             load_file,
@@ -151,7 +141,6 @@ pub fn run() {
             stop_visualizer,
             get_status,
             set_equalizer_band,
-            set_equalizer_bands,
             set_equalizer_enabled,
             set_equalizer_params,
             set_equalizer_preamp,
@@ -228,7 +217,6 @@ pub fn run() {
             open_containing_folder,
             open_external_url,
             get_sample_track,
-            get_app_version,
             find_library_tracks,
             describe_files,
             find_library_track_by_file_name,
@@ -247,7 +235,6 @@ pub fn run() {
             upload_background_image,
             search_musicbrainz_releases,
             fetch_and_apply_cover,
-            auto_fetch_album_cover,
             trigger_background_cover_fetch,
             get_cover_sync_progress,
             search_cover_candidates,
@@ -481,11 +468,18 @@ pub fn run() {
             clear_diagnostic_logs,
             log_frontend_error,
         ])
-        .build(tauri::generate_context!())
-        .expect("Error while running the Tauri application")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                setup::shutdown::on_exit(app);
-            }
-        });
+        .build(tauri::generate_context!());
+    or_exit("Failed to start the application", app).run(|app, event| {
+        if let tauri::RunEvent::Exit = event {
+            setup::shutdown::on_exit(app);
+        }
+    });
+}
+
+/// Nothing works without `result`: an error is shown to the listener and ends the app.
+fn or_exit<T>(what: &str, result: Result<T, impl std::fmt::Display>) -> T {
+    result.unwrap_or_else(|e| {
+        setup::fatal::report_fatal_startup_error(&format!("{what}: {e}"));
+        std::process::exit(1);
+    })
 }

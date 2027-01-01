@@ -1,7 +1,5 @@
 //! Helpers shared by the tests: test tones, a tiny vocabulary and stand-in models.
 
-#![allow(dead_code)]
-
 use sound_embed::SAMPLE_RATE;
 use std::path::PathBuf;
 

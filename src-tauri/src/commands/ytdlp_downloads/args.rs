@@ -1,6 +1,7 @@
 //! Argument builders, path/format helpers, and stdout parsers for `yt-dlp` downloads.
 
 use crate::commands::error::CommandError;
+use providers::CatalogItemKind;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
@@ -90,73 +91,53 @@ pub fn normalize_folder_structure(folder_structure: Option<&str>) -> &'static st
     }
 }
 
-/// Maps a YouTube Music provider item `(kind, external_id)` to `(url, is_playlist)`.
+/// The address of a YouTube Music item, and whether it is a list.
 pub fn youtube_provider_item_url(
-    kind: &str,
+    kind: CatalogItemKind,
     external_id: &str,
 ) -> Result<(String, bool), CommandError> {
-    let clean_id = external_id.trim();
-    if clean_id.is_empty() || clean_id.chars().any(char::is_whitespace) {
+    let id = external_id.trim();
+    if id.is_empty() || id.chars().any(char::is_whitespace) {
         return Err(CommandError::validation(
             "Invalid YouTube Music item identifier.",
         ));
     }
-    match kind.trim().to_ascii_lowercase().as_str() {
-        "track" => Ok((
-            format!("https://music.youtube.com/watch?v={clean_id}"),
-            false,
-        )),
-        "playlist" => {
-            let list_id = clean_id.strip_prefix("VL").unwrap_or(clean_id);
-            Ok((
-                format!("https://music.youtube.com/playlist?list={list_id}"),
-                true,
-            ))
+    let (page, is_list) = match kind {
+        CatalogItemKind::Track => (format!("watch?v={id}"), false),
+        CatalogItemKind::Album if id.starts_with("MPREb_") => (format!("browse/{id}"), true),
+        CatalogItemKind::Album | CatalogItemKind::Playlist => {
+            let list_id = id.strip_prefix("VL").unwrap_or(id);
+            (format!("playlist?list={list_id}"), true)
         }
-        "album" => {
-            if clean_id.starts_with("MPREb_") {
-                Ok((format!("https://music.youtube.com/browse/{clean_id}"), true))
-            } else {
-                let list_id = clean_id.strip_prefix("VL").unwrap_or(clean_id);
-                Ok((
-                    format!("https://music.youtube.com/playlist?list={list_id}"),
-                    true,
-                ))
-            }
+        CatalogItemKind::Artist => {
+            return Err(CommandError::validation(
+                "Unsupported item kind for download: artist",
+            ));
         }
-        _ => Err(CommandError::validation(format!(
-            "Unsupported item kind for download: {kind}"
-        ))),
-    }
+    };
+    Ok((format!("https://music.youtube.com/{page}"), is_list))
 }
 
 /// Whether `url` is a YouTube or YouTube Music address. Only such a download may carry the
 /// YouTube sign-in cookies and the player-client choice.
 pub fn is_youtube_url(raw: &str) -> bool {
-    let Ok(url) = url::Url::parse(raw.trim()) else {
-        return false;
-    };
-    if url.scheme() != "https" {
-        return false;
-    }
-    let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
-        return false;
-    };
-    host == "youtube.com" || host.ends_with(".youtube.com") || host == "youtu.be"
+    url::Url::parse(raw.trim()).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.host_str().is_some_and(|host| {
+                // The parser has made it lower case.
+                host == "youtube.com" || host.ends_with(".youtube.com") || host == "youtu.be"
+            })
+    })
 }
 
 /// Resolves and validates the target download directory.
 pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandError> {
-    if let Some(raw) = target_dir {
-        let trimmed = raw.trim();
-        if !trimmed.is_empty() {
-            return crate::commands::paths::ensure_writable(Path::new(trimmed));
-        }
-    }
-
-    let default_dir = crate::platform::paths::song_downloads_dir()
+    let chosen = target_dir.map(str::trim).filter(|dir| !dir.is_empty());
+    let dir = chosen
+        .map(PathBuf::from)
+        .or_else(crate::platform::paths::song_downloads_dir)
         .unwrap_or_else(|| PathBuf::from("./Music/Auralune"));
-    crate::commands::paths::ensure_writable(&default_dir)
+    crate::commands::paths::ensure_writable(&dir)
 }
 
 /// How many folders lie between the folder yt-dlp is started in and a video's own. yt-dlp does not
@@ -193,8 +174,7 @@ pub fn imported_format_label(audio_fmt: &str, path: &Path) -> String {
     }
     path.extension()
         .and_then(|ext| ext.to_str())
-        .map(str::to_ascii_uppercase)
-        .unwrap_or_else(|| "ORIGINAL".to_string())
+        .map_or_else(|| "ORIGINAL".to_string(), str::to_ascii_uppercase)
 }
 
 /// Parameters needed to construct `yt-dlp` download CLI arguments.
@@ -240,78 +220,52 @@ impl<'a> DownloadArgsSpec<'a> {
 
 /// Builds the full `yt-dlp` argument vector for downloading audio with machine-readable progress.
 pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
-    let mut args = vec![
-        // Never load the user's yt-dlp config: it could redirect output outside `dest_dir`.
-        "--ignore-config".to_string(),
-        "--newline".to_string(),
-        // `--print` below makes yt-dlp quiet, which would drop the progress lines.
-        "--progress".to_string(),
-        // One bad song of a list must not end the run.
-        "--ignore-errors".to_string(),
-        "--progress-template".to_string(),
-        PROGRESS_TEMPLATE.to_string(),
-        // As playback does: YouTube audio comes in fragments, one at a time is several times slower.
-        "--concurrent-fragments".to_string(),
-        "4".to_string(),
-    ];
-    if let Some(extractor_args) = spec.player_client_args() {
-        args.push("--extractor-args".to_string());
-        args.push(extractor_args);
+    let mut args: Vec<String> = Vec::new();
+    let mut add = |more: &[&str]| args.extend(more.iter().map(ToString::to_string));
+    // Never load the user's yt-dlp config: it could redirect output outside `dest_dir`.
+    add(&["--ignore-config", "--newline"]);
+    // `--print` below makes yt-dlp quiet, which would drop the progress lines.
+    add(&["--progress", "--progress-template", PROGRESS_TEMPLATE]);
+    // One bad song of a list must not end the run.
+    add(&["--ignore-errors"]);
+    // As playback does: YouTube audio comes in fragments, one at a time is several times slower.
+    add(&["--concurrent-fragments", "4"]);
+    if let Some(clients) = spec.player_client_args() {
+        add(&["--extractor-args", &clients]);
     }
     if let Some(cookies) = spec.cookies() {
-        args.push("--cookies".to_string());
-        args.push(cookies.to_string_lossy().into_owned());
+        add(&["--cookies", &cookies.to_string_lossy()]);
     }
 
     if spec.is_playlist {
-        args.push("--yes-playlist".to_string());
-        if !spec.selected_indices.is_empty() {
-            let items: Vec<String> = spec
-                .selected_indices
-                .iter()
-                .filter(|&&i| i > 0)
-                .map(|i| i.to_string())
-                .collect();
-            if !items.is_empty() {
-                args.push("--playlist-items".to_string());
-                args.push(items.join(","));
-            }
+        add(&["--yes-playlist"]);
+        let selected = spec.selected_indices.iter().filter(|&&index| index > 0);
+        let selected: Vec<String> = selected.map(ToString::to_string).collect();
+        if !selected.is_empty() {
+            add(&["--playlist-items", &selected.join(",")]);
         }
-        if let Some(max) = spec.max_items
-            && max > 0
-        {
-            args.push("--max-downloads".to_string());
-            args.push(max.to_string());
+        if let Some(max) = spec.max_items.filter(|&max| max > 0) {
+            add(&["--max-downloads", &max.to_string()]);
         }
     } else {
-        args.push("--no-playlist".to_string());
+        add(&["--no-playlist"]);
     }
 
-    args.extend([
-        "-f".to_string(),
-        format!("{}/best", providers::youtube::YTDLP_AUDIO_FORMAT),
-        "-S".to_string(),
-        providers::youtube::StreamQuality::Best
-            .format_sort()
-            .to_string(),
-        "-x".to_string(),
-        "--audio-format".to_string(),
-        spec.audio_fmt.to_string(),
-        "--audio-quality".to_string(),
-        spec.bitrate.to_string(),
+    add(&[
+        "-f",
+        &format!("{}/best", providers::youtube::YTDLP_AUDIO_FORMAT),
+        "-S",
+        &providers::youtube::StreamQuality::Best.format_sort(),
+        "-x",
+        "--audio-format",
+        spec.audio_fmt,
+        "--audio-quality",
+        spec.bitrate,
     ]);
     // The app embeds the cover and writes the final tags: see `super::tags`. What yt-dlp writes is
     // left where that is not possible.
-    args.extend([
-        "--add-metadata".to_string(),
-        "-o".to_string(),
-        spec.output_template.to_string(),
-        "--print".to_string(),
-        AFTER_MOVE_PRINT.to_string(),
-        "--".to_string(),
-        spec.url.to_string(),
-    ]);
-
+    add(&["--add-metadata", "-o", spec.output_template]);
+    add(&["--print", AFTER_MOVE_PRINT, "--", spec.url]);
     args
 }
 
@@ -390,17 +344,21 @@ where
     Ok(serde_json::from_value(value).ok())
 }
 
+/// A song yt-dlp is through with.
+#[derive(Debug, Clone, PartialEq)]
+pub struct YtDlpDoneLine {
+    pub video_id: Option<String>,
+    pub source_url: Option<String>,
+    pub filepath: PathBuf,
+    pub info: Option<Box<YtDlpItemInfo>>,
+    /// As in [`ParsedProgress`]: a song already on disk has this line only.
+    pub listed_entries: Option<usize>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum YtDlpStdoutLine {
     Progress(ParsedProgress),
-    ItemDone {
-        video_id: Option<String>,
-        source_url: Option<String>,
-        filepath: PathBuf,
-        info: Option<Box<YtDlpItemInfo>>,
-        /// As in [`ParsedProgress`]: a song already on disk has this line only.
-        listed_entries: Option<usize>,
-    },
+    ItemDone(YtDlpDoneLine),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -410,12 +368,7 @@ pub struct YtDlpError {
 }
 
 fn clean_field(raw: &str) -> Option<&str> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed == "NA" || trimmed == "None" {
-        None
-    } else {
-        Some(trimmed)
-    }
+    Some(raw.trim()).filter(|text| !matches!(*text, "" | "NA" | "None"))
 }
 
 /// A field printed with `%(…)j`, or the text as it stands.
@@ -424,80 +377,62 @@ fn text_field(raw: &str) -> Option<String> {
     serde_json::from_str::<Option<String>>(raw).unwrap_or_else(|_| Some(raw.to_string()))
 }
 
-fn parse_percent(raw: &str) -> Option<f32> {
-    let s = clean_field(raw)?.trim_end_matches('%').trim();
-    let val = s.parse::<f32>().ok()?;
-    if val.is_finite() {
-        Some(val.clamp(0.0, 100.0))
-    } else {
-        None
-    }
+fn number_field(raw: &str) -> Option<f64> {
+    let number = clean_field(raw)?.trim_end_matches('%').trim().parse().ok();
+    number.filter(|number: &f64| number.is_finite() && *number >= 0.0)
 }
 
-fn parse_u64_field(raw: &str) -> Option<u64> {
-    let s = clean_field(raw)?;
-    if let Ok(v) = s.parse::<u64>() {
-        return Some(v);
-    }
-    let f = s.parse::<f64>().ok()?;
-    if f.is_finite() && f >= 0.0 {
-        Some(f.round() as u64)
-    } else {
-        None
-    }
-}
-
-fn parse_count(raw: &str) -> Option<usize> {
-    parse_u64_field(raw).map(|n| n as usize)
-}
-
-fn parse_f64_field(raw: &str) -> Option<f64> {
-    let val = clean_field(raw)?.parse::<f64>().ok()?;
-    if val.is_finite() && val >= 0.0 {
-        Some(val)
-    } else {
-        None
-    }
+fn count_field(raw: &str) -> Option<u64> {
+    number_field(raw).map(|number| number.round() as u64)
 }
 
 /// Parses one line of `yt-dlp` stdout produced by `--progress-template` or `--print after_move:`.
 pub fn parse_stdout_line(line: &str) -> Option<YtDlpStdoutLine> {
-    let trimmed = line.trim_end_matches(['\r', '\n']);
-    if let Some(rest) = trimmed.strip_prefix(PROGRESS_PREFIX) {
+    let line = line.trim_end_matches(['\r', '\n']);
+    if let Some(rest) = line.strip_prefix(PROGRESS_PREFIX) {
         let fields: Vec<&str> = rest.split('\t').collect();
-        if fields.len() < 7 {
+        let [
+            id,
+            title,
+            percent,
+            downloaded,
+            total,
+            speed,
+            eta,
+            listed @ ..,
+        ] = fields.as_slice()
+        else {
             return None;
-        }
+        };
         return Some(YtDlpStdoutLine::Progress(ParsedProgress {
-            video_id: clean_field(fields[0]).map(str::to_string),
-            title: text_field(fields[1]),
-            percent: parse_percent(fields[2]),
-            downloaded_bytes: parse_u64_field(fields[3]),
-            total_bytes: parse_u64_field(fields[4]),
-            speed_bytes_per_sec: parse_f64_field(fields[5]),
-            eta_seconds: parse_u64_field(fields[6]),
-            listed_entries: fields.get(7).and_then(|raw| parse_count(raw)),
+            video_id: clean_field(id).map(str::to_string),
+            title: text_field(title),
+            percent: number_field(percent).map(|percent| percent.min(100.0) as f32),
+            downloaded_bytes: count_field(downloaded),
+            total_bytes: count_field(total),
+            speed_bytes_per_sec: number_field(speed),
+            eta_seconds: count_field(eta),
+            listed_entries: listed_entries(listed),
         }));
     }
 
-    if let Some(rest) = trimmed.strip_prefix(DONE_PREFIX) {
-        let fields: Vec<&str> = rest.split('\t').collect();
-        if fields.len() < 3 {
-            return None;
-        }
-        let filepath = text_field(fields[2])?;
-        return Some(YtDlpStdoutLine::ItemDone {
-            video_id: clean_field(fields[0]).map(str::to_string),
-            source_url: clean_field(fields[1]).map(str::to_string),
-            filepath: PathBuf::from(filepath),
-            info: fields
-                .get(3)
-                .and_then(|json| serde_json::from_str(json).ok()),
-            listed_entries: fields.get(4).and_then(|raw| parse_count(raw)),
-        });
-    }
+    let fields: Vec<&str> = line.strip_prefix(DONE_PREFIX)?.split('\t').collect();
+    let [id, page, path, rest @ ..] = fields.as_slice() else {
+        return None;
+    };
+    Some(YtDlpStdoutLine::ItemDone(YtDlpDoneLine {
+        video_id: clean_field(id).map(str::to_string),
+        source_url: clean_field(page).map(str::to_string),
+        filepath: PathBuf::from(text_field(path)?),
+        info: rest
+            .first()
+            .and_then(|json| serde_json::from_str(json).ok()),
+        listed_entries: listed_entries(rest.get(1..).unwrap_or_default()),
+    }))
+}
 
-    None
+fn listed_entries(fields: &[&str]) -> Option<usize> {
+    count_field(fields.first()?).map(|count| count as usize)
 }
 
 /// Parses an `ERROR:` line of yt-dlp's stderr. It names a video as `[extractor] id: …`; errors about
@@ -509,15 +444,10 @@ pub fn parse_error_line(line: &str) -> Option<YtDlpError> {
         let (id, reason) = rest.split_once(": ")?;
         (!extractor.contains(':') && !id.contains(char::is_whitespace)).then_some((id, reason))
     });
-    Some(match named {
-        Some((id, reason)) => YtDlpError {
-            video_id: Some(id.to_string()),
-            message: reason.to_string(),
-        },
-        None => YtDlpError {
-            video_id: None,
-            message: message.to_string(),
-        },
+    let (video_id, message) = named.map_or((None, message), |(id, reason)| (Some(id), reason));
+    Some(YtDlpError {
+        video_id: video_id.map(str::to_string),
+        message: message.to_string(),
     })
 }
 

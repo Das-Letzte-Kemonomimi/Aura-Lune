@@ -28,9 +28,7 @@ pub fn screen_size() -> (u32, u32) {
 /// `None` means "show the original": it is not much larger than the screen, it is animated or a
 /// video, it is too large to process, or it cannot be read.
 pub fn wallpaper_variant(src: &Path, screen: (u32, u32)) -> Option<PathBuf> {
-    let path =
-        crate::commands::paths::ensure_readable(src, crate::commands::paths::BACKGROUND_EXTENSIONS)
-            .ok()?;
+    let path = ensure_readable(src, BACKGROUND_EXTENSIONS).ok()?;
     let meta = fs::metadata(&path).ok()?;
     let mtime = meta.modified().ok()?;
     let jpeg_path = thumbnail_disk_path(&path, &[screen.0, screen.1], meta.len(), mtime)?;

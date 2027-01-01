@@ -1,6 +1,4 @@
-mod common;
-
-use common::{MERGES, VOCAB};
+use crate::common::{MERGES, VOCAB};
 use sound_embed::Tokenizer;
 
 fn tokenizer() -> Tokenizer {

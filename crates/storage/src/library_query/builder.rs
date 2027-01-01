@@ -5,20 +5,59 @@ use super::{LibraryTrackQuery, QueryScope};
 use crate::sql_helpers::{FIRST_ARTIST, HAS_ARTIST};
 use crate::track_search::{append_search, escape_like};
 use serde::Serialize;
-use sqlx::Arguments;
-use sqlx::sqlite::SqliteArguments;
+use sqlx::sqlite::{Sqlite, SqliteArguments};
+use sqlx::{Arguments, Encode, Type};
 
-/// The `WHERE` clause of these lists when no other filter is set.
-pub(super) const HISTORY_ONLY: &str = "WHERE t.last_played_at > 0";
-
-pub(super) const TOP_PLAYED_ONLY: &str = "WHERE t.play_count > 0";
-
-pub(super) const TOP_RATED_ONLY: &str = "WHERE t.rating >= 4";
-
-pub(super) const HIGH_BPM_ONLY: &str = "WHERE t.bpm >= 130";
+/// The conditions of the lists that have an index of their own, see [`super::page_sql`].
+pub(super) const HISTORY: &str = "t.last_played_at > 0";
+pub(super) const TOP_PLAYED: &str = "t.play_count > 0";
+pub(super) const TOP_RATED: &str = "t.rating >= 4";
+pub(super) const HIGH_BPM: &str = "t.bpm >= 130";
 
 /// Year of a track: its own tag, else its album's.
 pub(super) const YEAR_SQL: &str = "COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0))";
+
+/// The conditions of a `WHERE` clause and the values of their `?`, in the same order.
+#[derive(Default)]
+pub(crate) struct Filters {
+    clauses: Vec<String>,
+    args: SqliteArguments,
+}
+
+impl Filters {
+    pub(crate) fn push(&mut self, clause: impl Into<String>) {
+        self.clauses.push(clause.into());
+    }
+
+    /// Adds a condition together with the values it compares with.
+    pub(crate) fn bind<'t, T>(
+        &mut self,
+        clause: impl Into<String>,
+        values: impl IntoIterator<Item = T>,
+    ) where
+        T: Encode<'t, Sqlite> + Type<Sqlite>,
+    {
+        self.push(clause);
+        for value in values {
+            let _ = self.args.add(value);
+        }
+    }
+}
+
+/// The text of a filter, `None` when it is not set.
+fn text(value: Option<&String>) -> Option<&str> {
+    value
+        .map(|text| text.trim())
+        .filter(|text| !text.is_empty())
+}
+
+pub(super) fn sort_dir(q: &LibraryTrackQuery) -> &'static str {
+    if q.sort_order.eq_ignore_ascii_case("desc") {
+        "DESC"
+    } else {
+        "ASC"
+    }
+}
 
 /// SQL for the group a track belongs to, as text.
 pub(super) fn group_key_sql(group_by: Option<&str>) -> Option<String> {
@@ -36,12 +75,7 @@ pub(super) fn where_sql(
     scope: &QueryScope,
     now_secs: i64,
 ) -> (String, SqliteArguments) {
-    let mut clauses: Vec<String> = Vec::new();
-    let mut args = SqliteArguments::default();
-    append_filters(&mut clauses, &mut args, q, scope, now_secs);
-    if clauses.is_empty() && !q.hide_duplicates {
-        return (String::new(), args);
-    }
+    let Filters { clauses, args } = filters(q, scope, now_secs);
     let filters = if clauses.is_empty() {
         String::new()
     } else {
@@ -73,154 +107,106 @@ pub(super) fn from_sql(parts: &[&str]) -> &'static str {
     }
 }
 
-pub(super) fn append_filters(
-    clauses: &mut Vec<String>,
-    args: &mut SqliteArguments,
-    q: &LibraryTrackQuery,
-    scope: &QueryScope,
-    now_secs: i64,
-) {
-    if let Some(fmt) = q
-        .format_filter
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "all")
-    {
-        match fmt.to_ascii_lowercase().as_str() {
-            "lossless" => {
-                clauses.push(
-                    "(t.format LIKE '%flac%' OR t.format LIKE '%wav%' OR t.format LIKE '%alac%' OR t.bit_depth >= 16)".to_string(),
-                );
-            }
-            other => {
-                clauses.push("t.format LIKE ? ESCAPE '\\'".to_string());
-                let _ = args.add(escape_like(other));
-            }
-        }
+fn filters(q: &LibraryTrackQuery, scope: &QueryScope, now_secs: i64) -> Filters {
+    let mut filters = Filters::default();
+    match text(q.format_filter.as_ref()) {
+        None | Some("all") => {}
+        Some(format) if format.eq_ignore_ascii_case("lossless") => filters.push(
+            "(t.format LIKE '%flac%' OR t.format LIKE '%wav%' OR t.format LIKE '%alac%' \
+             OR t.bit_depth >= 16)",
+        ),
+        Some(format) => filters.bind("t.format LIKE ? ESCAPE '\\'", [escape_like(format)]),
     }
 
     if let Some(ids) = &scope.smart_ids {
-        clauses.push("t.id IN (SELECT value FROM json_each(?))".to_string());
-        let _ = args.add(json_array(ids));
-    } else if let Some(smart) = q
-        .smart_filter
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "all")
-    {
-        match smart {
-            "favorites" => clauses.push("t.is_favorite = 1".to_string()),
-            "history" => clauses.push("t.last_played_at > 0".to_string()),
-            "top_played" => clauses.push("t.play_count > 0".to_string()),
-            "hires" => clauses.push("(t.bit_depth >= 24 OR t.sample_rate >= 88200)".to_string()),
-            "forgotten" => {
-                clauses.push(format!(
-                    "(t.play_count >= {FORGOTTEN_MIN_PLAYS} AND (t.last_played_at IS NULL OR t.last_played_at = 0 OR (? - t.last_played_at) >= {FORGOTTEN_MIN_AGE_SECS}))"
-                ));
-                let _ = args.add(now_secs);
-            }
-            "high_bpm" => clauses.push("t.bpm >= 130".to_string()),
-            "top_rated" => clauses.push("t.rating >= 4".to_string()),
-            "downloaded" => clauses.push("t.source = 'ytdlp'".to_string()),
-            _ => {}
-        }
+        filters.bind(listed("t.id"), [json_array(ids)]);
+    } else {
+        append_smart_filter(&mut filters, text(q.smart_filter.as_ref()), now_secs);
     }
 
-    if let Some(ff) = q
-        .facet_format
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        clauses.push("t.format = ? COLLATE NOCASE".to_string());
-        let _ = args.add(ff.to_string());
+    if let Some(format) = text(q.facet_format.as_ref()) {
+        filters.bind("t.format = ? COLLATE NOCASE", [format.to_string()]);
     }
-    if let Some(fa) = q
-        .facet_artist
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        clauses.push(HAS_ARTIST.to_string());
-        let _ = args.add(fa.to_string());
-        let _ = args.add(fa.to_string());
+    if let Some(artist) = text(q.facet_artist.as_ref()) {
+        filters.bind(HAS_ARTIST, [artist.to_string(), artist.to_string()]);
     }
-    if let Some(fc) = q
-        .facet_composer
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        clauses.push(semicolon_tag_match_sql("t.composer"));
-        let _ = args.add(escape_like(&format!(";{fc};")));
+    for (column, tag) in [
+        ("t.composer", &q.facet_composer),
+        ("t.genre", &q.facet_genre),
+    ] {
+        if let Some(tag) = text(tag.as_ref()) {
+            filters.bind(
+                semicolon_tag_match_sql(column),
+                [escape_like(&format!(";{tag};"))],
+            );
+        }
     }
     if let Some(album_id) = q.facet_album_id {
-        clauses.push("t.album_id = ?".to_string());
-        let _ = args.add(album_id);
-    }
-    if let Some(genre) = q
-        .facet_genre
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        clauses.push(semicolon_tag_match_sql("t.genre"));
-        let _ = args.add(escape_like(&format!(";{genre};")));
+        filters.bind("t.album_id = ?", [album_id]);
     }
     if let Some(decade) = q.decade {
-        clauses.push(format!("{YEAR_SQL} BETWEEN ? AND ?"));
-        let _ = args.add(decade);
-        let _ = args.add(decade + 9);
+        filters.bind(format!("{YEAR_SQL} BETWEEN ? AND ?"), [decade, decade + 9]);
     }
-    if let Some(min_rating) = q.min_rating.filter(|r| *r > 0) {
-        clauses.push("t.rating >= ?".to_string());
-        let _ = args.add(min_rating);
+    if let Some(min_rating) = q.min_rating.filter(|rating| *rating > 0) {
+        filters.bind("t.rating >= ?", [min_rating]);
     }
     // A track without a tempo is outside every range, also one that only has an upper end.
     if q.min_bpm.is_some() || q.max_bpm.is_some() {
-        clauses.push("t.bpm > 0".to_string());
+        filters.push("t.bpm > 0");
     }
     if let Some(min_bpm) = q.min_bpm {
-        clauses.push("t.bpm >= ?".to_string());
-        let _ = args.add(min_bpm);
+        filters.bind("t.bpm >= ?", [min_bpm]);
     }
     if let Some(max_bpm) = q.max_bpm {
-        clauses.push("t.bpm < ?".to_string());
-        let _ = args.add(max_bpm);
+        filters.bind("t.bpm < ?", [max_bpm]);
     }
     if let Some(spellings) = &scope.key_spellings {
-        if spellings.is_empty() {
-            clauses.push("1 = 0".to_string());
-        } else {
-            let placeholders = vec!["?"; spellings.len()].join(", ");
-            clauses.push(format!("t.initial_key IN ({placeholders})"));
-            for spelling in spellings {
-                let _ = args.add(spelling.clone());
-            }
-        }
+        filters.bind(listed("t.initial_key"), [json_array(spellings)]);
     }
-    if let (Some(key_sql), Some(group_key)) =
-        (group_key_sql(q.group_by.as_deref()), q.group_key.as_deref())
-    {
-        clauses.push(format!("{key_sql} = ?"));
-        let _ = args.add(group_key.to_string());
+    if let (Some(key_sql), Some(group)) = (group_key_sql(q.group_by.as_deref()), &q.group_key) {
+        filters.bind(format!("{key_sql} = ?"), [group.clone()]);
     }
+    if let Some(search) = text(q.search.as_ref()) {
+        append_search(&mut filters, search);
+    }
+    filters
+}
 
-    if let Some(search) = q.search.as_deref() {
-        append_search(clauses, args, search);
+fn append_smart_filter(filters: &mut Filters, smart_filter: Option<&str>, now_secs: i64) {
+    match smart_filter {
+        Some("favorites") => filters.push("t.is_favorite = 1"),
+        Some("history") => filters.push(HISTORY),
+        Some("top_played") => filters.push(TOP_PLAYED),
+        Some("hires") => filters.push("(t.bit_depth >= 24 OR t.sample_rate >= 88200)"),
+        Some("forgotten") => filters.bind(
+            format!(
+                "(t.play_count >= {FORGOTTEN_MIN_PLAYS} AND (t.last_played_at IS NULL \
+                 OR t.last_played_at = 0 OR (? - t.last_played_at) >= {FORGOTTEN_MIN_AGE_SECS}))"
+            ),
+            [now_secs],
+        ),
+        Some("high_bpm") => filters.push(HIGH_BPM),
+        Some("top_rated") => filters.push(TOP_RATED),
+        Some("downloaded") => filters.push("t.source = 'ytdlp'"),
+        _ => {}
     }
 }
 
 /// Matches a single semicolon-delimited tag token, normalizing leading/trailing whitespace and
 /// spaces on either side of `;` so tags like `" Rock ;  Pop "` match the same tokens as
 /// `domain::genre::split_genres` gives.
-pub(super) fn semicolon_tag_match_sql(col: &str) -> String {
+fn semicolon_tag_match_sql(col: &str) -> String {
     format!(
-        "(';' || REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE({col}, '')), ' ;', ';'), ' ;', ';'), '; ', ';'), '; ', ';') || ';') LIKE ? ESCAPE '\\'"
+        "(';' || REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE({col}, '')), \
+         ' ;', ';'), ' ;', ';'), '; ', ';'), '; ', ';') || ';') LIKE ? ESCAPE '\\'"
     )
 }
 
-/// A JSON array for `json_each`.
+/// Whether `column` has one of the values of the [`json_array`] bound to it.
+pub(super) fn listed(column: &str) -> String {
+    format!("{column} IN (SELECT value FROM json_each(?))")
+}
+
 pub(super) fn json_array<T: Serialize>(items: &[T]) -> String {
     serde_json::to_string(items).unwrap_or_else(|_| "[]".to_string())
 }
@@ -246,163 +232,93 @@ pub(super) fn order_by_sql(
 
 /// Orders by `column` with the tracks that have no value (NULL or 0) last. Descending they are last
 /// by themselves, and without a condition in front SQLite can read the rows from an index.
-pub(super) fn unset_last(column: &str, dir: &str) -> String {
+fn unset_last(column: &str, dir: &str) -> String {
     if dir == "DESC" {
         return format!("{column} DESC");
     }
     format!("({column} IS NULL OR {column} <= 0) ASC, {column} ASC")
 }
 
-pub(super) fn camelot_rank_case_sql(ranks: &[(String, i64)]) -> Option<String> {
+/// Orders by a text `column` with the tracks that have none last, in either direction.
+fn empty_last(column: &str, dir: &str) -> String {
+    format!("({column} IS NULL OR TRIM({column}) = '') ASC, {column} COLLATE NOCASE {dir}")
+}
+
+/// Around the Camelot wheel, then the tags that name no key.
+fn key_order(ranks: &[(String, i64)], dir: &str) -> String {
+    let other = empty_last("t.initial_key", dir);
     if ranks.is_empty() {
-        return None;
+        return other;
     }
-    let mut sql = String::from("CASE t.initial_key");
-    for (spelling, rank) in ranks {
-        let escaped = spelling.replace('\'', "''");
-        sql.push_str(&format!(" WHEN '{escaped}' THEN {rank}"));
-    }
-    sql.push_str(" END");
-    Some(sql)
+    let cases: String = ranks
+        .iter()
+        .map(|(spelling, rank)| format!(" WHEN '{}' THEN {rank}", spelling.replace('\'', "''")))
+        .collect();
+    let rank = format!("CASE t.initial_key{cases} END");
+    format!("({rank} IS NULL) ASC, {rank} {dir}, {other}")
 }
 
-pub(super) fn track_order_sql(
-    q: &LibraryTrackQuery,
-    scope: &QueryScope,
-) -> (String, Option<&'static str>) {
-    let dir = if q.sort_order.eq_ignore_ascii_case("desc") {
-        "DESC"
-    } else {
-        "ASC"
+/// The order of the tracks inside a group or a list: the sort field, then the running order.
+fn track_order_sql(q: &LibraryTrackQuery, scope: &QueryScope) -> (String, Option<&'static str>) {
+    const RUNNING_ORDER: &str = "COALESCE(NULLIF(TRIM(t.album_artist), ''), a.album_artist, '') COLLATE NOCASE ASC, \
+         COALESCE(a.title, '') COLLATE NOCASE ASC, COALESCE(t.disc_no, 0) ASC, \
+         COALESCE(t.track_no, 0) ASC, t.title COLLATE NOCASE ASC, t.id ASC";
+    const ALBUM_ARTIST: &str =
+        "COALESCE(NULLIF(TRIM(t.album_artist), ''), NULLIF(TRIM(a.album_artist), ''))";
+
+    let dir = sort_dir(q);
+    let best_first = if dir == "DESC" { "ASC" } else { "DESC" };
+    let is_grouped = group_key_sql(q.group_by.as_deref()).is_some();
+    let order = match (q.sort_field.trim(), q.smart_filter.as_deref()) {
+        ("" | "default", Some("history")) => format!("t.last_played_at {best_first}"),
+        ("" | "default", Some("top_played")) => format!("t.play_count {best_first}"),
+        ("" | "default", Some("top_rated")) => format!("t.rating {best_first}"),
+        ("" | "default", Some("high_bpm")) => format!("t.bpm {best_first}"),
+        // Inside a group, the default order is the running order of its albums.
+        ("" | "default", _) if is_grouped => return (RUNNING_ORDER.to_string(), None),
+        ("title", _) => {
+            let order = format!("t.title COLLATE NOCASE {dir}, {RUNNING_ORDER}");
+            return (order, Some("t.title"));
+        }
+        ("artist", _) => {
+            let order = format!("t.artist COLLATE NOCASE {dir}, {RUNNING_ORDER}");
+            return (order, Some("t.artist"));
+        }
+        ("album", _) => empty_last("a.title", dir),
+        ("album_artist", _) => {
+            format!("({ALBUM_ARTIST} IS NULL) ASC, {ALBUM_ARTIST} COLLATE NOCASE {dir}")
+        }
+        ("genre", _) => empty_last("t.genre", dir),
+        ("composer", _) => empty_last("t.composer", dir),
+        ("year", _) => format!("({YEAR_SQL} IS NULL) ASC, {YEAR_SQL} {dir}"),
+        ("track_no", _) => format!(
+            "(t.track_no IS NULL) ASC, COALESCE(t.disc_no, 0) {dir}, COALESCE(t.track_no, 0) {dir}"
+        ),
+        ("duration", _) => format!("t.duration_ms {dir}"),
+        ("format", _) => format!("t.format COLLATE NOCASE {dir}"),
+        ("quality", _) => format!(
+            "COALESCE(t.bit_depth, 0) {dir}, t.sample_rate {dir}, t.format COLLATE NOCASE {dir}"
+        ),
+        ("bitrate", _) => format!(
+            "(t.file_size <= 0 OR t.duration_ms <= 0) ASC, \
+             (CAST(t.file_size AS REAL) * 8.0 / NULLIF(t.duration_ms, 0)) {dir}"
+        ),
+        ("bpm", _) => unset_last("t.bpm", dir),
+        ("key", _) => key_order(&scope.key_ranks, dir),
+        ("plays", _) => format!("t.play_count {dir}"),
+        ("play_time", _) => format!("COALESCE(t.total_play_time_ms, 0) {dir}"),
+        ("last_played", _) => unset_last("t.last_played_at", dir),
+        ("rating", _) => unset_last("t.rating", dir),
+        ("added", _) => format!("t.added_at {dir}"),
+        ("date", _) => format!("t.modified_time {dir}"),
+        ("file_size", _) => format!("t.file_size {dir}"),
+        _ => {
+            let library_order = format!(
+                "t.artist COLLATE NOCASE {dir}, t.album_id {dir}, t.track_no {dir}, \
+                 t.title COLLATE NOCASE {dir}, t.id {dir}"
+            );
+            return (library_order, Some("t.artist"));
+        }
     };
-    let tie = "COALESCE(NULLIF(TRIM(t.album_artist), ''), a.album_artist, '') COLLATE NOCASE ASC, COALESCE(a.title, '') COLLATE NOCASE ASC, COALESCE(t.disc_no, 0) ASC, COALESCE(t.track_no, 0) ASC, t.title COLLATE NOCASE ASC, t.id ASC";
-    let field = q.sort_field.trim();
-    if field.is_empty() || field == "default" {
-        match q.smart_filter.as_deref() {
-            Some("history") => {
-                return (
-                    format!("t.last_played_at {}, {tie}", flip_dir(dir, true)),
-                    None,
-                );
-            }
-            Some("top_played") => {
-                return (format!("t.play_count {}, {tie}", flip_dir(dir, true)), None);
-            }
-            Some("top_rated") => {
-                return (format!("t.rating {}, {tie}", flip_dir(dir, true)), None);
-            }
-            Some("high_bpm") => {
-                return (format!("t.bpm {}, {tie}", flip_dir(dir, true)), None);
-            }
-            // Inside a group, the default order is the running order of its albums.
-            _ if group_key_sql(q.group_by.as_deref()).is_some() => return (tie.to_string(), None),
-            _ => {
-                return (
-                    format!(
-                        "t.artist COLLATE NOCASE {dir}, t.album_id {dir}, t.track_no {dir}, t.title COLLATE NOCASE {dir}, t.id {dir}"
-                    ),
-                    Some("t.artist"),
-                );
-            }
-        }
-    }
-
-    match field {
-        "title" => (
-            format!("t.title COLLATE NOCASE {dir}, {tie}"),
-            Some("t.title"),
-        ),
-        "artist" => (
-            format!("t.artist COLLATE NOCASE {dir}, {tie}"),
-            Some("t.artist"),
-        ),
-        "album" => (
-            format!(
-                "(a.title IS NULL OR TRIM(a.title) = '') ASC, a.title COLLATE NOCASE {dir}, {tie}"
-            ),
-            None,
-        ),
-        "album_artist" => (
-            format!(
-                "(COALESCE(NULLIF(TRIM(t.album_artist), ''), NULLIF(TRIM(a.album_artist), '')) IS NULL) ASC, COALESCE(NULLIF(TRIM(t.album_artist), ''), a.album_artist) COLLATE NOCASE {dir}, {tie}"
-            ),
-            None,
-        ),
-        "genre" => (
-            format!(
-                "(t.genre IS NULL OR TRIM(t.genre) = '') ASC, t.genre COLLATE NOCASE {dir}, {tie}"
-            ),
-            None,
-        ),
-        "composer" => (
-            format!(
-                "(t.composer IS NULL OR TRIM(t.composer) = '') ASC, t.composer COLLATE NOCASE {dir}, {tie}"
-            ),
-            None,
-        ),
-        "year" => (
-            format!("({YEAR_SQL} IS NULL) ASC, {YEAR_SQL} {dir}, {tie}"),
-            None,
-        ),
-        "track_no" => (
-            format!(
-                "(t.track_no IS NULL) ASC, COALESCE(t.disc_no, 0) {dir}, COALESCE(t.track_no, 0) {dir}, {tie}"
-            ),
-            None,
-        ),
-        "duration" => (format!("t.duration_ms {dir}, {tie}"), None),
-        "format" => (format!("t.format COLLATE NOCASE {dir}, {tie}"), None),
-        "quality" => (
-            format!(
-                "COALESCE(t.bit_depth, 0) {dir}, t.sample_rate {dir}, t.format COLLATE NOCASE {dir}, {tie}"
-            ),
-            None,
-        ),
-        "bitrate" => (
-            format!(
-                "(t.file_size <= 0 OR t.duration_ms <= 0) ASC, (CAST(t.file_size AS REAL) * 8.0 / NULLIF(t.duration_ms, 0)) {dir}, {tie}"
-            ),
-            None,
-        ),
-        "bpm" => (format!("{}, {tie}", unset_last("t.bpm", dir)), None),
-        "key" => {
-            let expr = match camelot_rank_case_sql(&scope.key_ranks) {
-                Some(rank_sql) => format!(
-                    "({rank_sql} IS NULL) ASC, {rank_sql} {dir}, (t.initial_key IS NULL OR TRIM(t.initial_key) = '') ASC, t.initial_key COLLATE NOCASE {dir}, {tie}"
-                ),
-                None => format!(
-                    "(t.initial_key IS NULL OR TRIM(t.initial_key) = '') ASC, t.initial_key COLLATE NOCASE {dir}, {tie}"
-                ),
-            };
-            (expr, None)
-        }
-        "plays" => (format!("t.play_count {dir}, {tie}"), None),
-        "play_time" => (
-            format!("COALESCE(t.total_play_time_ms, 0) {dir}, {tie}"),
-            None,
-        ),
-        "last_played" => (
-            format!("{}, {tie}", unset_last("t.last_played_at", dir)),
-            None,
-        ),
-        "rating" => (format!("{}, {tie}", unset_last("t.rating", dir)), None),
-        "added" => (format!("t.added_at {dir}, {tie}"), None),
-        "date" => (format!("t.modified_time {dir}, {tie}"), None),
-        "file_size" => (format!("t.file_size {dir}, {tie}"), None),
-        _ => (
-            format!(
-                "t.artist COLLATE NOCASE {dir}, t.album_id {dir}, t.track_no {dir}, t.title COLLATE NOCASE {dir}, t.id {dir}"
-            ),
-            Some("t.artist"),
-        ),
-    }
-}
-
-pub(super) fn flip_dir(dir: &str, default_desc: bool) -> &'static str {
-    let is_desc = dir == "DESC";
-    if default_desc ^ is_desc {
-        "DESC"
-    } else {
-        "ASC"
-    }
+    (format!("{order}, {RUNNING_ORDER}"), None)
 }

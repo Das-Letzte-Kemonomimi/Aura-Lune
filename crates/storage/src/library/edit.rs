@@ -1,11 +1,8 @@
 //! Changes to tracks that are already in the library, and their removal.
 
-use crate::sql_helpers::{
-    SQLITE_IN_CHUNK, in_placeholders, prune_empty_album_conn, prune_empty_albums_conn,
-};
+use crate::sql_helpers::{delete_tracks_conn, prune_empty_albums_conn};
 use crate::{Database, StorageError, TrackMetadataUpdate};
 use domain::album_grouping::UNKNOWN_ALBUM;
-use std::collections::HashSet;
 
 impl Database {
     /// Updates a track's detected or manually set BPM and musical key.
@@ -59,21 +56,7 @@ impl Database {
     /// Removes a track record from the database (e.g. during deduplication) and
     /// prunes its album if no tracks remain in it.
     pub async fn delete_track(&self, track_id: i64) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin().await?;
-        let album_id: Option<i64> =
-            sqlx::query_scalar("SELECT album_id FROM tracks WHERE id = ?1 LIMIT 1;")
-                .bind(track_id)
-                .fetch_optional(&mut *tx)
-                .await?
-                .flatten();
-        sqlx::query("DELETE FROM tracks WHERE id = ?1;")
-            .bind(track_id)
-            .execute(&mut *tx)
-            .await?;
-        if let Some(aid) = album_id {
-            prune_empty_album_conn(&mut tx, aid).await?;
-        }
-        tx.commit().await?;
+        self.delete_tracks_by_ids(&[track_id]).await?;
         Ok(())
     }
 
@@ -91,31 +74,11 @@ impl Database {
         Ok(())
     }
 
-    /// Deletes tracks by `(track_id, album_id)` in chunked statements inside one transaction
-    /// and prunes any touched albums that become empty.
-    pub async fn delete_tracks_by_ids(
-        &self,
-        entries: &[(i64, Option<i64>)],
-    ) -> Result<usize, StorageError> {
-        if entries.is_empty() {
-            return Ok(0);
-        }
-
-        let stale_ids: Vec<i64> = entries.iter().map(|(id, _)| *id).collect();
-        let touched_albums: HashSet<i64> = entries.iter().filter_map(|(_, aid)| *aid).collect();
-
-        let mut tx = self.pool.begin().await?;
-        let mut removed = 0usize;
-        for chunk in stale_ids.chunks(SQLITE_IN_CHUNK) {
-            let placeholders = in_placeholders(chunk.len());
-            let sql = format!("DELETE FROM tracks WHERE id IN ({placeholders});");
-            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
-            for id in chunk {
-                query = query.bind(id);
-            }
-            removed += query.execute(&mut *tx).await?.rows_affected() as usize;
-        }
-        prune_empty_albums_conn(&mut tx, &Vec::from_iter(touched_albums)).await?;
+    /// Deletes tracks in one transaction and prunes the albums that become empty. Returns how many
+    /// were deleted.
+    pub async fn delete_tracks_by_ids(&self, track_ids: &[i64]) -> Result<usize, StorageError> {
+        let mut tx = self.begin_write().await?;
+        let removed = delete_tracks_conn(&mut tx, track_ids).await?;
         tx.commit().await?;
         Ok(removed)
     }
@@ -137,7 +100,7 @@ impl Database {
             genre,
             composer,
         } = *update;
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         let old_album_id: Option<i64> =
             sqlx::query_scalar("SELECT album_id FROM tracks WHERE id = ?1 LIMIT 1;")
                 .bind(track_id)
@@ -187,7 +150,7 @@ impl Database {
         if let Some(old_aid) = old_album_id
             && old_aid != album_id
         {
-            prune_empty_album_conn(&mut tx, old_aid).await?;
+            prune_empty_albums_conn(&mut tx, &[old_aid]).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -201,26 +164,15 @@ impl Database {
         source: &str,
         source_url: Option<&str>,
     ) -> Result<u64, StorageError> {
-        if paths.is_empty() {
-            return Ok(0);
-        }
-
-        let mut tx = self.pool.begin().await?;
-        let mut updated = 0u64;
-        for chunk in paths.chunks(SQLITE_IN_CHUNK) {
-            let placeholders = in_placeholders(chunk.len());
-            let sql = format!(
-                "UPDATE tracks SET source = ?, source_url = COALESCE(?, source_url) WHERE path IN ({placeholders});"
-            );
-            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql))
-                .bind(source)
-                .bind(source_url);
-            for path in chunk {
-                query = query.bind(path);
-            }
-            updated += query.execute(&mut *tx).await?.rows_affected();
-        }
-        tx.commit().await?;
-        Ok(updated)
+        let updated = sqlx::query(
+            "UPDATE tracks SET source = ?1, source_url = COALESCE(?2, source_url)
+             WHERE path IN (SELECT value FROM json_each(?3));",
+        )
+        .bind(source)
+        .bind(source_url)
+        .bind(serde_json::to_string(paths)?)
+        .execute(&self.pool)
+        .await?;
+        Ok(updated.rows_affected())
     }
 }

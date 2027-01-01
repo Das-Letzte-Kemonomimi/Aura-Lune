@@ -1,22 +1,14 @@
 //! Keeps the cover shown on Discord in step with the library.
 
 use super::*;
-use crate::commands::playback::parse_discord_metadata_keys;
+use crate::commands::playback::{cover_key, parse_discord_metadata_keys};
 
 fn push_discord_track_cover(state: &AppState, art_url: Option<String>) {
     let Some(discord) = &state.integrations.discord_rpc else {
         return;
     };
-    let dur = state
-        .engine
-        .duration()
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    let pos = state
-        .engine
-        .position()
-        .map(|p| p.as_millis() as u64)
-        .unwrap_or(0);
+    let dur = state.engine.duration().map_or(0, |d| d.as_millis() as u64);
+    let pos = state.engine.position().map_or(0, |p| p.as_millis() as u64);
     let Some(item) = state.engine.with_queue(|q| q.current_item().cloned()) else {
         return;
     };
@@ -68,59 +60,26 @@ fn is_current_discord_album(
     })
 }
 
-/// Updates Discord RPC and cover cache when a cover is applied.
-pub fn sync_cover_to_discord_cache(
+/// Forgets the cached cover of an album and keeps `url` instead, if given. Shows it, or none, when
+/// the album is the current one.
+pub fn replace_discord_cover(
     state: &AppState,
     album_id: Option<i64>,
-    artist: Option<&str>,
-    album_title: Option<&str>,
-    cover_url_or_data: &str,
+    artist: &str,
+    album: &str,
+    url: Option<&str>,
 ) {
-    let (Some(art), Some(alb)) = (artist, album_title) else {
-        return;
-    };
-
-    let cache_key = format!(
-        "{}---{}",
-        art.trim().to_lowercase(),
-        alb.trim().to_lowercase()
-    );
-
-    if cover_url_or_data.starts_with("http://") || cover_url_or_data.starts_with("https://") {
-        // Asked before the old entries, which tell whose album is playing, are dropped.
-        let is_current = is_current_discord_album(state, album_id, art, alb);
-        {
-            let mut cache = state.integrations.discord_covers.write_safe();
-            cache.remove_album_and_key(album_id, &cache_key);
-            cache.insert_album_and_key(album_id, &cache_key, cover_url_or_data);
-        }
-        if is_current {
-            push_discord_track_cover(state, Some(cover_url_or_data.to_string()));
+    let cache_key = cover_key(artist, album);
+    // Asked before the old entries, which tell whose album is playing, are dropped.
+    let is_current = is_current_discord_album(state, album_id, artist, album);
+    {
+        let mut cache = state.integrations.discord_covers.write_safe();
+        cache.remove_album_and_key(album_id, &cache_key);
+        if let Some(url) = url {
+            cache.insert_album_and_key(album_id, &cache_key, url);
         }
     }
-}
-
-pub(super) fn clear_discord_cover_cache(
-    state: &AppState,
-    album_id: Option<i64>,
-    artist: Option<&str>,
-    album_title: Option<&str>,
-) {
-    let (Some(art), Some(alb)) = (artist, album_title) else {
-        return;
-    };
-    let cache_key = format!(
-        "{}---{}",
-        art.trim().to_lowercase(),
-        alb.trim().to_lowercase()
-    );
-    let is_current = is_current_discord_album(state, album_id, art, alb);
-    state
-        .integrations
-        .discord_covers
-        .write_safe()
-        .remove_album_and_key(album_id, &cache_key);
     if is_current {
-        push_discord_track_cover(state, None);
+        push_discord_track_cover(state, url.map(str::to_string));
     }
 }

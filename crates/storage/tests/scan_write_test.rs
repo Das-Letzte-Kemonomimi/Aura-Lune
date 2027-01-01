@@ -65,10 +65,7 @@ async fn a_scan_survives_an_album_deleted_between_batches() {
         .save_scanned_tracks(&[scanned(1, "Gone"), scanned(2, "Kept")], &mut cache)
         .await
         .unwrap();
-    let gone = album_of(&db, ids[0]).await;
-    db.delete_tracks_by_ids(&[(ids[0], Some(gone.id))])
-        .await
-        .unwrap();
+    db.delete_tracks_by_ids(&[ids[0]]).await.unwrap();
     assert_eq!(db.list_albums().await.unwrap().len(), 1);
 
     let ids = db

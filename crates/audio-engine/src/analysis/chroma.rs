@@ -8,9 +8,9 @@ use crate::fft::{Transform, forward_f32, hann_window};
 use std::f64::consts::PI;
 
 /// STFT window size (≈186 ms at 22.05 kHz).
-pub const CHROMA_FFT_SIZE: usize = 4096;
+const CHROMA_FFT_SIZE: usize = 4096;
 /// STFT hop (50% overlap).
-pub const CHROMA_HOP: usize = 2048;
+const CHROMA_HOP: usize = 2048;
 /// Lowest note considered (MIDI 38 = D2); below it the FFT resolution is too coarse.
 const MIDI_LOW: f64 = 38.0;
 /// Highest note considered (MIDI 96 = C7).
@@ -33,69 +33,55 @@ const MIN_CHROMA_NORM: f64 = 1e-5;
 type Peak = (f64, f64);
 
 /// Peaks of one frame together with its pre-window energy (RMS).
-#[derive(Debug, Clone, Default)]
-pub(super) struct FramePeaks {
-    pub rms: f64,
-    pub peaks: Vec<Peak>,
+struct FramePeaks {
+    rms: f64,
+    peaks: Vec<Peak>,
 }
 
 /// Single-frame analyser that reuses its FFT buffers.
-pub(super) struct PeakAnalyzer {
-    size: usize,
+struct PeakAnalyzer {
     window: Vec<f32>,
     fft: Transform<f32>,
     mags: Vec<f32>,
 }
 
 impl PeakAnalyzer {
-    /// `size`: FFT size (power of two), `win_len`: Hann window length (≤ `size`).
-    pub(super) fn new(size: usize, win_len: usize) -> Self {
-        let win_len = win_len.clamp(2, size);
+    fn new() -> Self {
         Self {
-            size,
-            window: hann_window(win_len),
-            fft: forward_f32(size),
-            mags: vec![0.0; size / 2],
+            window: hann_window(CHROMA_FFT_SIZE),
+            fft: forward_f32(CHROMA_FFT_SIZE),
+            mags: vec![0.0; CHROMA_FFT_SIZE / 2],
         }
     }
 
-    pub(super) fn analyze(&mut self, frame: &[f32], sample_rate: f64) -> FramePeaks {
-        let n = frame.len().min(self.window.len());
-        if n < 2 {
-            return FramePeaks::default();
-        }
-        let rms = (frame[..n]
-            .iter()
-            .map(|&s| (s as f64) * (s as f64))
-            .sum::<f64>()
-            / n as f64)
-            .sqrt();
+    /// Analyses a frame of [`CHROMA_FFT_SIZE`] samples.
+    fn analyze(&mut self, frame: &[f32], sample_rate: f64) -> FramePeaks {
+        let energy: f64 = frame.iter().map(|&s| (s as f64) * (s as f64)).sum();
+        let rms = (energy / frame.len() as f64).sqrt();
 
-        self.fft.load_windowed(&frame[..n], &self.window);
+        self.fft.load_windowed(frame, &self.window);
         self.fft.run();
-        let half = self.size / 2;
         for (mag, bin) in self.mags.iter_mut().zip(&self.fft.buffer) {
             *mag = bin.norm_sqr().sqrt();
         }
+        let mut peaks = self.peaks(sample_rate / CHROMA_FFT_SIZE as f64);
+        suppress_harmonics(&mut peaks);
+        FramePeaks { rms, peaks }
+    }
 
-        let bin_hz = sample_rate / self.size as f64;
+    /// The peaks of the current spectrum, lowest first.
+    fn peaks(&self, bin_hz: f64) -> Vec<Peak> {
         let k_min = ((midi_to_hz(MIDI_LOW) / bin_hz).floor() as usize).max(2);
-        let k_max = ((midi_to_hz(MIDI_HIGH) / bin_hz).ceil() as usize).min(half.saturating_sub(2));
+        let k_max = ((midi_to_hz(MIDI_HIGH) / bin_hz).ceil() as usize).min(self.mags.len() - 2);
         if k_min >= k_max {
-            return FramePeaks {
-                rms,
-                peaks: Vec::new(),
-            };
+            return Vec::new();
         }
         let max_mag = self.mags[k_min..=k_max]
             .iter()
             .copied()
             .fold(0.0f32, f32::max);
         if max_mag < 1e-9 {
-            return FramePeaks {
-                rms,
-                peaks: Vec::new(),
-            };
+            return Vec::new();
         }
 
         let mut peaks: Vec<Peak> = Vec::new();
@@ -124,12 +110,11 @@ impl PeakAnalyzer {
                 (1.0 + LOG_COMPRESSION_GAMMA * (m / max_mag) as f64).ln() * register_weight(midi);
             peaks.push((midi, weight));
         }
-        suppress_harmonics(&mut peaks);
-        FramePeaks { rms, peaks }
+        peaks
     }
 }
 
-fn midi_to_hz(midi: f64) -> f64 {
+pub(super) fn midi_to_hz(midi: f64) -> f64 {
     440.0 * 2.0f64.powf((midi - 69.0) / 12.0)
 }
 
@@ -165,7 +150,7 @@ fn suppress_harmonics(peaks: &mut [Peak]) {
         }
         for (offset, beta) in PARTIALS {
             let target = midi + offset;
-            for peak in peaks[i + 1..].iter_mut() {
+            for peak in &mut peaks[i + 1..] {
                 if peak.0 > target + TOLERANCE {
                     break;
                 }
@@ -179,7 +164,7 @@ fn suppress_harmonics(peaks: &mut [Peak]) {
 
 /// Global detuning (in semitones, `[-0.5, 0.5]`) as a weighted circular mean of the peaks'
 /// deviations from the nearest semitone.
-pub(super) fn estimate_tuning<'a>(frames: impl IntoIterator<Item = &'a FramePeaks>) -> f64 {
+fn estimate_tuning(frames: &[FramePeaks]) -> f64 {
     let (mut sin_sum, mut cos_sum) = (0.0f64, 0.0f64);
     for frame in frames {
         for &(midi, weight) in &frame.peaks {
@@ -198,7 +183,7 @@ pub(super) fn estimate_tuning<'a>(frames: impl IntoIterator<Item = &'a FramePeak
 }
 
 /// Builds an unnormalised chroma vector from the peaks after tuning correction.
-pub(super) fn chroma_from_peaks(peaks: &[Peak], tuning: f64) -> [f64; 12] {
+fn chroma_from_peaks(peaks: &[Peak], tuning: f64) -> [f64; 12] {
     let mut chroma = [0.0f64; 12];
     for &(midi, weight) in peaks {
         let pitch_class = ((midi - tuning).round() as i64).rem_euclid(12) as usize;
@@ -207,33 +192,16 @@ pub(super) fn chroma_from_peaks(peaks: &[Peak], tuning: f64) -> [f64; 12] {
     chroma
 }
 
-/// L2 normalisation; returns `false` (and zeroes the vector) when the energy is negligible.
-pub(super) fn normalize_chroma(chroma: &mut [f64; 12]) -> bool {
+/// L2 normalisation; zeroes the vector when the energy is negligible.
+pub(super) fn normalize_chroma(chroma: &mut [f64; 12]) {
     let norm = chroma.iter().map(|&v| v * v).sum::<f64>().sqrt();
     if norm <= MIN_CHROMA_NORM {
         *chroma = [0.0; 12];
-        return false;
+        return;
     }
     for v in chroma.iter_mut() {
         *v /= norm;
     }
-    true
-}
-
-/// Extracts a chroma vector (12 pitch classes, L2 norm) for a single PCM frame:
-/// Hann window, FFT, spectral peaks with logarithmic compression, overtone suppression and tuning
-/// estimated from the frame itself.
-pub fn extract_chroma_frame(frame: &[f32], sample_rate: f64) -> [f64; 12] {
-    if frame.len() < 128 {
-        return [0.0; 12];
-    }
-    let size = frame.len().next_power_of_two().clamp(256, 8192);
-    let mut analyzer = PeakAnalyzer::new(size, frame.len().min(size));
-    let analyzed = analyzer.analyze(frame, sample_rate);
-    let tuning = estimate_tuning(std::iter::once(&analyzed));
-    let mut chroma = chroma_from_peaks(&analyzed.peaks, tuning);
-    normalize_chroma(&mut chroma);
-    chroma
 }
 
 /// Chromagram of a whole track: STFT frames (L2-normalised) with centre time and RMS energy.
@@ -242,52 +210,41 @@ pub(super) struct StftChroma {
     pub times_ms: Vec<f64>,
     pub chroma: Vec<[f64; 12]>,
     pub rms: Vec<f64>,
-    /// Global detuning used to build the chromagram (semitones).
-    pub tuning: f64,
 }
 
 impl StftChroma {
     pub(super) fn compute(samples: &[f32], sample_rate: f64) -> Self {
-        let mut out = Self {
-            times_ms: Vec::new(),
-            chroma: Vec::new(),
-            rms: Vec::new(),
-            tuning: 0.0,
-        };
-        if samples.len() < CHROMA_FFT_SIZE {
-            return out;
-        }
-        let mut analyzer = PeakAnalyzer::new(CHROMA_FFT_SIZE, CHROMA_FFT_SIZE);
-        let num_frames = (samples.len() - CHROMA_FFT_SIZE) / CHROMA_HOP + 1;
-        let mut frames = Vec::with_capacity(num_frames);
-        for f in 0..num_frames {
-            let start = f * CHROMA_HOP;
-            frames.push(analyzer.analyze(&samples[start..start + CHROMA_FFT_SIZE], sample_rate));
-            out.times_ms
-                .push((start + CHROMA_FFT_SIZE / 2) as f64 / sample_rate * 1000.0);
-        }
-        out.tuning = estimate_tuning(&frames);
-        for frame in &frames {
-            let mut chroma = chroma_from_peaks(&frame.peaks, out.tuning);
+        let centre_ms =
+            |f: usize| (f * CHROMA_HOP + CHROMA_FFT_SIZE / 2) as f64 / sample_rate * 1000.0;
+        let mut analyzer = PeakAnalyzer::new();
+        let frames: Vec<FramePeaks> = samples
+            .windows(CHROMA_FFT_SIZE)
+            .step_by(CHROMA_HOP)
+            .map(|frame| analyzer.analyze(frame, sample_rate))
+            .collect();
+        // Global detuning, in semitones.
+        let tuning = estimate_tuning(&frames);
+        let chroma = |frame: &FramePeaks| {
+            let mut chroma = chroma_from_peaks(&frame.peaks, tuning);
             normalize_chroma(&mut chroma);
-            out.chroma.push(chroma);
-            out.rms.push(frame.rms);
+            chroma
+        };
+        Self {
+            times_ms: (0..frames.len()).map(centre_ms).collect(),
+            chroma: frames.iter().map(chroma).collect(),
+            rms: frames.iter().map(|frame| frame.rms).collect(),
         }
-        out
     }
 
     /// Median of the chroma vectors of frames whose centre lies in `[start_ms, end_ms)`
     /// (the nearest frame when there are none), L2-normalised, plus the median RMS.
-    /// `column` is a work buffer.
+    /// `column` is a work buffer. There must be at least one frame.
     pub(super) fn beat_chroma(
         &self,
         start_ms: f64,
         end_ms: f64,
         column: &mut Vec<f64>,
     ) -> ([f64; 12], f64) {
-        if self.times_ms.is_empty() {
-            return ([0.0; 12], 0.0);
-        }
         let lo = self.times_ms.partition_point(|&t| t < start_ms);
         let hi = self.times_ms.partition_point(|&t| t < end_ms);
         let (lo, hi) = if lo < hi {
@@ -312,7 +269,7 @@ impl StftChroma {
 }
 
 /// Median (reorders the elements); 0 for empty input.
-pub(super) fn median(values: &mut [f64]) -> f64 {
+fn median(values: &mut [f64]) -> f64 {
     if values.is_empty() {
         return 0.0;
     }

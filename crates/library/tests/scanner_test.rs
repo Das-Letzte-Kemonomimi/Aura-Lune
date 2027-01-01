@@ -1,6 +1,22 @@
-use library::LibraryScanner;
-use std::path::PathBuf;
+use library::{LibraryScanner, ScanOptions, scan_into_library};
+use std::path::{Path, PathBuf};
 use storage::Database;
+
+/// Scans `folder` as the app does, with `roots` as the library folders. Returns how many tracks
+/// that removed.
+async fn scan_folder(
+    scanner: &LibraryScanner,
+    db: &Database,
+    folder: &Path,
+    roots: &[PathBuf],
+) -> usize {
+    let (paths, options) = ([folder.to_path_buf()], ScanOptions::default());
+    scan_into_library(scanner, db, roots, &paths, options, None, |_| {})
+        .await
+        .unwrap()
+        .refresh
+        .missing_removed
+}
 
 #[tokio::test]
 async fn test_library_scanner_incremental_and_db_persistence() {
@@ -17,7 +33,7 @@ async fn test_library_scanner_incremental_and_db_persistence() {
     let db = Database::new_in_memory().await.unwrap();
 
     // 2. First scan (should index the WAV and Opus files)
-    let summary1 = scanner.scan_directory(&fixtures_dir, &db).await.unwrap();
+    let summary1 = scanner.scan_paths(&[&fixtures_dir], &db).await.unwrap();
     assert!(
         summary1.total_files_found >= 2,
         "Should find at least test.wav and test.opus"
@@ -37,11 +53,11 @@ async fn test_library_scanner_incremental_and_db_persistence() {
     let albums = db.list_albums().await.unwrap();
     assert!(!albums.is_empty());
     db.reconcile_library().await.unwrap();
-    let artists = db.list_artists().await.unwrap();
+    let artists = db.list_library_artists().await.unwrap();
     assert!(!artists.is_empty());
 
     // 3. Second scan (INCREMENTAL TEST: the files are unchanged)
-    let summary2 = scanner.scan_directory(&fixtures_dir, &db).await.unwrap();
+    let summary2 = scanner.scan_paths(&[&fixtures_dir], &db).await.unwrap();
     assert_eq!(
         summary2.new_or_updated_tracks, 0,
         "A rescan should find no new tracks"
@@ -81,7 +97,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 /// Copies the Opus fixture and tags it (artist, album, optionally the album artist).
-fn tagged_copy(dest: &std::path::Path, artist: &str, album: &str, album_artist: Option<&str>) {
+fn tagged_copy(dest: &Path, artist: &str, album: &str, album_artist: Option<&str>) {
     use lofty::config::WriteOptions;
     use lofty::file::{AudioFile, TaggedFileExt};
     use lofty::probe::Probe;
@@ -122,7 +138,7 @@ async fn test_scanner_groups_compilation_by_album_artist() {
 
     let db = Database::new_in_memory().await.unwrap();
     LibraryScanner::new(&cache)
-        .scan_directory(&dir, &db)
+        .scan_paths(&[&dir], &db)
         .await
         .unwrap();
 
@@ -165,13 +181,13 @@ async fn test_rescan_removes_deleted_files_only_under_scanned_root() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&lib_a, &db).await.unwrap();
-    scanner.scan_directory(&lib_b, &db).await.unwrap();
+    scanner.scan_paths(&[&lib_a], &db).await.unwrap();
+    scanner.scan_paths(&[&lib_b], &db).await.unwrap();
     assert_eq!(db.list_tracks().await.unwrap().len(), 3);
 
     std::fs::remove_file(lib_a.join("gone.opus")).unwrap();
-    let summary = scanner.scan_directory(&lib_a, &db).await.unwrap();
-    assert_eq!(summary.removed_stale, 1);
+    let roots = [lib_a.clone(), lib_b.clone()];
+    assert_eq!(scan_folder(&scanner, &db, &lib_a, &roots).await, 1);
 
     let paths: Vec<String> = db
         .list_tracks()
@@ -189,8 +205,7 @@ async fn test_rescan_removes_deleted_files_only_under_scanned_root() {
 
     // A missing directory (e.g. an unmounted drive) must not wipe the library.
     std::fs::remove_dir_all(&lib_a).unwrap();
-    let summary = scanner.scan_directory(&lib_a, &db).await.unwrap();
-    assert_eq!(summary.removed_stale, 0);
+    assert_eq!(scan_folder(&scanner, &db, &lib_b, &roots).await, 0);
     assert_eq!(db.list_tracks().await.unwrap().len(), 2);
 
     let _ = std::fs::remove_dir_all(&lib_b);
@@ -239,7 +254,7 @@ async fn test_scanner_reads_musicbrainz_release_id_without_overwriting_existing(
 
     let db = Database::new_in_memory().await.unwrap();
     LibraryScanner::new(&cache)
-        .scan_directory(&dir, &db)
+        .scan_paths(&[&dir], &db)
         .await
         .unwrap();
 
@@ -261,7 +276,7 @@ async fn test_scanner_reads_musicbrainz_release_id_without_overwriting_existing(
     let track3 = dir.join("03.opus");
     std::fs::copy(&track1, &track3).unwrap();
     LibraryScanner::new(&cache)
-        .scan_directory(&dir, &db)
+        .scan_paths(&[&dir], &db)
         .await
         .unwrap();
     let refreshed = db.get_album_by_id(albums[0].id).await.unwrap().unwrap();
@@ -351,7 +366,7 @@ async fn test_scanner_detects_case_insensitive_and_root_folder_covers() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    let summary = scanner.scan_directory(&collection_root, &db).await.unwrap();
+    let summary = scanner.scan_paths(&[&collection_root], &db).await.unwrap();
     assert_eq!(summary.new_or_updated_tracks, 3);
     assert_eq!(summary.errors, 0);
 
@@ -398,13 +413,13 @@ async fn test_rescan_recovers_missing_album_cover_when_root_cover_added() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&root, &db).await.unwrap();
+    scanner.scan_paths(&[&root], &db).await.unwrap();
     assert_eq!(db.list_albums().await.unwrap()[0].cover_path, None);
 
     // Drop a cover.png into the root later without modifying the audio file.
     let root_cover = root.join("cover.png");
     std::fs::write(&root_cover, b"later-root-cover").unwrap();
-    let summary = scanner.scan_directory(&root, &db).await.unwrap();
+    let summary = scanner.scan_paths(&[&root], &db).await.unwrap();
     assert_eq!(summary.skipped_unchanged, 1);
 
     let root_cover_canon = domain::paths::strip_verbatim_prefix(root_cover.canonicalize().unwrap());
@@ -445,7 +460,7 @@ async fn test_scan_with_symlinked_dir_matches_canonical_paths_and_detects_stale(
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    let summary = scanner.scan_directory(&lib_root, &db).await.unwrap();
+    let summary = scanner.scan_paths(&[&lib_root], &db).await.unwrap();
     assert_eq!(summary.total_files_found, 3);
     assert_eq!(summary.new_or_updated_tracks, 3);
     assert_eq!(summary.errors, 0);
@@ -474,14 +489,13 @@ async fn test_scan_with_symlinked_dir_matches_canonical_paths_and_detects_stale(
     assert_eq!(stored_paths, expected_paths);
 
     // No-change rescan skips all 3 without stale deletion.
-    let rescan = scanner.scan_directory(&lib_root, &db).await.unwrap();
+    let rescan = scanner.scan_paths(&[&lib_root], &db).await.unwrap();
     assert_eq!(rescan.skipped_unchanged, 3);
-    assert_eq!(rescan.removed_stale, 0);
 
     // Removing the regular file deletes only that track on rescan.
     std::fs::remove_file(&regular_track).unwrap();
-    let after_del = scanner.scan_directory(&lib_root, &db).await.unwrap();
-    assert_eq!(after_del.removed_stale, 1);
+    let roots = [lib_root.clone()];
+    assert_eq!(scan_folder(&scanner, &db, &lib_root, &roots).await, 1);
 
     let _ = std::fs::remove_dir_all(&workspace);
     let _ = std::fs::remove_dir_all(&cache);
@@ -520,7 +534,7 @@ async fn test_scan_mixed_album_folder_preserves_embedded_covers() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    let summary = scanner.scan_directory(&dir, &db).await.unwrap();
+    let summary = scanner.scan_paths(&[&dir], &db).await.unwrap();
     assert_eq!(summary.new_or_updated_tracks, 2);
 
     let albums = db.list_albums().await.unwrap();
@@ -562,7 +576,7 @@ async fn test_scan_reads_genre_and_rereads_rows_with_an_older_tag_version() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&dir, &db).await.unwrap();
+    scanner.scan_paths(&[&dir], &db).await.unwrap();
     let canonical = domain::paths::strip_verbatim_prefix(file_path.canonicalize().unwrap())
         .display()
         .to_string();
@@ -571,7 +585,7 @@ async fn test_scan_reads_genre_and_rereads_rows_with_an_older_tag_version() {
     assert_eq!(track.tag_version, Some(storage::CURRENT_TAG_VERSION));
 
     // Unchanged file at the current tag version: skipped.
-    let summary = scanner.scan_directory(&dir, &db).await.unwrap();
+    let summary = scanner.scan_paths(&[&dir], &db).await.unwrap();
     assert_eq!(summary.skipped_unchanged, 1);
 
     // A row written before genre scanning (older tag_version, no genre) is re-read although
@@ -581,7 +595,7 @@ async fn test_scan_reads_genre_and_rereads_rows_with_an_older_tag_version() {
         .execute(db.pool())
         .await
         .unwrap();
-    let summary = scanner.scan_directory(&dir, &db).await.unwrap();
+    let summary = scanner.scan_paths(&[&dir], &db).await.unwrap();
     assert_eq!(summary.skipped_unchanged, 0);
     assert_eq!(summary.new_or_updated_tracks, 1);
     let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
@@ -618,7 +632,7 @@ async fn test_scan_keeps_every_genre_field() {
 
     let db = Database::new_in_memory().await.unwrap();
     LibraryScanner::new(&cache)
-        .scan_directory(&dir, &db)
+        .scan_paths(&[&dir], &db)
         .await
         .unwrap();
     let canonical = domain::paths::strip_verbatim_prefix(file_path.canonicalize().unwrap())
@@ -657,7 +671,7 @@ async fn test_scan_and_refresh_preserve_per_track_release_years() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&dir, &db).await.unwrap();
+    scanner.scan_paths(&[&dir], &db).await.unwrap();
 
     let c1 = domain::paths::strip_verbatim_prefix(track1.canonicalize().unwrap())
         .display()
@@ -726,7 +740,7 @@ async fn test_scan_and_tag_refresh_read_every_composer_field() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&dir, &db).await.unwrap();
+    scanner.scan_paths(&[&dir], &db).await.unwrap();
     let canonical = domain::paths::strip_verbatim_prefix(file_path.canonicalize().unwrap())
         .display()
         .to_string();
@@ -784,7 +798,7 @@ async fn test_scan_and_refresh_tell_the_embedded_pictures_apart() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&dir, &db).await.unwrap();
+    scanner.scan_paths(&[&dir], &db).await.unwrap();
     let hashes = async || {
         let mut tracks = db.list_tracks().await.unwrap();
         tracks.sort_by(|a, b| a.title.cmp(&b.title));
@@ -870,7 +884,7 @@ async fn test_scan_takes_the_front_cover_among_several_pictures() {
 
     let db = Database::new_in_memory().await.unwrap();
     LibraryScanner::new(&cache)
-        .scan_directory(&dir, &db)
+        .scan_paths(&[&dir], &db)
         .await
         .unwrap();
 
@@ -880,6 +894,90 @@ async fn test_scan_takes_the_front_cover_among_several_pictures() {
         let cover = std::fs::read(album.cover_path.as_ref().unwrap()).unwrap();
         assert_eq!(cover, expected, "{title}");
     }
+
+    // A picture that cannot be saved is no cover: its album must not point to a missing file.
+    std::fs::remove_dir_all(cache.join("covers")).unwrap();
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    std::fs::remove_dir_all(cache.join("covers")).unwrap();
+    scanner.scan_paths(&[&dir], &db).await.unwrap();
+    let albums = db.list_albums().await.unwrap();
+    assert!(albums.iter().all(|album| album.cover_path.is_none()));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+/// Scans one song whose tag has these fields.
+async fn scan_with_fields(
+    name: &str,
+    extension: &str,
+    tag_type: lofty::tag::TagType,
+    fields: &[(lofty::tag::ItemKey, &str)],
+) -> storage::TrackRecord {
+    use lofty::config::WriteOptions;
+    use lofty::tag::{Tag, TagExt};
+
+    let dir = temp_dir(name);
+    let path = dir.join(format!("File Name.{extension}"));
+    std::fs::copy(fixture(&format!("test_sine_440hz.{extension}")), &path).unwrap();
+    let mut tag = Tag::new(tag_type);
+    for (key, value) in fields {
+        assert!(tag.insert_text(*key, (*value).to_string()));
+    }
+    tag.save_to_path(&path, WriteOptions::default()).unwrap();
+
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(dir.join("cache"));
+    scanner.scan_paths(&[&path], &db).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    db.list_tracks().await.unwrap().remove(0)
+}
+
+/// MP3, WAV and M4A tags have a field of their own for a whole number of beats.
+#[tokio::test]
+async fn the_tempo_of_an_id3_tag_is_read() {
+    use lofty::tag::{ItemKey, TagType};
+
+    let fields = [(ItemKey::IntegerBpm, "128")];
+    let track = scan_with_fields("id3_bpm", "wav", TagType::Id3v2, &fields).await;
+    assert_eq!(track.bpm, Some(128.0));
+}
+
+#[tokio::test]
+async fn a_blank_title_shows_the_file_name() {
+    use lofty::tag::{ItemKey, TagType};
+
+    let fields = [(ItemKey::TrackTitle, " "), (ItemKey::TrackArtist, "A")];
+    let track = scan_with_fields("blank_title", "opus", TagType::VorbisComments, &fields).await;
+    assert_eq!(
+        (track.title.as_str(), track.artist.as_str()),
+        ("File Name", "A")
+    );
+}
+
+#[tokio::test]
+async fn an_album_title_is_kept_as_it_is_written_and_a_blank_one_counts_as_none() {
+    let dir = temp_dir("padded_album");
+    let cache = temp_dir("padded_album_cache");
+    tagged_copy(&dir.join("a.opus"), "Artist A", "Padded ", None);
+    tagged_copy(&dir.join("b.opus"), "Artist B", "  ", None);
+
+    let db = Database::new_in_memory().await.unwrap();
+    LibraryScanner::new(&cache)
+        .scan_paths(&[&dir], &db)
+        .await
+        .unwrap();
+
+    let mut titles: Vec<String> = db
+        .list_albums()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|album| album.title)
+        .collect();
+    titles.sort();
+    assert_eq!(titles, ["Padded ", "Unknown Album"]);
 
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&cache);

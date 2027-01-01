@@ -1,5 +1,6 @@
-//! Pure JSON parsers for Jellyfin Items / Genres / Playlists responses.
+//! Reading the JSON answers of a Jellyfin server.
 
+use crate::json::{owned, rows, text};
 use crate::model::{
     BrowseCategory, CatalogItem, CatalogItemKind, CollectionDetail, build_provider_cover_url,
 };
@@ -7,219 +8,109 @@ use serde_json::Value;
 
 const PROVIDER_ID: &str = "jellyfin";
 
-pub const JELLYFIN_SHELVES: &[(&str, &str)] = &[
+/// Shelves of the app's own, shown before the genres of the server.
+const SHELVES: [(&str, &str); 3] = [
     ("__shelf:latest", "Recently Added"),
     ("__shelf:favorites", "Favorites"),
     ("__shelf:random", "Random Mix"),
 ];
 
-fn item_cover_url(val: &Value) -> Option<String> {
-    let id = val.get("Id")?.as_str()?.trim();
-    if id.is_empty() {
+/// The item's own picture, or else that of its album.
+fn cover_url(item: &Value) -> Option<String> {
+    let owner = if text(&item["ImageTags"]["Primary"]).is_some() {
+        &item["Id"]
+    } else if text(&item["AlbumPrimaryImageTag"]).is_some() {
+        &item["AlbumId"]
+    } else {
         return None;
-    }
-    let has_primary = val
-        .get("ImageTags")
-        .and_then(|t| t.get("Primary"))
-        .and_then(Value::as_str)
-        .is_some_and(|s| !s.is_empty());
-    if has_primary {
-        return Some(build_provider_cover_url(PROVIDER_ID, id));
-    }
-    let album_id = val
-        .get("AlbumId")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let has_album_tag = val
-        .get("AlbumPrimaryImageTag")
-        .and_then(Value::as_str)
-        .is_some_and(|s| !s.is_empty());
-    match (album_id, has_album_tag) {
-        (Some(aid), true) => Some(build_provider_cover_url(PROVIDER_ID, aid)),
-        _ => None,
+    };
+    text(owner).map(|id| build_provider_cover_url(PROVIDER_ID, id))
+}
+
+fn joined_artists(item: &Value) -> Option<String> {
+    let names: Vec<&str> = rows(&item["Artists"]).iter().filter_map(text).collect();
+    if names.is_empty() {
+        owned(&item["AlbumArtist"])
+    } else {
+        Some(names.join(", "))
     }
 }
 
-fn ticks_to_ms(val: &Value) -> Option<u64> {
-    val.get("RunTimeTicks")
-        .and_then(Value::as_u64)
-        .map(|ticks| ticks / 10_000)
-}
-
-fn joined_artists(val: &Value) -> Option<String> {
-    if let Some(arr) = val.get("Artists").and_then(Value::as_array) {
-        let names: Vec<&str> = arr
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .collect();
-        if !names.is_empty() {
-            return Some(names.join(", "));
-        }
-    }
-    val.get("AlbumArtist")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-}
-
-pub fn parse_item(val: &Value) -> Option<CatalogItem> {
-    let id = val.get("Id")?.as_str()?.trim();
-    if id.is_empty() {
-        return None;
-    }
-    let raw_type = val.get("Type").and_then(Value::as_str).unwrap_or("");
-    let kind = match raw_type {
+pub fn parse_item(item: &Value) -> Option<CatalogItem> {
+    let kind = match item["Type"].as_str()? {
         "Audio" => CatalogItemKind::Track,
         "MusicAlbum" => CatalogItemKind::Album,
         "MusicArtist" => CatalogItemKind::Artist,
         "Playlist" => CatalogItemKind::Playlist,
         _ => return None,
     };
-    let title = val
-        .get("Name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("Untitled")
-        .to_string();
-
-    let subtitle = match kind {
-        CatalogItemKind::Artist => val
-            .get("AlbumCount")
-            .and_then(Value::as_u64)
-            .map(|c| format!("{c} albums")),
-        CatalogItemKind::Playlist => val
-            .get("ChildCount")
-            .and_then(Value::as_u64)
-            .map(|c| format!("{c} tracks")),
-        _ => joined_artists(val),
-    };
-
-    let album = if kind == CatalogItemKind::Track {
-        val.get("Album")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-    } else {
-        None
-    };
-
+    let count = |name: &str, unit: &str| item[name].as_u64().map(|n| format!("{n} {unit}"));
+    let title = text(&item["Name"]).unwrap_or("Untitled");
     Some(CatalogItem {
-        id: id.to_string(),
-        provider_id: PROVIDER_ID.to_string(),
-        kind,
-        title,
-        subtitle,
-        album,
-        duration_ms: ticks_to_ms(val),
-        cover_url: item_cover_url(val),
-        explicit: false,
-        browse_params: None,
+        subtitle: match kind {
+            CatalogItemKind::Artist => count("AlbumCount", "albums"),
+            CatalogItemKind::Playlist => count("ChildCount", "tracks"),
+            CatalogItemKind::Track | CatalogItemKind::Album => joined_artists(item),
+        },
+        album: owned(&item["Album"]).filter(|_| kind == CatalogItemKind::Track),
+        duration_ms: item["RunTimeTicks"].as_u64().map(|ticks| ticks / 10_000),
+        cover_url: cover_url(item),
+        ..CatalogItem::new(PROVIDER_ID, kind, text(&item["Id"])?, title)
     })
 }
 
 /// Whether an item is one the app lists as a track.
-pub fn is_track(val: &Value) -> bool {
-    parse_item(val).is_some_and(|item| item.kind == CatalogItemKind::Track)
+pub fn is_track(item: &Value) -> bool {
+    parse_item(item).is_some_and(|item| item.kind == CatalogItemKind::Track)
 }
 
-/// The rows of an item list, readable or not.
-pub fn item_rows(body: &Value) -> &[Value] {
-    body.get("Items")
-        .and_then(Value::as_array)
-        .or_else(|| body.as_array())
-        .map_or(&[], Vec::as_slice)
-}
-
-pub fn parse_items_array(body: &Value) -> Vec<CatalogItem> {
-    item_rows(body).iter().filter_map(parse_item).collect()
+/// The items of an answer that the app can show.
+pub fn parse_items(body: &Value) -> Vec<CatalogItem> {
+    rows(&body["Items"]).iter().filter_map(parse_item).collect()
 }
 
 pub fn parse_genres_to_categories(body: &Value) -> Vec<BrowseCategory> {
-    let mut categories: Vec<BrowseCategory> = JELLYFIN_SHELVES
-        .iter()
-        .map(|(id, title)| BrowseCategory {
-            id: (*id).to_string(),
-            provider_id: PROVIDER_ID.to_string(),
-            title: (*title).to_string(),
-            params: None,
-            cover_url: None,
-            section: Some("Discover".to_string()),
-            accent_color: None,
+    let shelves = SHELVES.map(|(id, title)| BrowseCategory::shelf(PROVIDER_ID, id, title));
+    let genres = rows(&body["Items"]).iter().filter_map(|genre| {
+        let name = text(&genre["Name"])?;
+        let id = text(&genre["Id"]).unwrap_or(name);
+        Some(BrowseCategory {
+            cover_url: cover_url(genre),
+            ..BrowseCategory::genre(PROVIDER_ID, id, name)
         })
-        .collect();
-
-    if let Some(arr) = body.get("Items").and_then(Value::as_array) {
-        for g in arr {
-            let Some(name) = g
-                .get("Name")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            else {
-                continue;
-            };
-            let id = g
-                .get("Id")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(|raw| format!("genre:{raw}"))
-                .unwrap_or_else(|| format!("genre:{name}"));
-            categories.push(BrowseCategory {
-                id,
-                provider_id: PROVIDER_ID.to_string(),
-                title: name.to_string(),
-                params: Some(name.to_string()),
-                cover_url: item_cover_url(g),
-                section: Some("Genres".to_string()),
-                accent_color: None,
-            });
-        }
-    }
-
-    categories
+    });
+    shelves.into_iter().chain(genres).collect()
 }
 
+/// The page of an album, playlist or artist. Without its own item `meta` it still lists the
+/// tracks.
 pub fn parse_collection_detail(
     meta: Option<&Value>,
-    tracks_body: &Value,
+    tracks: &Value,
     kind: CatalogItemKind,
     external_id: &str,
 ) -> CollectionDetail {
-    let parsed_meta = meta.and_then(parse_item);
-    let title = parsed_meta
-        .as_ref()
-        .map(|m| m.title.clone())
-        .unwrap_or_else(|| match kind {
-            CatalogItemKind::Album => "Album".to_string(),
-            CatalogItemKind::Playlist => "Playlist".to_string(),
-            CatalogItemKind::Artist => "Artist".to_string(),
-            CatalogItemKind::Track => "Track".to_string(),
-        });
-    let subtitle = parsed_meta
-        .as_ref()
-        .and_then(|m| m.subtitle.clone())
-        .or_else(|| (kind == CatalogItemKind::Artist).then(|| "Top songs".to_string()));
-    let cover_url = parsed_meta.as_ref().and_then(|m| m.cover_url.clone());
+    let untitled = match kind {
+        CatalogItemKind::Album => "Album",
+        CatalogItemKind::Playlist => "Playlist",
+        CatalogItemKind::Artist => "Artist",
+        CatalogItemKind::Track => "Track",
+    };
+    let meta = meta
+        .and_then(parse_item)
+        .unwrap_or_else(|| CatalogItem::new(PROVIDER_ID, kind, external_id, untitled));
+    let top_songs = (kind == CatalogItemKind::Artist).then(|| "Top songs".to_string());
     // Playlist removal counts positions in this list: see `is_track`.
-    let tracks: Vec<CatalogItem> = parse_items_array(tracks_body)
-        .into_iter()
-        .filter(|t| t.kind == CatalogItemKind::Track)
-        .collect();
+    let mut tracks = parse_items(tracks);
+    tracks.retain(|track| track.kind == CatalogItemKind::Track);
 
     CollectionDetail {
         id: external_id.to_string(),
         provider_id: PROVIDER_ID.to_string(),
         kind,
-        title,
-        subtitle,
-        cover_url,
+        title: meta.title,
+        subtitle: meta.subtitle.or(top_songs),
+        cover_url: meta.cover_url,
         tracks,
     }
 }

@@ -8,12 +8,11 @@ use providers::ProviderStatus;
 use providers::youtube::innertube::{extract_sapisid, to_cookie_header};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tauri::{Emitter, Manager, State};
+use tauri::{Emitter, State};
 use tracing::info;
 
 pub use crate::platform::browser::{
-    map_desktop_entry_to_ytdlp_browser, map_desktop_entry_to_ytdlp_browser_with_home,
-    map_windows_progid_to_ytdlp_browser,
+    map_desktop_entry_to_ytdlp_browser_with_home, map_windows_progid_to_ytdlp_browser,
 };
 
 pub const YOUTUBE_AUTH_URL: &str = "https://accounts.google.com/AccountChooser?service=youtube&uilel=3&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Den%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F";
@@ -37,79 +36,48 @@ impl Drop for TempFileGuard {
 }
 
 fn is_youtube_cookie_domain(raw_domain: &str) -> bool {
-    let host = raw_domain
-        .trim()
-        .trim_start_matches('.')
-        .to_ascii_lowercase();
-    if host.is_empty() {
-        return false;
-    }
     YOUTUBE_COOKIE_DOMAINS
         .iter()
-        .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
+        .any(|domain| is_within_domain(raw_domain, domain))
 }
 
-fn is_exact_youtube_domain(raw_domain: &str) -> bool {
+/// Whether a cookie's domain is `domain` or below it.
+fn is_within_domain(raw_domain: &str, domain: &str) -> bool {
     let host = raw_domain
         .trim()
         .trim_start_matches('.')
         .to_ascii_lowercase();
-    host == "youtube.com" || host.ends_with(".youtube.com")
-}
-
-fn has_youtube_session_sid(cookie_header: &str) -> bool {
-    cookie_header.split(';').any(|part| {
-        let Some((name, value)) = part.trim().split_once('=') else {
-            return false;
-        };
-        matches!(name.trim(), "SID" | "__Secure-3PSID" | "__Secure-1PSID")
-            && !value.trim().is_empty()
-    })
+    host.strip_suffix(domain)
+        .is_some_and(|below| below.is_empty() || below.ends_with('.'))
 }
 
 /// Filters a full Netscape `cookies.txt` dump down to YouTube/Google session cookies only.
 pub fn filter_youtube_netscape_cookies(raw_netscape: &str) -> Option<String> {
     let mut kept_lines = Vec::new();
     let mut has_youtube_sapisid = false;
-    for line in raw_netscape.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+    let mut has_sid = false;
+    for line in raw_netscape.lines().map(str::trim) {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if line.starts_with('#') || cols.len() < 7 || !is_youtube_cookie_domain(cols[0]) {
             continue;
         }
-        let cols: Vec<&str> = trimmed.split('\t').collect();
-        if cols.len() < 7 {
+        kept_lines.push(line);
+        if cols[6].trim().is_empty() {
             continue;
         }
-        if is_youtube_cookie_domain(cols[0]) {
-            if is_exact_youtube_domain(cols[0])
-                && matches!(
-                    cols[5].trim(),
-                    "SAPISID" | "__Secure-3PAPISID" | "__Secure-1PAPISID"
-                )
-                && !cols[6].trim().is_empty()
-            {
-                has_youtube_sapisid = true;
+        match cols[5].trim() {
+            "SAPISID" | "__Secure-3PAPISID" | "__Secure-1PAPISID" => {
+                has_youtube_sapisid |= is_within_domain(cols[0], "youtube.com");
             }
-            kept_lines.push(trimmed);
+            "SID" | "__Secure-3PSID" | "__Secure-1PSID" => has_sid = true,
+            _ => {}
         }
-    }
-
-    if kept_lines.is_empty() || !has_youtube_sapisid {
-        return None;
     }
 
     let netscape = format!("# Netscape HTTP Cookie File\n{}\n", kept_lines.join("\n"));
-    let header = to_cookie_header(&netscape);
-    let any_sid = kept_lines.iter().any(|line| {
-        let cols: Vec<&str> = line.split('\t').collect();
-        cols.len() >= 7
-            && matches!(cols[5].trim(), "SID" | "__Secure-3PSID" | "__Secure-1PSID")
-            && !cols[6].trim().is_empty()
-    });
-    if extract_sapisid(&header).is_none() || (!has_youtube_session_sid(&header) && !any_sid) {
-        return None;
-    }
-    Some(netscape)
+    let signed_in =
+        has_youtube_sapisid && has_sid && extract_sapisid(&to_cookie_header(&netscape)).is_some();
+    signed_in.then_some(netscape)
 }
 
 /// Detects Chrome/Edge v127+ App-Bound Encryption or DPAPI cookie-lock errors from `yt-dlp` stderr.
@@ -196,9 +164,9 @@ pub async fn search_import_youtube_browser_cookies(
         tokio::task::spawn_blocking(crate::platform::browser::detect_default_browser_target)
             .await??;
 
-    let data_dir = app.path().app_data_dir()?;
-    let temp_guard =
-        tokio::task::spawn_blocking(move || create_private_temp_cookie_path(&data_dir)).await??;
+    let temp_guard = state
+        .try_blocking(|state| create_private_temp_cookie_path(&state.providers.data_dir))
+        .await?;
     let temp_path = temp_guard.0.clone();
 
     let mut cmd = crate::platform::env::ytdlp_tokio_command();
@@ -250,7 +218,7 @@ pub async fn search_import_youtube_browser_cookies(
         )
     })?;
 
-    let status = persist_verified_youtube_session(&app, &state, &filtered).await?;
+    let status = persist_verified_youtube_session(&state, &filtered).await?;
     let _ = app.emit(PROVIDER_AUTH_UPDATED_EVENT, &status);
     Ok(status)
 }

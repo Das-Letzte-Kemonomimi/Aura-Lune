@@ -1,14 +1,14 @@
-use domain::smart_playlist::SmartRules;
-use storage::{Database, PlayEventUpsert, TrackRecord};
+#![allow(dead_code, reason = "each test file uses only some of these helpers")]
 
-#[allow(dead_code)]
+use domain::smart_playlist::SmartRules;
+use storage::{Database, PlayEventUpsert, ScanWriteCache, ScannedTrack, TrackRecord};
+
 pub async fn setup_test_db() -> Database {
     Database::new_in_memory()
         .await
         .expect("The in-memory test database should initialise")
 }
 
-#[allow(dead_code)]
 pub fn make_dummy_track(path: &str, title: &str, artist: &str) -> TrackRecord {
     TrackRecord {
         id: 0,
@@ -49,14 +49,34 @@ pub fn make_dummy_track(path: &str, title: &str, artist: &str) -> TrackRecord {
     }
 }
 
-#[allow(dead_code)]
+/// Saves a track the way a scan does, together with its album.
+pub async fn save_scanned_track(
+    db: &Database,
+    track: &TrackRecord,
+    album_title: &str,
+    album_artist: &str,
+    year: Option<i64>,
+    release_mbid: Option<&str>,
+) -> i64 {
+    let scanned = ScannedTrack {
+        record: track.clone(),
+        album_title: album_title.to_string(),
+        album_artist: album_artist.to_string(),
+        year,
+        cover_path: None,
+        release_mbid: release_mbid.map(str::to_string),
+    };
+    db.save_scanned_tracks(&[scanned], &mut ScanWriteCache::default())
+        .await
+        .unwrap()[0]
+}
+
 pub async fn add(db: &Database, path: &str, title: &str, artist: &str) -> i64 {
     db.upsert_track(&make_dummy_track(path, title, artist))
         .await
         .unwrap()
 }
 
-#[allow(dead_code)]
 pub fn play(key: &str, track_id: i64, started_at: i64) -> PlayEventUpsert {
     PlayEventUpsert {
         play_key: key.to_string(),
@@ -70,7 +90,6 @@ pub fn play(key: &str, track_id: i64, started_at: i64) -> PlayEventUpsert {
 }
 
 /// A library with something in every part.
-#[allow(dead_code)]
 pub async fn full_library() -> Database {
     let db = setup_test_db().await;
     fill_library(&db).await;
@@ -78,7 +97,6 @@ pub async fn full_library() -> Database {
 }
 
 /// Puts something in every part of the empty library `db`.
-#[allow(dead_code)]
 pub async fn fill_library(db: &Database) {
     let one = add(db, "/music/one.flac", "One", "Ann").await;
     let two = add(db, "/music/two.flac", "Two", "Ben").await;
@@ -113,7 +131,6 @@ pub async fn fill_library(db: &Database) {
 }
 
 /// Adds the album `title` with the cover `/<title>.jpg` and one song per picture hash.
-#[allow(dead_code)]
 pub async fn add_album_with_pictures(
     db: &Database,
     title: &str,
@@ -133,4 +150,44 @@ pub async fn add_album_with_pictures(
         ids.push(db.upsert_track(&track).await.unwrap());
     }
     (album, ids)
+}
+
+/// One canonical artist with the tracks it is credited on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistIndexEntry {
+    pub id: i64,
+    pub name: String,
+    pub primary_track_ids: Vec<i64>,
+    /// Tracks where the artist is featured or a voice actor.
+    pub other_track_ids: Vec<i64>,
+}
+
+/// The credited artists, by name.
+pub async fn artist_index(db: &Database) -> Vec<ArtistIndexEntry> {
+    let credits: Vec<(i64, String, i64, bool)> = sqlx::query_as(
+        "SELECT ar.id, ar.name, ta.track_id, ta.role = 'primary'
+         FROM artists ar JOIN track_artists ta ON ta.artist_id = ar.id
+         ORDER BY ar.name COLLATE NOCASE, ar.id, ta.track_id;",
+    )
+    .fetch_all(db.pool())
+    .await
+    .unwrap();
+    let mut index: Vec<ArtistIndexEntry> = Vec::new();
+    for (id, name, track_id, is_primary) in credits {
+        if index.last().is_none_or(|artist| artist.id != id) {
+            index.push(ArtistIndexEntry {
+                id,
+                name,
+                primary_track_ids: Vec::new(),
+                other_track_ids: Vec::new(),
+            });
+        }
+        let artist = index.last_mut().unwrap();
+        if is_primary {
+            artist.primary_track_ids.push(track_id);
+        } else {
+            artist.other_track_ids.push(track_id);
+        }
+    }
+    index
 }

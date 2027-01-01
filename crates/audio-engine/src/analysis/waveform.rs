@@ -185,7 +185,7 @@ impl SpectralWaveformAccumulator {
 
         let mut consumed = 0usize;
         while self.ring.len() - consumed >= SPECTRAL_FFT_SIZE {
-            self.analyze_window(consumed, SPECTRAL_FFT_SIZE);
+            self.analyze_window(consumed..consumed + SPECTRAL_FFT_SIZE);
             consumed += SPECTRAL_HOP_SIZE;
         }
         if consumed > 0 {
@@ -193,9 +193,9 @@ impl SpectralWaveformAccumulator {
         }
     }
 
-    fn analyze_window(&mut self, start: usize, len: usize) {
-        let valid_len = len.min(SPECTRAL_FFT_SIZE);
-        let slice = &self.ring[start..start + valid_len];
+    /// Adds a frame for at most one window of the waiting samples.
+    fn analyze_window(&mut self, samples: Range<usize>) {
+        let slice = &self.ring[samples];
 
         let mut peak = 0.0f32;
         let mut sum_sq = 0.0f32;
@@ -203,10 +203,10 @@ impl SpectralWaveformAccumulator {
             peak = peak.max(left.abs()).max(right.abs());
             sum_sq += left * left + right * right;
         }
-        let rms_sq = sum_sq / (2 * valid_len.max(1)) as f32;
+        let rms_sq = sum_sq / (2 * slice.len()) as f32;
 
         // Both channels share one transform: left is the real part, right the imaginary part.
-        self.fft.buffer[valid_len..].fill(Complex::default());
+        self.fft.buffer[slice.len()..].fill(Complex::default());
         for ((slot, &[left, right]), &w) in self.fft.buffer.iter_mut().zip(slice).zip(&self.window)
         {
             *slot = Complex::new(left * w, right * w);
@@ -238,8 +238,7 @@ impl SpectralWaveformAccumulator {
         if !self.ring.is_empty()
             && (self.frames.is_empty() || self.ring.len() >= SPECTRAL_HOP_SIZE / 2)
         {
-            let rem = self.ring.len().min(SPECTRAL_FFT_SIZE);
-            self.analyze_window(0, rem);
+            self.analyze_window(0..self.ring.len());
         }
         self.ring.clear();
     }
@@ -288,41 +287,21 @@ impl SpectralWaveformAccumulator {
 
     /// Aggregates all streamed FFT frames into `count` seekbar buckets.
     pub fn finish(mut self, count: usize, track_id: Option<i64>) -> TrackWaveformData {
-        if count == 0 {
-            return TrackWaveformData {
-                track_id,
-                sample_count: 0,
-                peaks: Vec::new(),
-                bands: Vec::new(),
-                analyzer_version: WAVEFORM_ANALYZER_VERSION.to_string(),
-                partial: false,
-            };
-        }
-
         self.flush_tail();
         let nf = self.frames.len();
-        if nf == 0 {
-            return TrackWaveformData {
-                track_id,
-                sample_count: count,
-                peaks: vec![0.05; count],
-                bands: vec![[0.0, 0.0, 0.0]; count],
-                analyzer_version: WAVEFORM_ANALYZER_VERSION.to_string(),
-                partial: false,
-            };
-        }
-
-        let (raw_peaks, raw_bands): (Vec<f32>, Vec<[f32; 3]>) = (0..count)
-            .map(|i| {
-                let start = i * nf / count;
-                // A track shorter than `count` frames repeats them.
-                let end = ((i + 1) * nf / count).max(start + 1);
-                pool_frames(&self.frames[start..end])
-            })
-            .unzip();
-        let peaks = shape_levels(&raw_peaks);
-        let bands = compress_bands(&raw_bands);
-
+        let (peaks, bands) = if nf == 0 {
+            (vec![MIN_AMPLITUDE; count], vec![[0.0; 3]; count])
+        } else {
+            let (raw_peaks, raw_bands): (Vec<f32>, Vec<[f32; 3]>) = (0..count)
+                .map(|i| {
+                    let start = i * nf / count;
+                    // A track shorter than `count` frames repeats them.
+                    let end = ((i + 1) * nf / count).max(start + 1);
+                    pool_frames(&self.frames[start..end])
+                })
+                .unzip();
+            (shape_levels(&raw_peaks), compress_bands(&raw_bands))
+        };
         TrackWaveformData {
             track_id,
             sample_count: count,

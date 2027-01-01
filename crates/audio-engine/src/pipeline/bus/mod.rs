@@ -13,11 +13,9 @@ impl AudioEngine {
     /// handles end of track (repeat / next / stop) and the fade-out before it.
     pub fn poll_events(&self) -> Vec<PlayerEvent> {
         let mut events = Vec::new();
-        let pipeline = self.inner.lock_safe().pipeline.clone();
-
-        if let Some(bus) = pipeline.bus() {
+        if let Some(bus) = self.graph.pipeline.bus() {
             while let Some(msg) = bus.pop() {
-                self.handle_bus_message(&pipeline, &msg, &mut events);
+                self.handle_bus_message(&msg, &mut events);
             }
         }
 
@@ -32,94 +30,64 @@ impl AudioEngine {
     }
 
     fn check_deferred_seek_timeout(&self) {
-        let timed_out_pipeline = {
-            let mut inner = self.inner.lock_safe();
-            let timed_out = inner.transport.deferred_seek_muted
-                && inner
-                    .transport
-                    .deferred_seek_started_at
-                    .is_some_and(|t| t.elapsed() >= DEFERRED_SEEK_TIMEOUT);
-            if timed_out {
-                inner.transport.deferred_seek_muted = false;
-                inner.transport.deferred_seek_started_at = None;
-                inner.transport.pending_seek = None;
-                // The track plays from its start, not from the target.
-                inner.transport.base_media_pos = Duration::ZERO;
-                inner.transport.base_sink_pts = Duration::ZERO;
-                Some(inner.volume.clone())
-            } else {
-                None
+        {
+            let transport = &mut self.inner.lock_safe().transport;
+            let timed_out = transport
+                .muted_for_seek_since
+                .is_some_and(|since| since.elapsed() >= DEFERRED_SEEK_TIMEOUT);
+            if !timed_out {
+                return;
             }
-        };
-        if let Some(volume) = timed_out_pipeline {
-            warn!("Timed out waiting for AsyncDone after deferred seek; restoring volume");
-            if !self.is_fading_in() {
-                volume.set_property("volume", self.fade_level());
-            }
+            transport.muted_for_seek_since = None;
+            transport.pending_seek = None;
+            // The track plays from its start, not from the target.
+            transport.rebase(Duration::ZERO, Duration::ZERO);
+        }
+        warn!("Timed out waiting for AsyncDone after deferred seek; restoring volume");
+        self.unmute_after_seek();
+    }
+
+    /// Brings the volume back, unless a fade-in does that.
+    fn unmute_after_seek(&self) {
+        if !self.is_fading_in() {
+            self.set_fade_level(self.fade_level());
         }
     }
 
     fn complete_deferred_seek_on_async_done(&self) {
-        let pending = {
+        let (pos, started) = {
             let mut inner = self.inner.lock_safe();
-            if !inner.transport.deferred_seek_muted
-                || inner.transport.state == PlaybackState::Stopped
+            let transport = &mut inner.transport;
+            if transport.muted_for_seek_since.is_none() || transport.state == PlaybackState::Stopped
             {
                 return;
             }
-            let Some(pos) = inner.transport.pending_seek.take() else {
-                inner.transport.deferred_seek_muted = false;
-                inner.transport.deferred_seek_started_at = None;
+            let Some(pos) = transport.pending_seek.take() else {
+                transport.muted_for_seek_since = None;
                 return;
             };
-            (
-                pos,
-                inner.pipeline.clone(),
-                inner.volume.clone(),
-                inner.transport.source_gen,
-                inner.transport.seek_seq,
-            )
+            (pos, self.play_point(&inner))
         };
-        let (pos, pipeline, volume, start_source_gen, start_seek_seq) = pending;
-        let position_ns = gst::ClockTime::from_nseconds(pos.as_nanos() as u64);
-        let seek_res = pipeline.seek_simple(
-            gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
-            position_ns,
-        );
-        let level = {
+        let seeked = elements::flush_seek(&self.graph.pipeline, pos);
+        {
             let mut inner = self.inner.lock_safe();
-            if inner.transport.source_gen != start_source_gen
-                || inner.transport.seek_seq != start_seek_seq
-            {
+            if self.play_point(&inner) != started {
                 return;
             }
-            inner.transport.deferred_seek_muted = false;
-            inner.transport.deferred_seek_started_at = None;
-            if let Err(err) = seek_res {
-                warn!(
-                    "Deferred seek to {:?} on AsyncDone failed ({:?}); playing from start",
-                    pos, err
-                );
-                inner.transport.base_media_pos = Duration::ZERO;
-                inner.transport.base_sink_pts = Duration::ZERO;
-            } else {
-                inner.transport.base_media_pos = pos;
-                inner.transport.base_sink_pts = pos;
-                debug!("Applied deferred seek to {:?} on AsyncDone", pos);
-            }
-            (!self.is_fading_in()).then(|| self.fade_level())
-        };
-        if let Some(level) = level {
-            volume.set_property("volume", level);
+            inner.transport.muted_for_seek_since = None;
+            let landed_at = match seeked {
+                Ok(()) => pos,
+                Err(err) => {
+                    warn!("Deferred seek to {pos:?} failed ({err:?}); playing from start");
+                    Duration::ZERO
+                }
+            };
+            inner.transport.rebase(landed_at, landed_at);
         }
+        self.unmute_after_seek();
     }
 
-    fn handle_bus_message(
-        &self,
-        pipeline: &gst::Pipeline,
-        msg: &gst::Message,
-        events: &mut Vec<PlayerEvent>,
-    ) {
+    fn handle_bus_message(&self, msg: &gst::Message, events: &mut Vec<PlayerEvent>) {
         use gst::MessageView;
         match msg.view() {
             MessageView::Eos(..) => {
@@ -135,45 +103,23 @@ impl AudioEngine {
                     self.complete_handover(group, events);
                 }
             }
-            MessageView::Error(err) => {
-                if msg.src().is_some_and(|src| self.reject_failed_next(src)) {
-                    warn!(
-                        "A track that is not playing failed to decode: {}",
-                        redact_urls(&err.error().to_string())
-                    );
-                    return;
-                }
-                // The details of a failed HTTP source quote the request URL, credentials included.
-                let error_msg = redact_urls(&format!(
-                    "GStreamer error from {}: {} ({:?})",
-                    msg.src()
-                        .map(|s| s.path_string().to_string())
-                        .unwrap_or_default(),
-                    err.error(),
-                    err.debug()
-                ));
-                error!("{}", error_msg);
-                if self.mark_errored() {
-                    events.push(PlayerEvent::Error(error_msg));
-                }
-            }
+            MessageView::Error(err) => self.handle_error(msg, err, events),
             MessageView::Warning(warn) => {
                 let warn_msg = redact_urls(&format!(
                     "GStreamer Warning: {} ({:?})",
                     warn.error(),
                     warn.debug()
                 ));
-                warn!("{}", warn_msg);
+                warn!("{warn_msg}");
                 events.push(PlayerEvent::Warning(warn_msg));
             }
             MessageView::Buffering(buffering) => {
                 let percent = buffering.percent();
-                debug!("Buffering: {}%", percent);
+                debug!("Buffering: {percent}%");
                 events.push(PlayerEvent::Buffering(percent));
             }
             MessageView::StateChanged(state_changed) => {
-                let pipeline_obj: &gst::Object = pipeline.upcast_ref();
-                if msg.src() != Some(pipeline_obj) {
+                if msg.src() != Some(self.graph.pipeline.upcast_ref()) {
                     return;
                 }
                 let map_state = |s: gst::State| match s {
@@ -190,7 +136,7 @@ impl AudioEngine {
             }
             MessageView::Tag(tag_msg) => {
                 // Tags of the prepared or fading track belong to a song that is not current.
-                if msg.src().is_some_and(|src| self.is_from_other_track(src)) {
+                if msg.src().is_some_and(|src| self.other_track(src).is_some()) {
                     return;
                 }
                 if let Some(text) = tag_text(&tag_msg.tags()) {
@@ -201,6 +147,32 @@ impl AudioEngine {
                 self.complete_deferred_seek_on_async_done();
             }
             _ => {}
+        }
+    }
+
+    fn handle_error(
+        &self,
+        msg: &gst::Message,
+        err: &gst::message::Error,
+        events: &mut Vec<PlayerEvent>,
+    ) {
+        if msg.src().is_some_and(|src| self.reject_failed_next(src)) {
+            warn!(
+                "A track that is not playing failed to decode: {}",
+                redact_urls(&err.error().to_string())
+            );
+            return;
+        }
+        // The details of a failed HTTP source quote the request URL, credentials included.
+        let error_msg = redact_urls(&format!(
+            "GStreamer error from {}: {} ({:?})",
+            msg.src().map_or_default(GstObjectExt::path_string),
+            err.error(),
+            err.debug()
+        ));
+        error!("{error_msg}");
+        if self.mark_errored() {
+            events.push(PlayerEvent::Error(error_msg));
         }
     }
 }

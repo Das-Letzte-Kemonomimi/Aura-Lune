@@ -108,7 +108,7 @@ fn many_track_changes_keep_only_the_current_and_prepared_decoders() {
     );
     let left_over: Vec<_> = seen
         .iter()
-        .filter_map(|weak| weak.upgrade())
+        .filter_map(gstreamer::glib::WeakRef::upgrade)
         .filter(|element| !live.contains(element))
         .map(|element| element.name())
         .collect();

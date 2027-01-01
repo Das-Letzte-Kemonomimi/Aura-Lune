@@ -31,12 +31,12 @@ fn a_paused_song_starts_at_volume_zero() {
         .load_uri(&crate::uri::media_uri(&path.to_string_lossy()))
         .expect("load");
     engine.pause().expect("pause");
-    let pipeline = engine.inner.lock_safe().pipeline.clone();
+    let pipeline = &engine.graph.pipeline;
     let (prerolled, state, _) = pipeline.state(gst::ClockTime::from_seconds(5));
     prerolled.expect("preroll");
     assert_eq!(state, gst::State::Paused);
 
-    engine.volume_element.set_property("volume", 0.0f64);
+    engine.set_fade_level(0.0);
     pipeline.set_state(gst::State::Playing).expect("play");
 
     let deadline = Instant::now() + Duration::from_secs(5);

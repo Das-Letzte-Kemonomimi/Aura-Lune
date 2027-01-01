@@ -57,7 +57,7 @@ fn a_failed_deferred_load_does_not_override_a_song_picked_while_it_resolved() {
             handle
                 .get()
                 .expect("engine handle")
-                .play_index(2)
+                .play_index_at(2, None)
                 .expect("the picked song starts");
             Err(AudioEngineError::Pipeline(format!("cannot resolve {uri}")))
         }));
@@ -124,7 +124,9 @@ fn a_deferred_repeat_does_not_replace_a_song_picked_meanwhile() {
         panic!("a stale repeat must not resolve anything")
     }));
     engine.restore_queue(queue_items(), Some(1));
-    engine.play_index(2).expect("the picked song starts");
+    engine
+        .play_index_at(2, None)
+        .expect("the picked song starts");
 
     let repeated = engine.finish_replay(remote);
 
@@ -170,7 +172,9 @@ fn a_queue_with_unlike_tracks_plays_through_when_another_thread_loads_them() {
                 heard.push(current);
             }
             // The state is "stopped" for a moment in the middle of a load, too.
-            let is_idle = host.as_ref().is_none_or(|host| host.is_finished());
+            let is_idle = host
+                .as_ref()
+                .is_none_or(std::thread::ScopedJoinHandle::is_finished);
             if ends > 0 && is_idle && stopped(&engine) {
                 break;
             }

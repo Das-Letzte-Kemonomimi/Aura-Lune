@@ -18,12 +18,12 @@ impl Database {
 
     /// Counts how many playlists currently reference `cover_path` (so shared hashed covers stay intact).
     pub async fn count_playlists_using_cover(&self, cover_path: &str) -> Result<i64, StorageError> {
-        let count: i64 =
+        Ok(
             sqlx::query_scalar("SELECT COUNT(*) FROM playlists WHERE cover_path = ?1;")
                 .bind(cover_path)
                 .fetch_one(&self.pool)
-                .await?;
-        Ok(count)
+                .await?,
+        )
     }
 
     /// Sets or clears a playlist's custom cover filename and returns the previous filename, if any.
@@ -32,17 +32,14 @@ impl Database {
         playlist_id: i64,
         cover_path: Option<&str>,
     ) -> Result<Option<String>, StorageError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         let previous: Option<Option<String>> =
             sqlx::query_scalar("SELECT cover_path FROM playlists WHERE id = ?1;")
                 .bind(playlist_id)
                 .fetch_optional(&mut *tx)
                 .await?;
         let Some(prev) = previous else {
-            return Err(domain::DomainError::Validation(format!(
-                "Playlist {playlist_id} not found"
-            ))
-            .into());
+            return Err(not_found(playlist_id));
         };
         sqlx::query("UPDATE playlists SET cover_path = ?1, updated_at = ?2 WHERE id = ?3;")
             .bind(cover_path)

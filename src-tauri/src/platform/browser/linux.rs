@@ -1,7 +1,6 @@
 //! Linux default browser detection via `xdg-settings` / `xdg-mime` / `$BROWSER`.
 
-use super::map_desktop_entry_to_ytdlp_browser;
-use crate::commands::error::CommandError;
+use super::map_desktop_entry_to_ytdlp_browser_with_home;
 
 fn query_xdg_default(cmd: &str, args: &[&str]) -> Option<String> {
     let output = crate::platform::env::host_command(cmd)
@@ -15,28 +14,19 @@ fn query_xdg_default(cmd: &str, args: &[&str]) -> Option<String> {
     (!val.is_empty()).then_some(val)
 }
 
-pub(super) fn detect_default_browser_target() -> Result<String, CommandError> {
-    let detected = query_xdg_default("xdg-settings", &["get", "default-web-browser"])
+/// The desktop entry of the default browser, or else a known one in `$BROWSER`.
+pub(super) fn default_browser() -> Option<String> {
+    query_xdg_default("xdg-settings", &["get", "default-web-browser"])
         .or_else(|| query_xdg_default("xdg-mime", &["query", "default", "x-scheme-handler/https"]))
-        .or_else(|| query_xdg_default("xdg-mime", &["query", "default", "text/html"]));
+        .or_else(|| query_xdg_default("xdg-mime", &["query", "default", "text/html"]))
+        .or_else(|| {
+            let browsers = std::env::var("BROWSER").ok()?;
+            let first = browsers.split(':').next()?;
+            ytdlp_target(first).map(|_| first.to_string())
+        })
+}
 
-    if let Some(desktop_id) = detected {
-        if let Some(target) = map_desktop_entry_to_ytdlp_browser(&desktop_id) {
-            return Ok(target);
-        }
-        return Err(CommandError::validation(format!(
-            "Default browser '{desktop_id}' cannot be auto-imported. Sign in in your browser and paste your Cookie header under Advanced below."
-        )));
-    }
-
-    if let Ok(browser_env) = std::env::var("BROWSER") {
-        let first = browser_env.split(':').next().unwrap_or("");
-        if let Some(target) = map_desktop_entry_to_ytdlp_browser(first) {
-            return Ok(target);
-        }
-    }
-
-    Err(CommandError::validation(
-        "Could not detect a supported default browser automatically. Sign in in your browser and paste your Cookie header under Advanced below.",
-    ))
+pub(super) fn ytdlp_target(name: &str) -> Option<String> {
+    let home = crate::platform::paths::home_dir();
+    map_desktop_entry_to_ytdlp_browser_with_home(name, home.as_deref())
 }

@@ -110,7 +110,7 @@ fn remove_server_files(data_dir: &Path, provider_id: &str) {
     for entry in folders
         .iter()
         .filter_map(|folder| std::fs::read_dir(folder).ok())
-        .flat_map(|entries| entries.flatten())
+        .flat_map(Iterator::flatten)
     {
         let is_of_provider = entry
             .file_name()

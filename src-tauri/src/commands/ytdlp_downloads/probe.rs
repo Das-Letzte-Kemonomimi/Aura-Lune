@@ -35,14 +35,19 @@ pub async fn probe_url(url: &str) -> Result<YtDlpProbeResultDto, CommandError> {
     }
     metadata::net_guard::ensure_public_https_url(clean_url).await?;
 
-    if !crate::platform::env::is_ytdlp_available() {
-        return Err(CommandError::tool_missing(format!(
-            "yt-dlp is not installed. Install it in {} to download audio from URLs.",
-            providers::youtube::TOOLS_SETTINGS_HINT
-        )));
-    }
-
+    tokio::task::spawn_blocking(ensure_ytdlp).await??;
     probe_url_with_command(crate::platform::env::ytdlp_tokio_command(), clean_url).await
+}
+
+/// Whether yt-dlp is there. Blocking.
+pub(super) fn ensure_ytdlp() -> Result<(), CommandError> {
+    if crate::platform::env::is_ytdlp_available() {
+        return Ok(());
+    }
+    Err(CommandError::tool_missing(format!(
+        "yt-dlp is not installed. Install it in {} to download audio from URLs.",
+        providers::youtube::TOOLS_SETTINGS_HINT
+    )))
 }
 
 /// Runs `--flat-playlist -J` with a pre-built `Command` (used directly in tests with a fake binary).
@@ -50,12 +55,8 @@ pub async fn probe_url_with_command(
     mut cmd: tokio::process::Command,
     url: &str,
 ) -> Result<YtDlpProbeResultDto, CommandError> {
-    cmd.arg("--ignore-config")
-        .arg("--flat-playlist")
-        .arg("-J")
-        .arg("--no-warnings")
-        .arg("--")
-        .arg(url)
+    cmd.args(["--ignore-config", "--flat-playlist", "-J"])
+        .args(["--no-warnings", "--", url])
         .kill_on_drop(true);
     crate::platform::env::lower_child_priority(&mut cmd);
 
@@ -92,12 +93,11 @@ fn entry_from_value(
 ) -> YtDlpProbeEntryDto {
     let id = non_empty_str(v.get("id"));
     let title = non_empty_str(v.get("title")).unwrap_or_else(|| "Untitled".to_string());
-    let uploader = non_empty_str(v.get("uploader"))
-        .or_else(|| non_empty_str(v.get("channel")))
-        .or_else(|| non_empty_str(v.get("artist")));
+    let uploader = ["uploader", "channel", "artist"];
+    let uploader = uploader.iter().find_map(|key| non_empty_str(v.get(key)));
     let duration_sec = v
         .get("duration")
-        .and_then(|d| d.as_f64())
+        .and_then(serde_json::Value::as_f64)
         .filter(|d| d.is_finite() && *d >= 0.0);
     let url = non_empty_str(v.get("webpage_url"))
         .or_else(|| non_empty_str(v.get("url")))

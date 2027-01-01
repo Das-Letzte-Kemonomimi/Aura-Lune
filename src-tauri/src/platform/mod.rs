@@ -42,43 +42,21 @@ pub struct PlatformCapabilities {
     pub media_origin: String,
 }
 
-impl Default for PlatformCapabilities {
-    fn default() -> Self {
-        current_capabilities()
-    }
-}
-
 /// Returns the capabilities for the compiled target platform.
 pub fn current_capabilities() -> PlatformCapabilities {
-    #[cfg(target_os = "windows")]
-    {
-        PlatformCapabilities {
-            platform: "windows".to_string(),
-            audio_backend_label: "WASAPI".to_string(),
-            media_controls_label: "Windows SMTC".to_string(),
-            supports_card_profiles: false,
-            supports_bluetooth_codecs: false,
-            supports_waybar_ipc: false,
-            supports_fifo_ipc: false,
-            media_origin: crate::media_protocol::media_origin().to_string(),
-        }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let platform = if cfg!(target_os = "macos") {
-            "macos"
-        } else {
-            "linux"
-        };
-        PlatformCapabilities {
-            platform: platform.to_string(),
-            audio_backend_label: "PipeWire".to_string(),
-            media_controls_label: "MPRIS v2 D-Bus".to_string(),
-            supports_card_profiles: cfg!(target_os = "linux"),
-            supports_bluetooth_codecs: cfg!(target_os = "linux"),
-            supports_waybar_ipc: cfg!(target_os = "linux"),
-            supports_fifo_ipc: cfg!(target_os = "linux"),
-            media_origin: crate::media_protocol::media_origin().to_string(),
-        }
+    let (platform, audio_backend, media_controls) = match TargetOs::CURRENT {
+        TargetOs::Linux => ("linux", "PipeWire", "MPRIS v2 D-Bus"),
+        TargetOs::Windows => ("windows", "WASAPI", "Windows SMTC"),
+    };
+    let is_linux = TargetOs::CURRENT == TargetOs::Linux;
+    PlatformCapabilities {
+        platform: platform.to_string(),
+        audio_backend_label: audio_backend.to_string(),
+        media_controls_label: media_controls.to_string(),
+        supports_card_profiles: is_linux,
+        supports_bluetooth_codecs: is_linux,
+        supports_waybar_ipc: is_linux,
+        supports_fifo_ipc: is_linux,
+        media_origin: crate::media_protocol::media_origin().to_string(),
     }
 }

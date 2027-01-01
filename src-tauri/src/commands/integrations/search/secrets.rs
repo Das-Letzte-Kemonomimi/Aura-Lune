@@ -92,21 +92,14 @@ fn remove_from_fallback(path: &Path, key: &str) -> Result<(), CommandError> {
 /// Stores a provider secret in OS keyring when available, falling back to private storage.
 pub async fn store_provider_secret(
     data_dir: &Path,
-    key: &str,
+    key: &'static str,
     value: &str,
 ) -> Result<(), CommandError> {
-    let dir = data_dir.to_path_buf();
-    let k = key.to_string();
-    let v = value.to_string();
-    tokio::task::spawn_blocking(move || store_provider_secret_sync(&dir, &k, &v)).await?
-}
-
-pub fn store_provider_secret_sync(
-    data_dir: &Path,
-    key: &str,
-    value: &str,
-) -> Result<(), CommandError> {
-    store_provider_secret_with_store(default_secret_store(), data_dir, key, value)
+    let (dir, value) = (data_dir.to_path_buf(), value.to_string());
+    tokio::task::spawn_blocking(move || {
+        store_provider_secret_with_store(default_secret_store(), &dir, key, &value)
+    })
+    .await?
 }
 
 pub fn store_provider_secret_with_store(
@@ -136,18 +129,6 @@ fn store_secret_locked(
     let mut map = read_fallback_map(&fallback_path);
     map.insert(key.to_string(), value.to_string());
     write_fallback_map(&fallback_path, &map)
-}
-
-/// Removes a provider secret from OS keyring and private fallback storage. When the keyring keeps
-/// it, nothing is removed and the sign-in stays as it was.
-pub async fn delete_provider_secret(data_dir: &Path, key: &str) -> Result<(), CommandError> {
-    let dir = data_dir.to_path_buf();
-    let k = key.to_string();
-    tokio::task::spawn_blocking(move || delete_provider_secret_sync(&dir, &k)).await?
-}
-
-pub fn delete_provider_secret_sync(data_dir: &Path, key: &str) -> Result<(), CommandError> {
-    delete_provider_secret_with_store(default_secret_store(), data_dir, key)
 }
 
 pub fn delete_provider_secret_with_store(
@@ -219,83 +200,54 @@ fn move_to_keyring_locked(store: &dyn SecretStore, data_dir: &Path, key: &str, s
 /// Loads provider secrets into `settings` from keyring / private fallback and migrates any legacy
 /// plaintext SQLite `app_settings` secrets out of SQLite.
 pub async fn hydrate_and_migrate_provider_secrets(
-    db: &storage::Database,
-    data_dir: &Path,
-    settings: &mut HashMap<String, String>,
-    secret_keys: &[&str],
-) {
-    hydrate_and_migrate_provider_secrets_with_store(
-        default_secret_store(),
-        db,
-        data_dir,
-        settings,
-        secret_keys,
-    )
-    .await;
-}
-
-/// Testable variant of [`hydrate_and_migrate_provider_secrets`] accepting an explicit [`SecretStore`].
-pub async fn hydrate_and_migrate_provider_secrets_with_store(
     store: &'static dyn SecretStore,
     db: &storage::Database,
     data_dir: &Path,
     settings: &mut HashMap<String, String>,
     secret_keys: &[&str],
 ) {
-    let keys_owned: Vec<String> = secret_keys.iter().map(|s| (*s).to_string()).collect();
-    let legacy_values: HashMap<String, String> = keys_owned
-        .iter()
-        .filter_map(|k| {
-            settings
-                .get(k)
-                .map(|v| v.trim().to_string())
-                .filter(|v| !v.is_empty())
-                .map(|v| (k.clone(), v))
-        })
-        .collect();
-
+    let keys: Vec<String> = secret_keys.iter().map(ToString::to_string).collect();
+    let in_settings = settings.clone();
     let dir = data_dir.to_path_buf();
-    let resolved_res = tokio::task::spawn_blocking(move || {
-        let mut out = HashMap::new();
+    let read = tokio::task::spawn_blocking(move || {
         let _guard = SECRETS_LOCK.lock_safe();
-        let fallback_path = private_secrets_file(&dir);
-        let fallback_map = read_fallback_map(&fallback_path);
-        let keys: Vec<&str> = keys_owned.iter().map(String::as_str).collect();
-        let mut stored = store.get_many(&keys);
-        let mut scrub_keys = Vec::new();
-        for key in keys_owned {
+        let mut in_file = read_fallback_map(&private_secrets_file(&dir));
+        let names: Vec<&str> = keys.iter().map(String::as_str).collect();
+        let mut in_keyring = store.get_many(&names);
+        let mut secrets = HashMap::new();
+        let mut migrated = Vec::new();
+        for key in keys {
+            let legacy = in_settings.get(&key).map(|value| value.trim());
+            let legacy = legacy.filter(|value| !value.is_empty());
             // A secret the keyring takes leaves the file, so one that is there is the newer one.
-            let newer = fallback_map.get(&key).cloned();
-            if let Some(ref secret) = newer {
+            let newer = in_file.remove(&key);
+            if let Some(secret) = &newer {
                 move_to_keyring_locked(store, &dir, &key, secret);
             }
-            if let Some(secret) = newer.or_else(|| stored.remove(&key)) {
-                out.insert(key.clone(), secret);
-                if legacy_values.contains_key(&key) {
-                    scrub_keys.push(key);
-                }
+            let saved = newer.or_else(|| in_keyring.remove(&key));
+            let Some(secret) = saved.as_deref().or(legacy) else {
+                continue;
+            };
+            secrets.insert(key.clone(), secret.to_string());
+            if legacy.is_none() {
                 continue;
             }
-            if let Some(legacy) = legacy_values.get(&key) {
-                if store_secret_locked(store, &dir, &key, legacy).is_ok() {
-                    scrub_keys.push(key.clone());
-                } else {
-                    warn!("Could not migrate provider secret '{key}' to keyring/private storage; keeping legacy SQLite value");
-                }
-                out.insert(key, legacy.clone());
+            if saved.is_some() || store_secret_locked(store, &dir, &key, secret).is_ok() {
+                migrated.push(key);
+            } else {
+                warn!(
+                    "Could not migrate provider secret '{key}' to keyring/private storage; keeping legacy SQLite value"
+                );
             }
         }
-        (out, scrub_keys)
-    })
-    .await;
+        (secrets, migrated)
+    });
 
-    let Ok((resolved, scrub_keys)) = resolved_res else {
+    let Ok((secrets, migrated)) = read.await else {
         return;
     };
-    for (k, v) in resolved {
-        settings.insert(k, v);
-    }
-    for key in scrub_keys {
+    settings.extend(secrets);
+    for key in migrated {
         if let Err(e) = db.set_app_setting(&key, "").await {
             warn!("Failed to scrub migrated provider secret '{key}' from app_settings: {e}");
         }

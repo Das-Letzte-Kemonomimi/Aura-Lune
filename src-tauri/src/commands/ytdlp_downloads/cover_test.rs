@@ -265,8 +265,8 @@ async fn cancelling_does_not_wait_for_the_stores() {
 
 /// A picture with a soft pattern, as a JPEG of `quality`.
 fn patterned(side: u32, tint: u8, quality: u8) -> Vec<u8> {
-    let picture = image::RgbImage::from_fn(side, side, |x, y| {
-        image::Rgb([(x * 255 / side) as u8, (y * 255 / side) as u8, tint])
+    let picture = RgbImage::from_fn(side, side, |x, y| {
+        Rgb([(x * 255 / side) as u8, (y * 255 / side) as u8, tint])
     });
     let mut jpeg = Vec::new();
     DynamicImage::ImageRgb8(picture)

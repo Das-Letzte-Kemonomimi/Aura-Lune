@@ -64,9 +64,8 @@ impl Database {
             "SELECT t.id {} {filter_sql} ORDER BY {order_sql}{limit_sql};",
             from_sql(&[&filter_sql, order_sql])
         );
-        let ids = sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), args)
+        Ok(sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), args)
             .fetch_all(&self.pool)
-            .await?;
-        Ok(ids)
+            .await?)
     }
 }

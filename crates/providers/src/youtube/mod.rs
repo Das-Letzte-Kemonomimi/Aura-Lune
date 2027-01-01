@@ -9,7 +9,6 @@ pub mod parser;
 pub use parser::PROVIDER_ID;
 pub mod quality;
 mod streams;
-mod suggest;
 pub mod ytdlp;
 mod ytdlp_meta;
 
@@ -22,30 +21,31 @@ use crate::model::{
 };
 use crate::provider::MusicProvider;
 use crate::shared::{
-    ProviderHttp, StreamUrlCache, invalid_search_cursor, now_epoch_ms, original_cover_url,
-    proxy_browse_section_covers, proxy_catalog_item_covers, proxy_cover_url_if_remote,
-    read_bounded_image_response,
+    MAX_SUGGESTIONS, ProviderHttp, StreamUrlCache, artist_is_not_playable, invalid_search_cursor,
+    now_epoch_ms, original_cover_url, proxy_catalog_item_covers, proxy_cover_url_if_remote,
+    read_bounded_image_response, require_track, track_is_no_collection,
 };
 use async_trait::async_trait;
 pub use cache::{
-    CachedProviderSidecar, CachedYouTubeSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES, cached_dir_stats,
+    CachedProviderSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES, cached_dir_stats,
     clear_cached_audio_dir, prune_audio_cache_to_budget, read_sidecar_meta, sanitize_cache_id,
     sidecar_meta_path, touch_cache_file, write_sidecar_meta,
 };
 use innertube::{InnerTubeClient, extract_sapisid, to_cookie_header};
 use metadata::net_guard::ensure_public_https_url;
+use metadata::single_flight::SingleFlightLocks;
 pub use quality::{StreamQuality, YTDLP_AUDIO_FORMAT};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, RwLock, Weak};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use ytdlp::run_ytdlp_download;
 pub use ytdlp::{
-    DefaultYtDlpRunner, PRIMARY_PLAYER_CLIENT, TOOLS_SETTINGS_HINT, YtDlpRequest, YtDlpRunner,
-    classify_ytdlp_error, detect_ytdlp_tool_limitation, player_client_extractor_args,
-    resolve_cached_local_stream, run_ytdlp_command, should_retry_with_default_client,
+    PRIMARY_PLAYER_CLIENT, TOOLS_SETTINGS_HINT, YtDlpRequest, YtDlpRunner, classify_ytdlp_error,
+    detect_ytdlp_tool_limitation, player_client_extractor_args, resolve_cached_local_stream,
+    run_ytdlp_command, should_retry_with_default_client,
 };
 
 pub use config::*;
@@ -60,7 +60,8 @@ pub struct YouTubeMusicProvider {
     fallback_clients: RwLock<HashSet<String>>,
     primary_client_failures: AtomicU32,
     known_cover_urls: RwLock<HashMap<String, String>>,
-    in_flight_downloads: Arc<tokio::sync::Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>>,
+    /// One download per video at a time.
+    downloads: SingleFlightLocks<String>,
 }
 
 impl YouTubeMusicProvider {
@@ -91,17 +92,19 @@ impl YouTubeMusicProvider {
             cover_http: ProviderHttp::new_public(Duration::from_secs(12)),
             stream_cache: StreamUrlCache::new(),
             browse_cache,
-            fallback_clients: RwLock::new(HashSet::new()),
+            fallback_clients: RwLock::default(),
             primary_client_failures: AtomicU32::new(0),
-            known_cover_urls: RwLock::new(HashMap::new()),
-            in_flight_downloads: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+            known_cover_urls: RwLock::default(),
+            downloads: SingleFlightLocks::default(),
         }
     }
 
     fn record_items_covers(&self, items: &[CatalogItem]) {
         for item in items {
-            if let Some(ref url) = item.cover_url
-                && url.starts_with("https://")
+            if let Some(url) = item
+                .cover_url
+                .as_ref()
+                .filter(|u| u.starts_with("https://"))
             {
                 self.remember_cover_url(&item.id, url);
             }
@@ -118,7 +121,7 @@ impl YouTubeMusicProvider {
             page.items.retain(|item| item.kind == target_kind);
         }
         self.record_items_covers(&page.items);
-        proxy_catalog_item_covers("youtube", &mut page.items);
+        proxy_catalog_item_covers(PROVIDER_ID, &mut page.items);
         page
     }
 
@@ -133,10 +136,11 @@ impl YouTubeMusicProvider {
             return;
         };
         if map.len() >= MAX_KNOWN_COVER_URLS && !map.contains_key(id) {
-            let remove_keys: Vec<String> = map.keys().take(map.len() / 2).cloned().collect();
-            for k in remove_keys {
-                map.remove(&k);
-            }
+            let mut is_odd = false;
+            map.retain(|_, _| {
+                is_odd = !is_odd;
+                is_odd
+            });
         }
         map.insert(id.to_string(), url);
     }
@@ -146,26 +150,7 @@ impl YouTubeMusicProvider {
         if cover_id.starts_with("https://") {
             return vec![cover_id.to_string()];
         }
-        let remembered = self
-            .known_cover_urls
-            .read()
-            .ok()
-            .and_then(|known| known.get(cover_id).cloned());
-        let known = match remembered {
-            Some(url) => Some(url),
-            None => match self.effective_cache_dir().await {
-                Ok(dir) => read_sidecar(&dir, cover_id).await.and_then(|s| s.cover_url),
-                Err(_) => None,
-            },
-        };
-        let known = match known {
-            Some(url) => Some(url),
-            None => self
-                .get_track_info(CatalogItemKind::Track, cover_id)
-                .await
-                .ok()
-                .and_then(|item| item.cover_url),
-        };
+        let known = self.known_cover_url(cover_id).await;
         let video_id = sanitize_cache_id(cover_id);
         // Every video has the last one, but it is 4:3 with black bars.
         let thumbnails = ["maxresdefault", "hqdefault"]
@@ -173,6 +158,24 @@ impl YouTubeMusicProvider {
         let mut candidates: Vec<String> = known.into_iter().chain(thumbnails).collect();
         candidates.dedup();
         candidates
+    }
+
+    /// The cover seen earlier in a list, or else the one saved with the song, or else the one
+    /// YouTube Music names now.
+    async fn known_cover_url(&self, video_id: &str) -> Option<String> {
+        let remembered = self.known_cover_urls.read().ok();
+        if let Some(url) = remembered.and_then(|known| known.get(video_id).cloned()) {
+            return Some(url);
+        }
+        if let Ok(dir) = self.effective_cache_dir().await
+            && let Some(url) = read_sidecar(&dir, video_id)
+                .await
+                .and_then(|sidecar| sidecar.cover_url)
+        {
+            return Some(url);
+        }
+        let info = self.get_track_info(CatalogItemKind::Track, video_id).await;
+        info.ok()?.cover_url
     }
 
     async fn download_cover(&self, url: &str) -> Result<(Vec<u8>, String), ProviderError> {
@@ -204,6 +207,13 @@ impl YouTubeMusicProvider {
             .filter(|s| !s.is_empty())
     }
 
+    /// Asks YouTube Music as the signed-in user, or as a guest.
+    async fn post(&self, endpoint: &str, payload: Value) -> Result<Value, ProviderError> {
+        self.innertube
+            .post_ytm(endpoint, payload, self.cookie_opt())
+            .await
+    }
+
     /// Verifies an imported Google/YouTube cookie by calling `account/account_menu`.
     pub async fn verify_cookie(&self, raw_cookie: &str) -> Result<String, ProviderError> {
         let header = to_cookie_header(raw_cookie);
@@ -216,13 +226,12 @@ impl YouTubeMusicProvider {
             .innertube
             .post_ytm("account/account_menu", json!({}), Some(&header))
             .await?;
-        let label = parser::parse_account_name(&body).ok_or_else(|| {
+        parser::parse_account_name(&body).ok_or_else(|| {
             ProviderError::Auth(
                 "YouTube Music did not recognize an active signed-in session from these cookies."
                     .to_string(),
             )
-        })?;
-        Ok(label)
+        })
     }
 }
 
@@ -235,13 +244,12 @@ fn is_search_token(cursor: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_%=.".contains(&byte))
 }
 
-fn search_filter_params(kind: Option<CatalogItemKind>) -> Option<&'static str> {
+fn search_filter_params(kind: CatalogItemKind) -> &'static str {
     match kind {
-        None => None,
-        Some(CatalogItemKind::Track) => Some("EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D"),
-        Some(CatalogItemKind::Album) => Some("EgWKAQIYAWoKEAMQBBAJEAoQBQ%3D%3D"),
-        Some(CatalogItemKind::Artist) => Some("EgWKAQIgAWoKEAMQBBAJEAoQBQ%3D%3D"),
-        Some(CatalogItemKind::Playlist) => Some("EgWKAQIoAWoKEAMQBBAJEAoQBQ%3D%3D"),
+        CatalogItemKind::Track => "EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D",
+        CatalogItemKind::Album => "EgWKAQIYAWoKEAMQBBAJEAoQBQ%3D%3D",
+        CatalogItemKind::Artist => "EgWKAQIgAWoKEAMQBBAJEAoQBQ%3D%3D",
+        CatalogItemKind::Playlist => "EgWKAQIoAWoKEAMQBBAJEAoQBQ%3D%3D",
     }
 }
 
@@ -302,68 +310,65 @@ impl MusicProvider for YouTubeMusicProvider {
         if cursor.is_some_and(|token| kind.is_none() || !is_search_token(token)) {
             return Err(invalid_search_cursor());
         }
-        let trimmed = query.trim();
-        if trimmed.is_empty() {
+        let query = query.trim();
+        if query.is_empty() {
             return Ok(SearchPage::default());
         }
         let limit = limit.clamp(1, 50);
         if let Some(token) = cursor {
             // No fallback here: it would add first-page results of another site to the list.
             let body = self
-                .innertube
-                .post_ytm(
-                    "search",
-                    json!({ "continuation": token }),
-                    self.cookie_opt(),
-                )
+                .post("search", json!({ "continuation": token }))
                 .await?;
-            let page = parser::parse_search_page(&body);
-            return Ok(self.prepare_search_page(page, kind));
+            return Ok(self.prepare_search_page(parser::parse_search_page(&body), kind));
         }
-        let mut payload = json!({ "query": trimmed });
-        if let Some(params) = search_filter_params(kind) {
-            payload["params"] = serde_json::Value::String(params.to_string());
+        let mut payload = json!({ "query": query });
+        if let Some(kind) = kind {
+            payload["params"] = search_filter_params(kind).into();
         }
 
-        let ytm_res = self
-            .innertube
-            .post_ytm("search", payload, self.cookie_opt())
-            .await;
-        // Under one kind the whole page is kept: the next one starts after it.
-        let page_limit = if kind.is_some() { usize::MAX } else { limit };
-        let mut page = match &ytm_res {
-            Ok(body) => SearchPage {
-                items: parser::parse_search_response(body, page_limit),
-                next_cursor: kind.and_then(|_| parser::parse_search_continuation_token(body)),
-            },
-            Err(err @ ProviderError::Auth(_)) => return Err(ProviderError::Auth(err.to_string())),
-            Err(_) => SearchPage::default(),
-        };
-
-        if page.items.is_empty() {
-            match self
-                .innertube
-                .post_web_search(trimmed, self.cookie_opt())
-                .await
-            {
-                Ok(web_body) => {
-                    page = SearchPage {
-                        items: parser::parse_search_response(&web_body, limit),
-                        next_cursor: None,
-                    };
+        let failure = match self.post("search", payload).await {
+            Ok(body) => {
+                // Under one kind the whole page is kept: the next one starts after it.
+                let page_limit = if kind.is_some() { usize::MAX } else { limit };
+                let items = parser::parse_search_response(&body, page_limit);
+                if !items.is_empty() {
+                    let next_cursor =
+                        kind.and_then(|_| parser::parse_search_continuation_token(&body));
+                    let page = SearchPage { items, next_cursor };
+                    return Ok(self.prepare_search_page(page, kind));
                 }
-                Err(web_err) => {
-                    ytm_res?;
-                    return Err(web_err);
-                }
+                None
             }
-        }
-
+            Err(err @ ProviderError::Auth(_)) => return Err(err),
+            Err(err) => Some(err),
+        };
+        let cookie = self.cookie_opt();
+        let body = self
+            .innertube
+            .post_web_search(query, cookie)
+            .await
+            .map_err(|err| failure.unwrap_or(err))?;
+        let page = SearchPage {
+            items: parser::parse_search_response(&body, limit),
+            next_cursor: None,
+        };
         Ok(self.prepare_search_page(page, kind))
     }
 
+    /// Asked for while the user types, so always as a guest: half-typed words stay out of the
+    /// signed-in Google account.
     async fn suggest(&self, query: &str) -> Result<Vec<String>, ProviderError> {
-        self.load_suggestions(query).await
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let payload = json!({ "input": query });
+        let body = self
+            .innertube
+            .post_ytm("music/get_search_suggestions", payload, None)
+            .await?;
+        Ok(parser::parse_search_suggestions(&body, MAX_SUGGESTIONS))
     }
 
     async fn resolve_stream(

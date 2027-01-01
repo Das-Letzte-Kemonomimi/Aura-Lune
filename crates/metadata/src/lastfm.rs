@@ -1,32 +1,22 @@
 use crate::ScrobbleError;
+use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use tracing::{debug, error, info, warn};
+use tracing::{info, warn};
 
 /// Default Auralune client identifier for the Last.fm 2.0 API.
 /// The user can enter their own key and secret in the advanced settings.
 pub const DEFAULT_LASTFM_API_KEY: &str = "b25b959554ed76058ac220b7b2e0a026";
 pub const DEFAULT_LASTFM_API_SECRET: &str = "425b55779f4227dda7900343f6048563";
 
-use md5::{Digest, Md5};
-
 pub fn md5_hex(data: &[u8]) -> String {
     hex::encode(Md5::digest(data))
 }
-
-// =========================================================================
-// Last.fm 2.0 API client
-// =========================================================================
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LastFmSession {
     pub username: String,
     pub session_key: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LastFmAuthTokenResponse {
-    pub token: String,
 }
 
 #[derive(Debug, Clone)]
@@ -37,13 +27,23 @@ pub struct LastFmTrackInfo<'a> {
     pub duration_sec: Option<u64>,
 }
 
-impl<'a> LastFmTrackInfo<'a> {
-    fn known_album(&self) -> Option<&'a str> {
-        self.album.filter(|album| !album.trim().is_empty())
-    }
-
-    fn known_duration(&self) -> Option<u64> {
-        self.duration_sec.filter(|&seconds| seconds > 0)
+impl LastFmTrackInfo<'_> {
+    /// The parameters under the given names for the artist, title, album and length.
+    fn params(
+        &self,
+        [artist, track, album, duration]: [&'static str; 4],
+    ) -> BTreeMap<&'static str, String> {
+        let mut params = BTreeMap::from([
+            (artist, self.artist.to_string()),
+            (track, self.track.to_string()),
+        ]);
+        if let Some(name) = self.album.filter(|album| !album.trim().is_empty()) {
+            params.insert(album, name.to_string());
+        }
+        if let Some(seconds) = self.duration_sec.filter(|&seconds| seconds > 0) {
+            params.insert(duration, seconds.to_string());
+        }
+        params
     }
 }
 
@@ -127,17 +127,30 @@ impl LastFmClient {
         read_answer(res).await
     }
 
-    /// [`Self::call`] for the methods that only take something in. An accepted request counts even
-    /// when the answer is unreadable: reported as failed, the play would be sent again.
+    /// [`Self::call`] for the methods that only take something in; does nothing when logged out.
+    /// An accepted request counts even when the answer is unreadable: reported as failed, the
+    /// play would be sent again.
     async fn submit(
         &self,
         method: &str,
+        session_key: &str,
         auth: LastFmAuthOverride<'_>,
-        params: BTreeMap<&str, String>,
+        mut params: BTreeMap<&str, String>,
     ) -> Result<(), ScrobbleError> {
+        let session_key = session_key.trim();
+        if session_key.is_empty() {
+            return Ok(());
+        }
+        params.insert("sk", session_key.to_string());
         match self.call(method, auth, params).await {
-            Ok(_) | Err(ScrobbleError::Parse(_)) => Ok(()),
-            Err(e) => Err(e),
+            Ok(_) | Err(ScrobbleError::Parse(_)) => {
+                info!("Last.fm accepted {method}");
+                Ok(())
+            }
+            Err(e) => {
+                warn!("Last.fm {method} failed: {e}");
+                Err(e)
+            }
         }
     }
 
@@ -219,31 +232,9 @@ impl LastFmClient {
         track_info: LastFmTrackInfo<'_>,
         auth: LastFmAuthOverride<'_>,
     ) -> Result<(), ScrobbleError> {
-        let clean_sk = session_key.trim();
-        if clean_sk.is_empty() {
-            return Ok(());
-        }
-
-        let mut params = BTreeMap::from([
-            ("artist", track_info.artist.to_string()),
-            ("track", track_info.track.to_string()),
-            ("sk", clean_sk.to_string()),
-        ]);
-        if let Some(album) = track_info.known_album() {
-            params.insert("album", album.to_string());
-        }
-        if let Some(seconds) = track_info.known_duration() {
-            params.insert("duration", seconds.to_string());
-        }
-        self.submit("track.updateNowPlaying", auth, params)
+        let params = track_info.params(["artist", "track", "album", "duration"]);
+        self.submit("track.updateNowPlaying", session_key, auth, params)
             .await
-            .inspect_err(|e| warn!("Last.fm Now Playing error: {e}"))?;
-
-        debug!(
-            "Sent the Now Playing status to Last.fm: {} - {}",
-            track_info.artist, track_info.track
-        );
-        Ok(())
     }
 
     /// Sends a scrobble (a finished play of a track) to Last.fm.
@@ -254,32 +245,10 @@ impl LastFmClient {
         timestamp: u64,
         auth: LastFmAuthOverride<'_>,
     ) -> Result<(), ScrobbleError> {
-        let clean_sk = session_key.trim();
-        if clean_sk.is_empty() {
-            return Ok(());
-        }
-
-        let mut params = BTreeMap::from([
-            ("artist[0]", track_info.artist.to_string()),
-            ("track[0]", track_info.track.to_string()),
-            ("timestamp[0]", timestamp.to_string()),
-            ("sk", clean_sk.to_string()),
-        ]);
-        if let Some(album) = track_info.known_album() {
-            params.insert("album[0]", album.to_string());
-        }
-        if let Some(seconds) = track_info.known_duration() {
-            params.insert("duration[0]", seconds.to_string());
-        }
-        self.submit("track.scrobble", auth, params)
+        let mut params = track_info.params(["artist[0]", "track[0]", "album[0]", "duration[0]"]);
+        params.insert("timestamp[0]", timestamp.to_string());
+        self.submit("track.scrobble", session_key, auth, params)
             .await
-            .inspect_err(|e| error!("Last.fm scrobble error: {e}"))?;
-
-        info!(
-            "Scrobble submitted to Last.fm: {} - {}",
-            track_info.artist, track_info.track
-        );
-        Ok(())
     }
 }
 

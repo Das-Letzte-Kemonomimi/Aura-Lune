@@ -1,7 +1,6 @@
 //! Storing albums and tracks one by one, and re-read tags. Artists follow in `reconcile_library`.
 
 use crate::{Database, RefreshedTags, StorageError, TrackRecord};
-use sqlx::Row;
 
 impl Database {
     pub(super) async fn upsert_album_conn(
@@ -12,7 +11,7 @@ impl Database {
         cover_path: Option<&str>,
         release_mbid: Option<&str>,
     ) -> Result<i64, StorageError> {
-        let rec = sqlx::query(
+        let id = sqlx::query_scalar(
             r#"
             INSERT INTO albums (title, album_artist, year, cover_path, release_mbid)
             VALUES (?1, ?2, ?3, ?4, ?5)
@@ -31,7 +30,7 @@ impl Database {
         .fetch_one(conn)
         .await?;
 
-        Ok(rec.get::<i64, _>("id"))
+        Ok(id)
     }
 
     pub(super) async fn upsert_track_conn(
@@ -40,7 +39,7 @@ impl Database {
         album_id_override: Option<i64>,
     ) -> Result<i64, StorageError> {
         let album_id = album_id_override.or(track.album_id);
-        let rec = sqlx::query(
+        let id = sqlx::query_scalar(
             r#"
             INSERT INTO tracks (
                 path, title, artist, album_artist, album_id, disc_no, track_no,
@@ -115,7 +114,7 @@ impl Database {
         .fetch_one(conn)
         .await?;
 
-        Ok(rec.get::<i64, _>("id"))
+        Ok(id)
     }
 
     /// Inserts or updates an album and returns its ID.
@@ -139,33 +138,6 @@ impl Database {
         .await
     }
 
-    /// Atomically saves a scanned track along with its album in one transaction.
-    ///
-    /// Prevents orphaned empty albums if persisting the track fails.
-    pub async fn save_scanned_track(
-        &self,
-        track: &TrackRecord,
-        album_title: &str,
-        album_artist: &str,
-        year: Option<i64>,
-        cover_path: Option<&str>,
-        release_mbid: Option<&str>,
-    ) -> Result<i64, StorageError> {
-        let mut tx = self.pool.begin().await?;
-        let album_id = Self::upsert_album_conn(
-            &mut tx,
-            album_title,
-            album_artist,
-            year,
-            cover_path,
-            release_mbid,
-        )
-        .await?;
-        let track_id = Self::upsert_track_conn(&mut tx, track, Some(album_id)).await?;
-        tx.commit().await?;
-        Ok(track_id)
-    }
-
     /// Inserts or updates a track.
     pub async fn upsert_track(&self, track: &TrackRecord) -> Result<i64, StorageError> {
         let mut conn = self.pool.acquire().await?;
@@ -177,15 +149,12 @@ impl Database {
         &self,
         min_tag_version: i64,
     ) -> Result<Vec<(i64, String)>, StorageError> {
-        let rows =
-            sqlx::query("SELECT id, path FROM tracks WHERE tag_version < ?1 ORDER BY id ASC;")
+        Ok(
+            sqlx::query_as("SELECT id, path FROM tracks WHERE tag_version < ?1 ORDER BY id;")
                 .bind(min_tag_version)
                 .fetch_all(&self.pool)
-                .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| (r.get("id"), r.get("path")))
-            .collect())
+                .await?,
+        )
     }
 
     /// Stores re-read tags and bumps `tag_version` for a batch of existing tracks.
@@ -211,7 +180,7 @@ impl Database {
                 )
             })
             .collect();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         let updated = sqlx::query(
             r#"
             WITH read AS (

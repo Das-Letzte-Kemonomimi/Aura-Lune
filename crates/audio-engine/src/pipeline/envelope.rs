@@ -1,6 +1,7 @@
 //! The crossfade envelope of one track, and the mixer's clock. Both run in pad probes on the
 //! streaming thread: atomics only, no allocation (crates/AGENTS.md, "Real-Time Audio Safety").
 
+use super::probes::{process_buffers, watch_caps};
 use super::*;
 use crate::rt_cell::{RtCell, RtWords};
 use domain::crossfade::{fade_in_gain, fade_out_gain};
@@ -90,45 +91,28 @@ pub(super) type FadeControl = Arc<RtCell<Fade, 3>>;
 pub(super) fn install_fade(pad: &gst::Pad, fade: FadeControl) {
     let channels = Arc::new(AtomicU32::new(0));
     let rate = Arc::new(AtomicU32::new(0));
-    {
-        let (channels, rate) = (Arc::clone(&channels), Arc::clone(&rate));
-        pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
-            if let Some(gst::EventView::Caps(caps)) = info.event().map(|event| event.view())
-                && let Some(s) = caps.caps().structure(0)
-            {
-                let read = |name| s.get::<i32>(name).map_or(0, |v| v.max(0) as u32);
-                channels.store(read("channels"), Ordering::Relaxed);
-                rate.store(read("rate"), Ordering::Relaxed);
-            }
-            gst::PadProbeReturn::Ok
-        });
-    }
-    pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+    let (new_channels, new_rate) = (Arc::clone(&channels), Arc::clone(&rate));
+    watch_caps(pad, move |_, format| {
+        let read = |name| format.get::<i32>(name).map_or(0, |v| v.max(0) as u32);
+        new_channels.store(read("channels"), Ordering::Relaxed);
+        new_rate.store(read("rate"), Ordering::Relaxed);
+    });
+    process_buffers(pad, move |buffer| {
         let fade = fade.load_rt();
-        if fade.is_none() {
-            return gst::PadProbeReturn::Ok;
-        }
-        let Some(gst::PadProbeData::Buffer(ref mut buffer)) = info.data else {
-            return gst::PadProbeReturn::Ok;
-        };
         let channels = channels.load(Ordering::Relaxed) as usize;
         let rate = rate.load(Ordering::Relaxed);
-        let Some(pts) = buffer.pts() else {
-            return gst::PadProbeReturn::Ok;
+        let (Some(pts), false) = (buffer.pts(), fade.is_none() || channels == 0 || rate == 0)
+        else {
+            return;
         };
-        if channels == 0 || rate == 0 {
-            return gst::PadProbeReturn::Ok;
-        }
         let start_ns = pts.nseconds();
         // Checked before `make_mut`, which copies a buffer that is shared.
         let end_ns = start_ns + buffer_ns(buffer.size(), channels, rate);
-        if fade.is_unity_between(start_ns, end_ns) {
-            return gst::PadProbeReturn::Ok;
-        }
-        if let Ok(mut map) = buffer.make_mut().map_writable() {
+        if !fade.is_unity_between(start_ns, end_ns)
+            && let Ok(mut map) = buffer.make_mut().map_writable()
+        {
             fade.apply(map.as_mut_slice(), start_ns, channels, rate);
         }
-        gst::PadProbeReturn::Ok
     });
 }
 
@@ -139,38 +123,34 @@ pub(super) fn watch_mixer_position(pad: &gst::Pad) -> Arc<AtomicU64> {
     // The segment maps buffer timestamps to running time: `pts - start + base`.
     let start = Arc::new(AtomicU64::new(0));
     let base = Arc::new(AtomicU64::new(0));
-    {
-        let (position, start, base) =
-            (Arc::clone(&position), Arc::clone(&start), Arc::clone(&base));
-        pad.add_probe(
-            gst::PadProbeType::EVENT_DOWNSTREAM | gst::PadProbeType::EVENT_FLUSH,
-            move |_, info| {
-                match info.event().map(|event| event.view()) {
-                    Some(gst::EventView::Segment(segment)) => {
-                        if let Some(segment) = segment.segment().downcast_ref::<gst::ClockTime>() {
-                            let nanos = |t: Option<gst::ClockTime>| t.map_or(0, |t| t.nseconds());
-                            start.store(nanos(segment.start()), Ordering::Relaxed);
-                            base.store(nanos(segment.base()), Ordering::Relaxed);
-                        }
+    let (rewound, new_start, new_base) =
+        (Arc::clone(&position), Arc::clone(&start), Arc::clone(&base));
+    pad.add_probe(
+        gst::PadProbeType::EVENT_DOWNSTREAM | gst::PadProbeType::EVENT_FLUSH,
+        move |_, info| {
+            match info.event().map(|event| event.view()) {
+                Some(gst::EventView::Segment(segment)) => {
+                    if let Some(segment) = segment.segment().downcast_ref::<gst::ClockTime>() {
+                        let nanos =
+                            |t: Option<gst::ClockTime>| t.map_or(0, gstreamer::ClockTime::nseconds);
+                        new_start.store(nanos(segment.start()), Ordering::Relaxed);
+                        new_base.store(nanos(segment.base()), Ordering::Relaxed);
                     }
-                    Some(gst::EventView::FlushStop(..)) => position.store(0, Ordering::Release),
-                    _ => {}
                 }
-                gst::PadProbeReturn::Ok
-            },
-        );
-    }
+                Some(gst::EventView::FlushStop(..)) => rewound.store(0, Ordering::Release),
+                _ => {}
+            }
+            gst::PadProbeReturn::Ok
+        },
+    );
     let reached = Arc::clone(&position);
-    pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
-        if let Some(gst::PadProbeData::Buffer(ref buffer)) = info.data
-            && let Some(pts) = buffer.pts()
-        {
-            let end = pts.nseconds() + buffer.duration().map_or(0, |d| d.nseconds());
+    process_buffers(pad, move |buffer| {
+        if let Some(pts) = buffer.pts() {
+            let end = pts.nseconds() + buffer.duration().map_or(0, gstreamer::ClockTime::nseconds);
             let running =
                 end.saturating_sub(start.load(Ordering::Relaxed)) + base.load(Ordering::Relaxed);
             reached.store(running, Ordering::Release);
         }
-        gst::PadProbeReturn::Ok
     });
     position
 }

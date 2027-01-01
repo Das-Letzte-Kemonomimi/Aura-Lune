@@ -1,19 +1,38 @@
-//! Saving tags without ever leaving the user's only copy of a song half written.
+//! Opening a song's tags, and saving them without ever leaving the user's only copy half written.
 
+use crate::TagError;
 use lofty::config::WriteOptions;
 use lofty::error::FileEncodingError;
-use lofty::file::{AudioFile, TaggedFile};
+use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
+use lofty::probe::Probe;
+use lofty::tag::Tag;
 use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum TagSaveError {
+enum TagSaveError {
     #[error(transparent)]
     Io(#[from] io::Error),
     #[error(transparent)]
     Encoding(#[from] FileEncodingError),
+}
+
+/// Reads the tags of the song at `path`.
+pub(crate) fn open(path: &Path) -> Result<TaggedFile, TagError> {
+    Probe::open(path)
+        .map_err(|e| TagError::Open {
+            path: path.display().to_string(),
+            message: e.to_string(),
+        })?
+        .read()
+        .map_err(|e| TagError::Read(e.to_string()))
+}
+
+/// The tag that the library reads: the one usual for the format, else whatever the file has.
+pub(crate) fn main_tag(file: &TaggedFile) -> Option<&Tag> {
+    file.primary_tag().or_else(|| file.first_tag())
 }
 
 /// A copy of a song beside it, removed unless it took the song's place.
@@ -36,7 +55,14 @@ impl Drop for StagedCopy {
 /// between would destroy the song. The tags therefore go to a copy, which then replaces the song in
 /// one step. Where a new file cannot stand in for the old one (see [`stage`]), the song itself is
 /// written.
-pub(crate) fn save_tags(tagged: &TaggedFile, path: &Path) -> Result<(), TagSaveError> {
+pub(crate) fn save_tags(tagged: &TaggedFile, path: &Path) -> Result<(), TagError> {
+    write(tagged, path).map_err(|e| TagError::Write {
+        path: path.display().to_string(),
+        message: e.to_string(),
+    })
+}
+
+fn write(tagged: &TaggedFile, path: &Path) -> Result<(), TagSaveError> {
     // The file behind a link is replaced, not the link.
     let song = path.canonicalize()?;
     let Some(mut staged) = stage(&song)? else {
@@ -68,16 +94,11 @@ fn stage(song: &Path) -> io::Result<Option<StagedCopy>> {
     };
     match fs::copy(song, &staged.path) {
         Ok(_) => {}
-        Err(e)
-            if matches!(
-                e.kind(),
-                ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem
-            ) =>
-        {
-            return Ok(None);
-        }
-        // A full disk above all: writing the song itself could then destroy it.
-        Err(e) => return Err(e),
+        Err(e) => match e.kind() {
+            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => return Ok(None),
+            // A full disk above all: writing the song itself could then destroy it.
+            _ => return Err(e),
+        },
     }
     Ok(take_over_identity(song, &metadata, &staged.path).then_some(staged))
 }

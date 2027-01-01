@@ -9,7 +9,7 @@ use tracing::{info, warn};
 /// 1. `pulsesink` (pipewire-pulse / PulseAudio) with 200 ms buffer / 10 ms latency for click-free USB DAC playback.
 /// 2. `pipewiresink` (native PipeWire fallback).
 /// 3. `autoaudiosink` (generic fallback).
-pub(super) fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
+pub(in crate::pipeline) fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
     if let Ok(pulse) = gst::ElementFactory::make("pulsesink")
         .name("sink")
         .property("client-name", "Auralune")
@@ -59,19 +59,19 @@ pub(super) fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
 
 /// None: PulseAudio and PipeWire remember a stream's volume between runs and may link it to the
 /// device level, so the user's volume stays in the pipeline.
-pub(super) fn stream_volume(_sink: &gst::Element) -> Option<gst::Element> {
+pub(in crate::pipeline) fn stream_volume(_sink: &gst::Element) -> Option<gst::Element> {
     None
 }
 
 /// The sink property that names the target device: `pulsesink` and `pipewiresink` differ, and
 /// `autoaudiosink` has none.
-pub(super) fn target_property(sink: &gst::Element) -> Option<&'static str> {
+pub(in crate::pipeline) fn target_property(sink: &gst::Element) -> Option<&'static str> {
     ["device", "target-object"]
         .into_iter()
         .find(|name| sink.find_property(name).is_some())
 }
 
-pub(super) fn active_output_device(sink: &gst::Element) -> Option<String> {
+pub(in crate::pipeline) fn active_output_device(sink: &gst::Element) -> Option<String> {
     sink.find_property("current-device")?;
     sink.property::<Option<String>>("current-device")
         .filter(|name| !name.is_empty())

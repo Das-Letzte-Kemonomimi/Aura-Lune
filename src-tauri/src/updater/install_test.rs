@@ -119,7 +119,7 @@ async fn a_verified_download_replaces_the_app() {
     let (url, hits) = serve("200 OK", NEW_APP);
     let reports = Arc::new(Mutex::new(Vec::new()));
     let seen = reports.clone();
-    let progress: Progress =
+    let progress: ProgressCallback =
         Box::new(move |downloaded, total| seen.lock().unwrap().push((downloaded, total)));
 
     fetch_and_replace(KIND, &url, &sha256(NEW_APP), &app.target(), Some(progress))

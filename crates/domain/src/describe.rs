@@ -345,7 +345,7 @@ fn varied(ids: &[i64], tracks: &[SmartTrack<'_>], size: usize) -> Vec<i64> {
         if picks.len() == size {
             break;
         }
-        let artist = artists.get(id).map(String::as_str).unwrap_or_default();
+        let artist = artists.get(id).map_or_default(String::as_str);
         let taken = per_artist.entry(artist).or_default();
         if *taken == MAX_PER_ARTIST {
             held_back.push(*id);

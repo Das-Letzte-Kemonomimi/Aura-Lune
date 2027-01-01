@@ -1,6 +1,6 @@
 //! Covers of the streaming and self-hosted sources, kept in a cache folder.
 
-use super::{app_data_dir, provider_covers_dir};
+use super::provider_covers_dir;
 use crate::commands::integrations::search::cache_meta::{
     ServerScope, cover_cache_budget_bytes, max_bytes_for_mb, server_file_name,
 };
@@ -119,8 +119,7 @@ pub(super) async fn resolve_provider_cover_path(
     provider_id: &str,
     cover_id: &str,
 ) -> Option<PathBuf> {
-    let data_dir = app_data_dir().unwrap_or(&providers.data_dir);
-    let dir = provider_covers_dir(data_dir);
+    let dir = provider_covers_dir(&providers.data_dir);
     let stem = cover_file_stem(provider_id, cover_id);
 
     if let Some(cached) = use_cached_provider_cover(&dir, &stem).await {

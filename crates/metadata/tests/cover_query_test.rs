@@ -185,11 +185,11 @@ fn unknown_album_placeholder_is_detected() {
 
 #[test]
 fn musicbrainz_queries_relax_from_strict_to_free_text() {
-    let queries = MusicBrainzClient::release_queries(EF_ALBUM, EF_ARTIST);
+    let queries = MusicBrainzClient::release_queries(EF_ALBUM, EF_ARTIST, &[]);
     assert!(queries[0].contains("artist:\"TENMON & Eiichiro Yanagi\""));
     assert!(queries[1].contains("artist:\"TENMON\""));
     assert!(queries.iter().any(|q| !q.contains("artist:")));
-    assert!(MusicBrainzClient::release_queries("", "x").is_empty());
+    assert!(MusicBrainzClient::release_queries("", "x", &[]).is_empty());
 }
 
 #[test]
@@ -330,7 +330,7 @@ fn inherited_release_mbid_pins_the_release_whatever_the_artist_tag_says() {
 
 #[test]
 fn musicbrainz_tries_the_bare_title_before_shortened_artist_variants() {
-    let queries = MusicBrainzClient::release_queries(FELICE_ALBUM, "ELISA");
+    let queries = MusicBrainzClient::release_queries(FELICE_ALBUM, "ELISA", &[]);
     let bare_title = queries
         .iter()
         .position(|q| !q.contains("artist:") && q.contains("felice"))

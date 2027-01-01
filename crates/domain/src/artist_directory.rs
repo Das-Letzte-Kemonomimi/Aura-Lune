@@ -44,7 +44,7 @@ pub struct ArtistDirectory {
     /// Display name per key of the artists credited on tracks.
     names: BTreeMap<String, String>,
     /// Display name per key of the album artists that no track credits.
-    album_names: HashMap<String, String>,
+    album_names: BTreeMap<String, String>,
     merged_spellings: usize,
 }
 
@@ -85,10 +85,7 @@ impl ArtistDirectory {
             }
         }
         directory.merged_spellings = spellings.values().map(|s| s.len() - 1).sum();
-        directory.names = spellings
-            .iter()
-            .map(|(key, names)| (key.clone(), most_frequent(names)))
-            .collect();
+        directory.names = most_frequent(spellings);
 
         let mut album_spellings = Spellings::new();
         for (raw, count) in album_artist_tags {
@@ -98,10 +95,7 @@ impl ArtistDirectory {
                 add_spelling(&mut album_spellings, key, name.to_string(), count);
             }
         }
-        directory.album_names = album_spellings
-            .iter()
-            .map(|(key, names)| (key.clone(), most_frequent(names)))
-            .collect();
+        directory.album_names = most_frequent(album_spellings);
 
         // The name the listener chose wins over the most frequent spelling.
         let targets: HashSet<String> = directory.aliases.values().cloned().collect();
@@ -251,8 +245,15 @@ fn add_spelling(spellings: &mut Spellings, key: String, name: String, count: usi
     *spellings.entry(key).or_default().entry(name).or_default() += count;
 }
 
-fn most_frequent(names: &HashMap<String, usize>) -> String {
-    pick_display_name(names.iter().map(|(name, count)| (name.as_str(), *count))).to_string()
+/// The display name of every key.
+fn most_frequent(spellings: Spellings) -> BTreeMap<String, String> {
+    spellings
+        .into_iter()
+        .map(|(key, names)| {
+            let counted = names.iter().map(|(name, count)| (name.as_str(), *count));
+            (key, pick_display_name(counted).to_string())
+        })
+        .collect()
 }
 
 /// Alias key to the key at the end of its chain. An alias that leads back to itself is dropped.

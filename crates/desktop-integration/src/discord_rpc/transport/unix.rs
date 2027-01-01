@@ -1,136 +1,78 @@
-//! Discord Unix domain socket discovery and connection handshake.
+//! Discord Unix domain socket discovery.
 
-use super::{BoxedIpcRead, BoxedIpcWrite, HANDSHAKE_TIMEOUT, read_ipc_frame, send_ipc_frame};
-use std::path::PathBuf;
+use super::{BoxedIpcRead, BoxedIpcWrite, handshake};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use tokio::net::UnixStream;
 use tracing::{debug, info};
 
-fn find_discord_socket_candidates() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
+/// Where sandboxed clients put their sockets, below `$XDG_RUNTIME_DIR`.
+const APP_DIRS: [&str; 6] = [
+    "snap.discord",
+    "snap.discord-canary",
+    "app/com.discordapp.Discord",
+    "app/com.discordapp.DiscordCanary",
+    "app/dev.vencord.Vesktop",
+    "app/io.github.spacingbat3.webcord",
+];
 
-    // 1. $XDG_RUNTIME_DIR
-    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        let base = PathBuf::from(&runtime_dir);
-        for i in 0..10 {
-            candidates.push(base.join(format!("discord-ipc-{i}")));
-        }
-
-        // Paths for Flatpak clients (Vesktop, WebCord, Discord and others):
-        // Flatpak mounts a per-app xdg-run at $XDG_RUNTIME_DIR/.flatpak/<app_id>/xdg-run/
-        let flatpak_dir = base.join(".flatpak");
-        if flatpak_dir.is_dir()
-            && let Ok(entries) = std::fs::read_dir(&flatpak_dir)
-        {
-            for entry in entries.flatten() {
-                let app_xdg_run = entry.path().join("xdg-run");
-                if app_xdg_run.is_dir() {
-                    for i in 0..10 {
-                        candidates.push(app_xdg_run.join(format!("discord-ipc-{i}")));
-                    }
-                }
-            }
-        }
-
-        let app_prefixes = [
-            "snap.discord",
-            "snap.discord-canary",
-            ".flatpak/dev.vencord.Vesktop/xdg-run",
-            ".flatpak/com.discordapp.Discord/xdg-run",
-            ".flatpak/com.discordapp.DiscordCanary/xdg-run",
-            ".flatpak/io.github.spacingbat3.webcord/xdg-run",
-            "app/com.discordapp.Discord",
-            "app/com.discordapp.DiscordCanary",
-            "app/dev.vencord.Vesktop",
-            "app/io.github.spacingbat3.webcord",
-        ];
-        for prefix in &app_prefixes {
-            for i in 0..10 {
-                candidates.push(base.join(prefix).join(format!("discord-ipc-{i}")));
-            }
-        }
-    }
-
-    // 2. /run/user/<UID> (when XDG_RUNTIME_DIR is not set)
-    if let Some(uid) = crate::shell_ipc::current_uid() {
-        let run_user = PathBuf::from(format!("/run/user/{uid}"));
-        for i in 0..10 {
-            candidates.push(run_user.join(format!("discord-ipc-{i}")));
-        }
-    }
-
-    // 3. /tmp (Discord without XDG_RUNTIME_DIR): only sockets owned by the current
-    //    user; a foreign socket in /tmp could intercept playback metadata.
-    if let Some(uid) = crate::shell_ipc::current_uid() {
-        for i in 0..10 {
-            let p = PathBuf::from(format!("/tmp/discord-ipc-{i}"));
-            let owned = std::fs::symlink_metadata(&p)
-                .map(|m| std::os::unix::fs::MetadataExt::uid(&m) == uid)
-                .unwrap_or(false);
-            if owned {
-                candidates.push(p);
-            }
-        }
-    }
-
-    let mut seen = std::collections::HashSet::new();
-    let mut existing = Vec::new();
-    for p in candidates {
-        if p.exists() && seen.insert(p.clone()) {
-            existing.push(p);
-        }
-    }
-    existing
+fn sockets_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    (0..10).map(move |i| dir.join(format!("discord-ipc-{i}")))
 }
 
-pub(super) async fn connect_and_handshake(
+fn find_discord_sockets() -> Vec<PathBuf> {
+    let uid = audio_engine::private_dir::current_uid();
+    let mut dirs = Vec::new();
+    if let Some(base) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) {
+        // Flatpak mounts a per-app xdg-run at $XDG_RUNTIME_DIR/.flatpak/<app_id>/xdg-run/
+        // (Vesktop, WebCord, Discord and others).
+        let flatpaks = std::fs::read_dir(base.join(".flatpak"));
+        dirs.push(base.clone());
+        dirs.extend(
+            flatpaks
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|app| app.path().join("xdg-run")),
+        );
+        dirs.extend(APP_DIRS.map(|dir| base.join(dir)));
+    }
+    // When XDG_RUNTIME_DIR is not set.
+    let run_user = uid.map(|uid| PathBuf::from(format!("/run/user/{uid}")));
+    dirs.extend(run_user.filter(|dir| !dirs.contains(dir)));
+
+    let mut sockets: Vec<PathBuf> = dirs
+        .iter()
+        .flat_map(|dir| sockets_in(dir))
+        .filter(|socket| socket.exists())
+        .collect();
+    // /tmp (Discord without XDG_RUNTIME_DIR): only sockets owned by the current user; a foreign
+    // socket in /tmp could intercept playback metadata.
+    sockets.extend(sockets_in(Path::new("/tmp")).filter(|socket| {
+        std::fs::symlink_metadata(socket).is_ok_and(|meta| Some(meta.uid()) == uid)
+    }));
+    sockets
+}
+
+/// Connects to the first socket Discord answers on, and names it.
+pub(in crate::discord_rpc) async fn connect(
     client_id: &str,
 ) -> Option<(BoxedIpcRead, BoxedIpcWrite, String)> {
-    let candidates = tokio::task::spawn_blocking(find_discord_socket_candidates)
+    let sockets = tokio::task::spawn_blocking(find_discord_sockets)
         .await
         .unwrap_or_default();
-    let handshake_payload = serde_json::json!({
-        "v": 1,
-        "client_id": client_id
-    })
-    .to_string();
-
-    for path in candidates {
-        if !path.exists() {
-            continue;
-        }
-        info!("Trying to connect to the Discord IPC socket: {:?}", path);
-        let mut stream = match UnixStream::connect(&path).await {
-            Ok(s) => s,
+    for socket in sockets {
+        let endpoint = socket.display().to_string();
+        info!("Trying to connect to the Discord IPC socket: {endpoint}");
+        let stream = match UnixStream::connect(&socket).await {
+            Ok(stream) => stream,
             Err(e) => {
-                debug!("Failed to connect to {:?}: {e}", path);
+                debug!("Failed to connect to {endpoint}: {e}");
                 continue;
             }
         };
-
-        if let Err(e) = send_ipc_frame(&mut stream, 0, &handshake_payload).await {
-            debug!("Failed to send the handshake to {:?}: {e}", path);
-            continue;
-        }
-
-        let read_res = tokio::time::timeout(HANDSHAKE_TIMEOUT, read_ipc_frame(&mut stream)).await;
-        match read_res {
-            Ok(Ok((1, _payload))) => {
-                let (read_half, write_half) = stream.into_split();
-                return Some((
-                    Box::new(read_half),
-                    Box::new(write_half),
-                    path.display().to_string(),
-                ));
-            }
-            Ok(Ok((opcode, payload))) => {
-                debug!("Unexpected Discord IPC response (opcode {opcode}): {payload}");
-            }
-            Ok(Err(e)) => {
-                debug!("Failed to read the handshake response from {:?}: {e}", path);
-            }
-            Err(_) => {
-                debug!("Handshake response from {:?} timed out", path);
-            }
+        if let Some((reader, writer)) = handshake(stream, &endpoint, client_id).await {
+            return Some((reader, writer, endpoint));
         }
     }
     None

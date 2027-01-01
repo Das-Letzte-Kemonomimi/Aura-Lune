@@ -35,7 +35,7 @@ impl Database {
     /// Every track whose tempo or key is unknown and was not looked for in its current form,
     /// most played first.
     pub async fn pending_tempo_keys(&self) -> Result<Vec<PendingTempoKey>, StorageError> {
-        let rows = sqlx::query_as::<_, PendingTempoKey>(sqlx::AssertSqlSafe(format!(
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT t.id, t.path, t.file_size, t.modified_time FROM {TRACKS}
              LEFT JOIN (
                  SELECT track_id, COUNT(*) AS plays FROM play_events
@@ -46,8 +46,7 @@ impl Database {
              ORDER BY COALESCE(p.plays, 0) DESC, t.id;"
         )))
         .fetch_all(&self.pool)
-        .await?;
-        Ok(rows)
+        .await?)
     }
 
     /// Stores what was found for `track`; `None` is a value that could not be found. Values the
@@ -58,7 +57,7 @@ impl Database {
         bpm: Option<f64>,
         key_name: Option<&str>,
     ) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         sqlx::query(
             "UPDATE tracks SET
                 bpm = COALESCE(NULLIF(bpm, 0), ?2),
@@ -85,7 +84,7 @@ impl Database {
 
     /// Counts tracks with a known tempo and key, those where they are unclear, and all tracks.
     pub async fn tempo_key_counts(&self) -> Result<TempoKeyCounts, StorageError> {
-        let counts = sqlx::query_as::<_, TempoKeyCounts>(sqlx::AssertSqlSafe(format!(
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT
                 COUNT(DISTINCT CASE WHEN {KNOWN} THEN t.id END) AS analysed,
                 COUNT(DISTINCT CASE WHEN NOT {KNOWN} AND a.track_id IS NOT NULL THEN t.id END) AS unclear,
@@ -93,7 +92,6 @@ impl Database {
              FROM {TRACKS};"
         )))
         .fetch_one(&self.pool)
-        .await?;
-        Ok(counts)
+        .await?)
     }
 }

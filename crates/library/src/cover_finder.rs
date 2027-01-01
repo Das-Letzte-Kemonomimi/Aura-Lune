@@ -1,5 +1,7 @@
 //! Folder cover art discovery, ancestor-walk caching and embedded cover extraction.
 
+use crate::walk::canonical;
+use domain::paths::is_inside;
 use lofty::picture::{Picture, PictureType};
 use lofty::tag::Tag;
 use sha2::{Digest, Sha256};
@@ -8,6 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use tracing::warn;
 
 static EMBED_COVER_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -51,63 +54,29 @@ impl ScanContext {
     }
 }
 
-fn home_dir_canonical() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(|h| {
-            let p = PathBuf::from(h);
-            domain::paths::strip_verbatim_prefix(p.canonicalize().unwrap_or(p))
-        })
+/// `$HOME`, canonical.
+fn home_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    Some(canonical(Path::new(&home)))
 }
 
-fn entry_is_regular_file(entry: &fs::DirEntry, path: &Path) -> bool {
-    match entry.file_type() {
-        Ok(ft) if ft.is_symlink() => path.is_file(),
-        Ok(ft) => ft.is_file(),
-        Err(_) => path.is_file(),
-    }
-}
-
+/// The image in `dir` that is named like a cover: the best name first, then the best format.
 fn find_cover_in_dir(dir: &Path) -> Option<PathBuf> {
-    let entries = fs::read_dir(dir).ok()?;
-    let mut best: Option<(usize, usize, String, PathBuf)> = None;
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !entry_is_regular_file(&entry, &path) {
-            continue;
-        }
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        let stem_lower = stem.to_ascii_lowercase();
-        let ext_lower = ext.to_ascii_lowercase();
-        let Some(stem_idx) = COVER_STEMS.iter().position(|s| *s == stem_lower) else {
-            continue;
-        };
-        let Some(ext_idx) = COVER_EXTENSIONS.iter().position(|e| *e == ext_lower) else {
-            continue;
-        };
-        let name_lower = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-
-        let key = (stem_idx, ext_idx, name_lower);
-        let replace = match &best {
-            None => true,
-            Some((bi, be, bn, _)) => key < (*bi, *be, bn.clone()),
-        };
-        if replace {
-            best = Some((key.0, key.1, key.2, path));
-        }
-    }
-
-    best.map(|(_, _, _, path)| path)
+    let rank = |list: &[&str], part: Option<&std::ffi::OsStr>| {
+        let part = part?.to_str()?.to_ascii_lowercase();
+        list.iter().position(|known| *known == part)
+    };
+    fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter_map(|path| {
+            let stem = rank(COVER_STEMS, path.file_stem())?;
+            let extension = rank(COVER_EXTENSIONS, path.extension())?;
+            path.is_file().then_some(((stem, extension), path))
+        })
+        .min()
+        .map(|(_, path)| path)
 }
 
 fn direct_cover_cached(ctx: &ScanContext, dir: &Path) -> Option<PathBuf> {
@@ -127,46 +96,27 @@ fn direct_cover_cached(ctx: &ScanContext, dir: &Path) -> Option<PathBuf> {
 fn find_folder_cover_with(
     track_dir: &Path,
     canon_root: Option<&Path>,
-    mut check_dir: impl FnMut(&Path) -> Option<PathBuf>,
+    check_dir: impl Fn(&Path) -> Option<PathBuf>,
 ) -> Option<PathBuf> {
     if let Some(hit) = check_dir(track_dir) {
         return Some(hit);
     }
-
     if let Some(root) = canon_root {
-        let mut current = if domain::paths::is_inside(track_dir, root) {
+        let track_dir = if is_inside(track_dir, root) {
             track_dir.to_path_buf()
         } else {
-            domain::paths::strip_verbatim_prefix(
-                track_dir
-                    .canonicalize()
-                    .unwrap_or_else(|_| track_dir.to_path_buf()),
-            )
+            canonical(track_dir)
         };
-
-        while current != root && domain::paths::is_inside(&current, root) {
-            let Some(parent) = current.parent() else {
-                break;
-            };
-            if !domain::paths::is_inside(parent, root) {
-                break;
-            }
-            if let Some(hit) = check_dir(parent) {
-                return Some(hit);
-            }
-            current = parent.to_path_buf();
-        }
-        return None;
+        return track_dir
+            .ancestors()
+            .skip(1)
+            .take_while(|dir| is_inside(dir, root))
+            .find_map(check_dir);
     }
 
     let parent = track_dir.parent()?;
     parent.parent()?;
-    let canon_parent = domain::paths::strip_verbatim_prefix(
-        parent
-            .canonicalize()
-            .unwrap_or_else(|_| parent.to_path_buf()),
-    );
-    if home_dir_canonical().as_ref() == Some(&canon_parent) {
+    if home_dir() == Some(canonical(parent)) {
         return None;
     }
     check_dir(parent)
@@ -187,9 +137,7 @@ pub(crate) fn find_folder_cover_cached(
 /// When `stop_at` is `None` (single-file lookup), falls back one parent level up
 /// (e.g. an album or collection root above `Disc 1/`), excluding `/` and `$HOME`.
 pub fn find_folder_cover(track_dir: &Path, stop_at: Option<&Path>) -> Option<PathBuf> {
-    let canon_root = stop_at.map(|r| {
-        domain::paths::strip_verbatim_prefix(r.canonicalize().unwrap_or_else(|_| r.to_path_buf()))
-    });
+    let canon_root = stop_at.map(canonical);
     find_folder_cover_with(track_dir, canon_root.as_deref(), find_cover_in_dir)
 }
 
@@ -220,6 +168,28 @@ impl<'a> EmbeddedCover<'a> {
     }
 }
 
+/// Writes the picture into the folder of covers, unless it is there. `None` when that fails.
+fn save_cover(cache_dir: &Path, cover: &EmbeddedCover<'_>) -> Option<PathBuf> {
+    let covers_dir = cache_dir.join("covers");
+    let target = covers_dir.join(format!("{}.jpg", cover.sha256));
+    if target.exists() {
+        return Some(target);
+    }
+    // Several workers may save the same picture at once.
+    let tmp_path = covers_dir.join(format!(
+        ".tmp_{}_{}_{}.jpg",
+        std::process::id(),
+        EMBED_COVER_TMP_SEQ.fetch_add(1, Ordering::Relaxed),
+        cover.sha256
+    ));
+    let saved = fs::write(&tmp_path, cover.data).and_then(|()| fs::rename(&tmp_path, &target));
+    if let Err(e) = saved {
+        warn!("Could not save a cover to {}: {e}", target.display());
+        let _ = fs::remove_file(&tmp_path);
+    }
+    target.exists().then_some(target)
+}
+
 /// Saves the embedded artwork, or looks for a cover image in the track's directory/ancestor root.
 pub(crate) fn resolve_cover_art_cached(
     cache_dir: &Path,
@@ -228,35 +198,9 @@ pub(crate) fn resolve_cover_art_cached(
     scan_root: Option<&Path>,
     ctx: &ScanContext,
 ) -> Option<String> {
-    if let Some(EmbeddedCover {
-        data,
-        sha256: hash_str,
-    }) = embedded
-    {
-        let covers_dir = cache_dir.join("covers");
-        let target_path = covers_dir.join(format!("{hash_str}.jpg"));
-
-        if !target_path.exists() {
-            let seq = EMBED_COVER_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-            let tmp_path = covers_dir.join(format!(
-                ".tmp_{}_{}_{}.jpg",
-                std::process::id(),
-                seq,
-                hash_str
-            ));
-            if fs::write(&tmp_path, data).is_ok() {
-                if fs::rename(&tmp_path, &target_path).is_err() {
-                    let _ = fs::remove_file(&tmp_path);
-                }
-            } else {
-                let _ = fs::remove_file(&tmp_path);
-            }
-        }
-        return Some(target_path.display().to_string());
-    }
-
-    file_path
-        .parent()
-        .and_then(|parent| find_folder_cover_cached(ctx, parent, scan_root))
-        .map(|cand| cand.display().to_string())
+    let cover = match embedded {
+        Some(embedded) => save_cover(cache_dir, embedded),
+        None => find_folder_cover_cached(ctx, file_path.parent()?, scan_root),
+    };
+    Some(cover?.display().to_string())
 }

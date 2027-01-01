@@ -1,4 +1,6 @@
 use super::*;
+use crate::discord_rpc::transport::read_ipc_frame;
+use tokio::task::JoinHandle;
 
 #[test]
 fn waits_until_the_bar_has_passed_the_end_of_the_track() {
@@ -14,8 +16,22 @@ fn never_wakes_for_a_track_without_a_length() {
     assert_eq!(time_until_overrun(1_000, 900, 5_000), None);
 }
 
-#[tokio::test]
-async fn shows_disconnected_as_soon_as_discord_closes_the_pipe() {
+/// A worker wired to an in-memory pipe, and the Discord end of that pipe.
+fn running_worker() -> (
+    UnboundedSender<DiscordRpcCommand>,
+    tokio::io::DuplexStream,
+    JoinHandle<()>,
+) {
+    let (commands, discord, running, _) = running_worker_with_status();
+    (commands, discord, running)
+}
+
+fn running_worker_with_status() -> (
+    UnboundedSender<DiscordRpcCommand>,
+    tokio::io::DuplexStream,
+    JoinHandle<()>,
+    Arc<RwLock<DiscordRpcStatus>>,
+) {
     let status = Arc::new(RwLock::new(DiscordRpcStatus {
         enabled: true,
         connected: false,
@@ -23,13 +39,18 @@ async fn shows_disconnected_as_soon_as_discord_closes_the_pipe() {
         current_activity: None,
     }));
     let mut worker = DiscordRpcWorker::new(true, "1".to_string(), status.clone());
-    let (ours, discord) = tokio::io::duplex(1024);
+    let (ours, discord) = tokio::io::duplex(16 * 1024);
     let (read_half, write_half) = tokio::io::split(ours);
     worker.attach(Box::new(read_half), Box::new(write_half));
-    assert!(status.read().unwrap().connected);
-
-    let (_commands, rx) = unbounded_channel();
+    let (commands, rx) = unbounded_channel();
     let running = tokio::spawn(async move { worker.run(rx).await });
+    (commands, discord, running, status)
+}
+
+#[tokio::test]
+async fn shows_disconnected_as_soon_as_discord_closes_the_pipe() {
+    let (_commands, discord, running, status) = running_worker_with_status();
+    assert!(status.read().unwrap().connected);
     drop(discord);
 
     let cleared = tokio::time::timeout(Duration::from_secs(5), async {
@@ -40,27 +61,6 @@ async fn shows_disconnected_as_soon_as_discord_closes_the_pipe() {
     .await;
     running.abort();
     assert!(cleared.is_ok(), "the closed connection was not noticed");
-}
-
-/// A worker wired to an in-memory pipe, and the Discord end of that pipe.
-fn running_worker() -> (
-    UnboundedSender<DiscordRpcCommand>,
-    tokio::io::DuplexStream,
-    JoinHandle<()>,
-) {
-    let status = Arc::new(RwLock::new(DiscordRpcStatus {
-        enabled: true,
-        connected: false,
-        client_id: "1".to_string(),
-        current_activity: None,
-    }));
-    let mut worker = DiscordRpcWorker::new(true, "1".to_string(), status);
-    let (ours, discord) = tokio::io::duplex(16 * 1024);
-    let (read_half, write_half) = tokio::io::split(ours);
-    worker.attach(Box::new(read_half), Box::new(write_half));
-    let (commands, rx) = unbounded_channel();
-    let running = tokio::spawn(async move { worker.run(rx).await });
-    (commands, discord, running)
 }
 
 fn track(title: &str) -> DiscordTrackInfo {
@@ -285,5 +285,74 @@ async fn a_station_does_not_keep_the_length_of_the_song_before() {
         .expect("the station");
     assert!(station["timestamps"]["start"].is_number());
     assert!(station["timestamps"]["end"].is_null());
+    running.abort();
+}
+
+/// A song paused at 2 s, as Discord shows it. Runs on the real clock, like the test above.
+async fn paused_at_two_seconds(
+    duration_ms: u64,
+) -> (
+    UnboundedSender<DiscordRpcCommand>,
+    tokio::io::DuplexStream,
+    JoinHandle<()>,
+) {
+    let (commands, mut discord, running) = running_worker();
+    let song = DiscordRpcCommand::UpdateTrack {
+        track: DiscordTrackInfo {
+            duration_ms,
+            ..track("Song")
+        },
+        awaiting_cover: false,
+    };
+    assert!(commands.send(song).is_ok());
+    assert!(commands.send(at_two_seconds(PlaybackState::Paused)).is_ok());
+    let paused = next_activity(&mut discord, Duration::from_secs(2))
+        .await
+        .expect("the paused song is sent");
+    assert!(paused.get("timestamps").is_none());
+    (commands, discord, running)
+}
+
+fn at_two_seconds(state: PlaybackState) -> DiscordRpcCommand {
+    DiscordRpcCommand::UpdatePlayback {
+        state,
+        position_ms: 2_000,
+        duration_ms: 0,
+    }
+}
+
+#[tokio::test]
+async fn a_paused_song_is_not_sent_again_because_time_passes() {
+    let (commands, mut discord, running) = paused_at_two_seconds(300_000).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(commands.send(at_two_seconds(PlaybackState::Paused)).is_ok());
+
+    let again = next_activity(&mut discord, Duration::from_millis(1500)).await;
+    assert!(
+        again.is_none(),
+        "nothing has changed, but Discord got {again:?}"
+    );
+    running.abort();
+}
+
+#[tokio::test]
+async fn a_song_resumed_after_a_long_pause_keeps_its_position() {
+    // Had it gone on playing, it would have ended during the pause.
+    let (commands, mut discord, running) = paused_at_two_seconds(3_000).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let resumed = unix_now();
+    assert!(
+        commands
+            .send(at_two_seconds(PlaybackState::Playing))
+            .is_ok()
+    );
+
+    let activity = next_activity(&mut discord, Duration::from_secs(2))
+        .await
+        .expect("the resumed song is sent");
+    let start = activity["timestamps"]["start"]
+        .as_u64()
+        .expect("a playing track has a start time");
+    assert!(start < resumed, "the bar starts again from 0");
     running.abort();
 }

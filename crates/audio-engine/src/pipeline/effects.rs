@@ -1,22 +1,14 @@
 //! Dynamics effects, ReplayGain, crossfeed, silence trimming, stereo widener and limiter.
 
 use super::*;
+use domain::dynamics::StereoWidenerConfig;
+use gst_base::prelude::BaseTransformExt;
+use gstreamer_base as gst_base;
 
 impl AudioEngine {
     /// Returns the current Dynamics Studio state (compressor, saturator, limiter).
     pub fn get_dynamics_state(&self) -> DynamicsState {
-        let inner = self.inner.lock_safe();
-        inner.effects.dynamics_state
-    }
-
-    pub fn is_compressor_enabled(&self) -> bool {
-        let inner = self.inner.lock_safe();
-        inner.effects.dynamics_state.compressor.enabled
-    }
-
-    pub fn is_saturator_enabled(&self) -> bool {
-        let inner = self.inner.lock_safe();
-        inner.effects.dynamics_state.saturator.enabled
+        self.inner.lock_safe().effects.dynamics_state
     }
 
     /// Applies a complete Dynamics Studio state on the fly, without clicks or gaps.
@@ -26,53 +18,34 @@ impl AudioEngine {
 
         // 1. Dynamics compressor
         let comp = state.compressor.clamped();
-        inner.compressor.set_property("ratio", comp.ratio);
-        inner
-            .compressor
-            .set_property("threshold", comp.linear_threshold());
-        inner.compressor.set_property_from_str(
-            "characteristics",
-            if comp.soft_knee {
-                "soft-knee"
-            } else {
-                "hard-knee"
-            },
-        );
-        if let Ok(transform) = inner
-            .compressor
-            .clone()
-            .dynamic_cast::<gst_base::BaseTransform>()
-        {
-            transform.set_passthrough(!comp.enabled);
-        }
-
-        // Makeup gain
-        let makeup_vol = if comp.enabled {
+        let Graph {
+            compressor,
+            compressor_makeup,
+            ..
+        } = &*self.graph;
+        compressor.set_property("ratio", comp.ratio);
+        compressor.set_property("threshold", comp.linear_threshold());
+        let knee = if comp.soft_knee {
+            "soft-knee"
+        } else {
+            "hard-knee"
+        };
+        compressor.set_property_from_str("characteristics", knee);
+        set_passthrough(compressor, !comp.enabled);
+        let makeup = if comp.enabled {
             comp.linear_makeup_gain()
         } else {
-            1.0f64
+            1.0
         };
-        inner.compressor_makeup.set_property("volume", makeup_vol);
+        compressor_makeup.set_property("volume", makeup);
 
         // 2. Analog saturator
-        inner.saturator_config.store(state.saturator.clamped());
+        self.graph.saturator_config.store(state.saturator.clamped());
 
         // 3. Headphone limiter (rglimiter), combined with the ReplayGain clipping guard
         inner.apply_limiter_state();
 
         Ok(())
-    }
-
-    pub fn set_compressor_enabled(&self, enabled: bool) -> Result<(), AudioEngineError> {
-        let mut state = self.get_dynamics_state();
-        state.compressor.enabled = enabled;
-        self.set_dynamics_state(&state)
-    }
-
-    pub fn set_saturator_enabled(&self, enabled: bool) -> Result<(), AudioEngineError> {
-        let mut state = self.get_dynamics_state();
-        state.saturator.enabled = enabled;
-        self.set_dynamics_state(&state)
     }
 
     // ==========================================
@@ -122,27 +95,20 @@ impl AudioEngine {
 
     /// Returns the current ReplayGain status: (target_gain_db, result_gain_db, effective limiter state).
     pub fn replaygain_status(&self) -> (f64, f64, bool) {
-        let inner = self.inner.lock_safe();
-        if inner.effects.replaygain_config.mode == ReplayGainMode::Off {
-            return (0.0, 0.0, inner.effective_limiter_enabled());
-        }
-        let (target, result) = inner.replaygain_gains();
-        (target, result, inner.effective_limiter_enabled())
+        self.inner.lock_safe().replaygain_status()
     }
 
     /// Configures the Bauer stereophonic-to-binaural filter (crossfeed, bs2b) for headphone listening.
     pub fn set_crossfeed(&self, config: CrossfeedConfig) -> Result<(), AudioEngineError> {
         let mut inner = self.inner.lock_safe();
         inner.effects.crossfeed_config = config;
-        inner
+        self.graph
             .crossfeed_bypass
             .store(!config.enabled, Ordering::Relaxed);
-        if let Some(ref bs) = inner.bs2b {
+        if let Some(bs) = &self.graph.bs2b {
             bs.set_property("fcut", config.fcut_hz as i32);
             bs.set_property("feed", config.feed_tenth_db as i32);
-            if let Ok(transform) = bs.clone().dynamic_cast::<gst_base::BaseTransform>() {
-                transform.set_passthrough(!config.enabled);
-            }
+            set_passthrough(bs, !config.enabled);
         }
         debug!(
             "Crossfeed updated: enabled={}, fcut={}Hz, feed={:.1}dB",
@@ -161,13 +127,9 @@ impl AudioEngine {
     /// Whether bs2b is actually processing (its live passthrough flag), as opposed to the setting.
     /// `false` when the bs2b element is missing.
     pub fn is_crossfeed_processing(&self) -> bool {
-        let inner = self.inner.lock_safe();
-        let Some(ref bs) = inner.bs2b else {
-            return false;
-        };
-        bs.clone()
-            .dynamic_cast::<gst_base::BaseTransform>()
-            .is_ok_and(|t| !t.is_passthrough())
+        let bs2b = self.graph.bs2b.as_ref();
+        bs2b.and_then(|bs| bs.downcast_ref::<gst_base::BaseTransform>())
+            .is_some_and(|transform| !transform.is_passthrough())
     }
 
     /// Configures automatic silence trimming (auto-skip silence).
@@ -178,20 +140,12 @@ impl AudioEngine {
         config: SilenceTrimmingConfig,
     ) -> Result<(), AudioEngineError> {
         let clamped = config.clamped();
-        let mut inner = self.inner.lock_safe();
-        inner.effects.silence_trimming_config = clamped;
-        self.silence_trimming_enabled
-            .store(clamped.enabled, Ordering::Relaxed);
+        self.inner.lock_safe().effects.silence_trimming_config = clamped;
         debug!(
             "Silence trimming updated: enabled={}, threshold={:.1}dB",
             clamped.enabled, clamped.threshold_db
         );
         Ok(())
-    }
-
-    /// Lock-free check of whether silence trimming is enabled (used before building tick keys).
-    pub fn is_silence_trimming_enabled(&self) -> bool {
-        self.silence_trimming_enabled.load(Ordering::Relaxed)
     }
 
     /// Returns the current silence-trimming configuration.
@@ -201,10 +155,9 @@ impl AudioEngine {
 
     /// Enables or disables stereo widening.
     pub fn set_stereo_widener_active(&self, active: bool) {
-        let inner = self.inner.lock_safe();
-        inner
+        self.graph
             .stereo_widener_config
-            .update(|config| domain::dynamics::StereoWidenerConfig {
+            .update(|config| StereoWidenerConfig {
                 enabled: active,
                 ..config
             });
@@ -212,28 +165,10 @@ impl AudioEngine {
 
     /// Sets the stereo widening amount in the 0.0 - 1.0 range.
     pub fn set_stereo_widener_amount(&self, amount: f64) {
-        let clamped = if amount.is_finite() {
-            amount.clamp(0.0, 1.0) as f32
-        } else {
-            0.0
-        };
-        let inner = self.inner.lock_safe();
-        inner
+        let width = clamp_finite(amount, 0.0..=1.0, 0.0) as f32;
+        self.graph
             .stereo_widener_config
-            .update(|config| domain::dynamics::StereoWidenerConfig {
-                width: clamped,
-                ..config
-            });
-    }
-
-    /// Returns the stereo widening parameters: (active, amount).
-    pub fn stereo_widener_params(&self) -> (bool, f64) {
-        let config = {
-            let inner = self.inner.lock_safe();
-            Arc::clone(&inner.stereo_widener_config)
-        };
-        let cfg = config.load();
-        (cfg.enabled, cfg.width as f64)
+            .update(|config| StereoWidenerConfig { width, ..config });
     }
 
     /// Enables or disables the true-peak limiter (rglimiter) and syncs the Dynamics Studio state.
@@ -243,15 +178,9 @@ impl AudioEngine {
         inner.apply_limiter_state();
     }
 
-    /// Whether the user switched the true-peak limiter on (Dynamics Studio), regardless of ReplayGain.
-    pub fn is_limiter_enabled(&self) -> bool {
-        let inner = self.inner.lock_safe();
-        inner.effects.dynamics_state.limiter.enabled
-    }
-
     /// Whether rglimiter is actually running: the user switch or the ReplayGain clipping guard.
     pub fn effective_limiter_enabled(&self) -> bool {
-        self.inner.lock_safe().rglimiter.property::<bool>("enabled")
+        self.graph.rglimiter.property::<bool>("enabled")
     }
 
     /// Whether a sample above 0 dBFS reached the limiter since the last reset.
@@ -272,23 +201,16 @@ impl AudioEngine {
         let boost_db = domain::equalizer::clamp_bass_boost_db(boost_db);
         let mut inner = self.inner.lock_safe();
         inner.effects.bass_boost_db = boost_db;
-        let enabled = boost_db > 0.0;
-        if let Ok(child_proxy) = inner.bass_boost.clone().dynamic_cast::<gst::ChildProxy>()
-            && let Some(child) = child_proxy.child_by_index(0)
-        {
+        let bass_boost = &self.graph.bass_boost;
+        let proxy = bass_boost.dynamic_cast_ref::<gst::ChildProxy>();
+        if let Some(child) = proxy.and_then(|proxy| proxy.child_by_index(0)) {
             child.set_property("freq", domain::equalizer::BASS_BOOST_FREQ_HZ);
             // Shelf slope: bandwidth equal to the corner frequency gives a gentle, musical roll-off.
             child.set_property("bandwidth", domain::equalizer::BASS_BOOST_FREQ_HZ);
             child.set_property("gain", boost_db);
             child.set_property_from_str("type", "low-shelf");
         }
-        if let Ok(transform) = inner
-            .bass_boost
-            .clone()
-            .dynamic_cast::<gst_base::BaseTransform>()
-        {
-            transform.set_passthrough(!enabled);
-        }
+        set_passthrough(bass_boost, boost_db <= 0.0);
     }
 
     /// Returns the current Bass Boost gain in dB (0 = off).

@@ -1,9 +1,10 @@
 //! What the music sounds like (tempo, key, era) and how it is delivered (format, hi-res, DSP).
 
 use super::dto::{
-    BpmBucketDto, DecadeDto, DspUsageDto, KeyCountDto, LabelMsDto, RecapAudiophileDto,
-    RecapSoundDto, ReleaseYearDto,
+    BpmBucketDto, DecadeDto, DspUsageDto, KeyCountDto, RecapAudiophileDto, RecapSoundDto,
+    ReleaseYearDto,
 };
+use super::share;
 use crate::StorageError;
 use domain::CamelotKey;
 use domain::recap_range::ResolvedRange;
@@ -42,13 +43,6 @@ pub(super) async fn recap_sound(
     .bind(range.to)
     .fetch_one(&mut *conn)
     .await?;
-    let coverage = |plays: i64| {
-        if counted_plays > 0 {
-            plays as f64 / counted_plays as f64
-        } else {
-            0.0
-        }
-    };
 
     // BPM comes from the tag, falling back to the chord analysis cache (one row per track).
     let bpm_rows: Vec<(f64, i64)> = sqlx::query_as(
@@ -94,18 +88,21 @@ pub(super) async fn recap_sound(
             *key_plays.entry(key.to_string()).or_insert(0) += plays;
         }
     }
-    let mut keys: Vec<(String, i64)> = key_plays.into_iter().collect();
-    keys.sort_by_key(|&(_, plays)| Reverse(plays));
+    let mut keys: Vec<KeyCountDto> = key_plays
+        .into_iter()
+        .map(|(key, plays)| KeyCountDto { key, plays })
+        .collect();
+    keys.sort_by_key(|key| Reverse(key.plays));
 
-    let year_rows: Vec<(i64, i64)> = sqlx::query_as(
+    let release_years: Vec<ReleaseYearDto> = sqlx::query_as(
         r#"
-        SELECT COALESCE(NULLIF(t.year, 0), a.year) AS release_year, COUNT(*)
+        SELECT COALESCE(NULLIF(t.year, 0), a.year) AS year, COUNT(*) AS plays
         FROM play_events e
         JOIN tracks t ON t.id = e.track_id
         LEFT JOIN albums a ON a.id = t.album_id
         WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1
           AND COALESCE(NULLIF(t.year, 0), a.year) > 0
-        GROUP BY release_year ORDER BY release_year;
+        GROUP BY 1 ORDER BY 1;
         "#,
     )
     .bind(range.from)
@@ -114,8 +111,8 @@ pub(super) async fn recap_sound(
     .await?;
 
     let mut decade_totals: BTreeMap<i64, i64> = BTreeMap::new();
-    for &(year, plays) in &year_rows {
-        *decade_totals.entry((year / 10) * 10).or_insert(0) += plays;
+    for year in &release_years {
+        *decade_totals.entry(year.year / 10 * 10).or_insert(0) += year.plays;
     }
 
     let avg_track_ms: Option<f64> = sqlx::query_scalar(
@@ -135,37 +132,28 @@ pub(super) async fn recap_sound(
             .map(|(start, plays)| BpmBucketDto { start, plays })
             .collect(),
         median_bpm: median(&bpm_rows),
-        bpm_coverage: coverage(bpm_rows.iter().map(|&(_, plays)| plays).sum()),
-        key_coverage: coverage(keys.iter().map(|&(_, plays)| plays).sum()),
-        keys: keys
-            .into_iter()
-            .map(|(key, plays)| KeyCountDto { key, plays })
-            .collect(),
+        bpm_coverage: share(
+            bpm_rows.iter().map(|&(_, plays)| plays).sum(),
+            counted_plays,
+        ),
+        key_coverage: share(keys.iter().map(|key| key.plays).sum(), counted_plays),
+        keys,
         decades: decade_totals
             .into_iter()
             .map(|(decade, plays)| DecadeDto { decade, plays })
             .collect(),
-        release_years: year_rows
-            .into_iter()
-            .map(|(year, plays)| ReleaseYearDto { year, plays })
-            .collect(),
+        release_years,
         avg_track_ms: avg_track_ms.map_or(0, |v| v.round() as i64),
     })
-}
-
-fn labelled(rows: Vec<(String, i64)>) -> Vec<LabelMsDto> {
-    rows.into_iter()
-        .map(|(label, ms)| LabelMsDto { label, ms })
-        .collect()
 }
 
 pub(super) async fn recap_audiophile(
     conn: &mut SqliteConnection,
     range: &ResolvedRange,
 ) -> Result<RecapAudiophileDto, StorageError> {
-    let by_format: Vec<(String, i64)> = sqlx::query_as(
+    let by_format = sqlx::query_as(
         r#"
-        SELECT t.format, SUM(e.listened_ms) AS ms
+        SELECT t.format AS label, SUM(e.listened_ms) AS ms
         FROM play_events e JOIN tracks t ON t.id = e.track_id
         WHERE e.started_at >= ?1 AND e.started_at < ?2
         GROUP BY t.format ORDER BY ms DESC, t.format ASC;
@@ -176,9 +164,9 @@ pub(super) async fn recap_audiophile(
     .fetch_all(&mut *conn)
     .await?;
 
-    let sample_rates: Vec<(String, i64)> = sqlx::query_as(
+    let sample_rates = sqlx::query_as(
         r#"
-        SELECT CAST(t.sample_rate AS TEXT), SUM(e.listened_ms) AS ms
+        SELECT CAST(t.sample_rate AS TEXT) AS label, SUM(e.listened_ms) AS ms
         FROM play_events e JOIN tracks t ON t.id = e.track_id
         WHERE e.started_at >= ?1 AND e.started_at < ?2
         GROUP BY t.sample_rate ORDER BY ms DESC, t.sample_rate ASC;
@@ -204,39 +192,26 @@ pub(super) async fn recap_audiophile(
     .fetch_one(&mut *conn)
     .await?;
 
-    let (tempo_ms, pitch_ms, eq_ms, stems_ms, tracked_ms): (i64, i64, i64, i64, i64) =
-        sqlx::query_as(
-            r#"
-        SELECT COALESCE(SUM(CASE WHEN ABS(COALESCE(tempo_ratio, 1.0) - 1.0) > ?3
-                                 THEN listened_ms END), 0),
-               COALESCE(SUM(CASE WHEN ABS(COALESCE(pitch_semitones, 0.0)) > ?3
-                                 THEN listened_ms END), 0),
-               COALESCE(SUM(CASE WHEN eq_enabled = 1 THEN listened_ms END), 0),
-               COALESCE(SUM(CASE WHEN stems_active = 1 THEN listened_ms END), 0),
-               COALESCE(SUM(CASE WHEN end_reason IS NOT 'legacy' THEN listened_ms END), 0)
+    let dsp: DspUsageDto = sqlx::query_as(
+        r#"
+        SELECT COALESCE(SUM(CASE WHEN ABS(tempo_ratio - 1.0) > ?3 THEN listened_ms END), 0) AS tempo_ms,
+               COALESCE(SUM(CASE WHEN ABS(pitch_semitones) > ?3 THEN listened_ms END), 0) AS pitch_ms,
+               COALESCE(SUM(CASE WHEN eq_enabled = 1 THEN listened_ms END), 0) AS eq_ms,
+               COALESCE(SUM(CASE WHEN stems_active = 1 THEN listened_ms END), 0) AS stems_ms,
+               COALESCE(SUM(CASE WHEN end_reason IS NOT 'legacy' THEN listened_ms END), 0) AS tracked_ms
         FROM play_events WHERE started_at >= ?1 AND started_at < ?2;
         "#,
-        )
-        .bind(range.from)
-        .bind(range.to)
-        .bind(DSP_EPSILON)
-        .fetch_one(&mut *conn)
-        .await?;
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .bind(DSP_EPSILON)
+    .fetch_one(&mut *conn)
+    .await?;
 
     Ok(RecapAudiophileDto {
-        by_format: labelled(by_format),
-        hires_share: if total_ms > 0 {
-            hires_ms as f64 / total_ms as f64
-        } else {
-            0.0
-        },
-        sample_rates: labelled(sample_rates),
-        dsp: DspUsageDto {
-            tempo_ms,
-            pitch_ms,
-            eq_ms,
-            stems_ms,
-            tracked_ms,
-        },
+        by_format,
+        hires_share: share(hires_ms, total_ms),
+        sample_rates,
+        dsp,
     })
 }

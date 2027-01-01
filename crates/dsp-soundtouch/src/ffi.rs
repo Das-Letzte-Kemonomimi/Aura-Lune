@@ -13,7 +13,6 @@ unsafe extern "C" {
     pub fn soundtouch_set_rate(handle: SoundTouchHandle, rate: c_double) -> c_int;
     pub fn soundtouch_set_tempo(handle: SoundTouchHandle, tempo: c_double) -> c_int;
     pub fn soundtouch_set_pitch(handle: SoundTouchHandle, pitch: c_double) -> c_int;
-    pub fn soundtouch_set_pitch_semitones(handle: SoundTouchHandle, semitones: c_double) -> c_int;
 
     pub fn soundtouch_put_samples(
         handle: SoundTouchHandle,
@@ -26,8 +25,6 @@ unsafe extern "C" {
         output: *mut c_float,
         max_frames: c_uint,
     ) -> c_uint;
-
-    pub fn soundtouch_num_samples(handle: SoundTouchHandle) -> c_uint;
 
     pub fn soundtouch_flush(handle: SoundTouchHandle) -> c_int;
     pub fn soundtouch_clear(handle: SoundTouchHandle) -> c_int;
@@ -46,6 +43,4 @@ pub const SETTING_USE_QUICKSEEK: c_int = 2;
 pub const SETTING_SEQUENCE_MS: c_int = 3;
 pub const SETTING_SEEKWINDOW_MS: c_int = 4;
 pub const SETTING_OVERLAP_MS: c_int = 5;
-pub const SETTING_NOMINAL_INPUT_SEQUENCE: c_int = 6;
-pub const SETTING_NOMINAL_OUTPUT_SEQUENCE: c_int = 7;
 pub const SETTING_INITIAL_LATENCY: c_int = 8;

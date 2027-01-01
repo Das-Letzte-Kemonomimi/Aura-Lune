@@ -3,18 +3,23 @@
 
 use crate::ProviderError;
 use crate::model::{
-    BrowsePage, BrowseSection, CatalogItem, CatalogItemKind, ProviderAuthStatus, ResolvedStream,
-    build_provider_cover_url, decode_uri_segment,
+    BrowsePage, BrowseSection, CatalogItem, CatalogItemKind, LimitationSeverity,
+    ProviderAuthStatus, ProviderLimitation, ResolvedStream, build_provider_cover_url,
+    decode_uri_segment,
 };
+use crate::provider::MusicProvider;
 use crate::redirects;
 use metadata::http::{
     BodyError, LazyClient, RateLimiter, read_bounded_body, send_with_retry, send_with_retry_paced,
 };
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MAX_CACHE_ENTRIES: usize = 512;
+/// A stream counts as expired this long before it is, so playback never starts on a dying link.
+const EXPIRY_MARGIN_MS: u64 = 60_000;
 /// Most search suggestions one source offers.
 pub const MAX_SUGGESTIONS: usize = 8;
 
@@ -33,31 +38,32 @@ impl ProviderHttp {
         }
     }
 
-    /// For URLs chosen by the UI or a server answer: names must resolve to public addresses.
-    pub fn new_public(timeout: Duration) -> Self {
+    fn unpaced(client: LazyClient) -> Self {
         Self {
-            client: LazyClient::public(timeout),
+            client,
             rate_limiter: None,
         }
+    }
+
+    /// For URLs chosen by the UI or a server answer: names must resolve to public addresses.
+    pub fn new_public(timeout: Duration) -> Self {
+        Self::unpaced(LazyClient::public(timeout))
     }
 
     /// Direct HTTP client bypassing system proxies (for self-hosted LAN/localhost servers).
     /// Send its requests through [`Self::send`] or [`Self::send_once`]: the client alone does not
     /// follow a redirect to another host.
     pub fn new_direct(timeout: Duration) -> Self {
-        Self {
-            client: LazyClient::with_builder(build_direct_client, timeout),
-            rate_limiter: None,
-        }
+        Self::unpaced(LazyClient::with_builder(build_direct_client, timeout))
     }
 
     /// [`Self::new_direct`] for whole files. A slow link may take long over one, so only the
     /// silence between two pieces is limited.
     pub fn new_direct_download(read_timeout: Duration) -> Self {
-        Self {
-            client: LazyClient::with_builder(build_direct_download_client, read_timeout),
-            rate_limiter: None,
-        }
+        Self::unpaced(LazyClient::with_builder(
+            build_direct_download_client,
+            read_timeout,
+        ))
     }
 
     pub fn client(&self) -> Result<&reqwest::Client, ProviderError> {
@@ -135,6 +141,50 @@ impl ProviderHttp {
         }
         .map_err(request_failed)
     }
+}
+
+/// Reads a JSON answer of `label`, the service it came from.
+pub(crate) async fn read_json(
+    resp: reqwest::Response,
+    label: &str,
+) -> Result<Value, ProviderError> {
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(ProviderError::Network(format!(
+            "{label} returned HTTP {status}"
+        )));
+    }
+    resp.json().await.map_err(|e| {
+        ProviderError::Network(domain::redact::redact_urls(&format!(
+            "Invalid {label} JSON: {e}"
+        )))
+    })
+}
+
+/// Tells how to connect a server that is not set up yet.
+pub(crate) fn setup_hint(is_configured: bool, summary: &str) -> Option<ProviderLimitation> {
+    (!is_configured).then(|| ProviderLimitation {
+        severity: LimitationSeverity::Info,
+        summary: summary.to_string(),
+    })
+}
+
+pub(crate) fn track_is_no_collection() -> ProviderError {
+    ProviderError::Validation("A track cannot be opened as a collection.".to_string())
+}
+
+pub(crate) fn artist_is_not_playable() -> ProviderError {
+    ProviderError::Validation("Open the artist to pick a track or album to play.".to_string())
+}
+
+/// Only single tracks have details of their own to look up.
+pub(crate) fn require_track(kind: CatalogItemKind) -> Result<(), ProviderError> {
+    if kind == CatalogItemKind::Track {
+        return Ok(());
+    }
+    Err(ProviderError::Validation(
+        "Only track metadata lookup is supported.".to_string(),
+    ))
 }
 
 /// How a server account is shown in the settings: `user @ host`.
@@ -314,9 +364,8 @@ pub fn original_cover_url(url: &str) -> Option<String> {
 
 /// Proxies all remote `cover_url` entries inside catalog items through `auralune-media://`.
 pub fn proxy_catalog_item_covers(provider_id: &str, items: &mut [CatalogItem]) {
-    for item in items.iter_mut() {
-        let proxied = proxy_cover_url_if_remote(provider_id, item.cover_url.take());
-        item.cover_url = proxied;
+    for item in items {
+        item.cover_url = proxy_cover_url_if_remote(provider_id, item.cover_url.take());
     }
 }
 
@@ -376,21 +425,42 @@ pub fn share_overview(items: Vec<CatalogItem>, limit: usize) -> Vec<CatalogItem>
 
 /// Joins the sections of a page that takes several requests. An error when none was answered.
 pub(crate) fn join_sections(
-    parts: [Result<Vec<BrowseSection>, ProviderError>; 2],
+    parts: impl IntoIterator<Item = Result<Vec<BrowseSection>, ProviderError>>,
 ) -> Result<BrowsePage, ProviderError> {
-    let (mut sections, is_complete) = match parts {
-        [Ok(mut first), Ok(second)] => {
-            first.extend(second);
-            (first, true)
+    let mut answered: Option<Vec<BrowseSection>> = None;
+    let mut failure = None;
+    for part in parts {
+        match part {
+            Ok(sections) => answered.get_or_insert_default().extend(sections),
+            Err(error) => failure = failure.or(Some(error)),
         }
-        [Ok(one), Err(_)] | [Err(_), Ok(one)] => (one, false),
-        [Err(error), Err(_)] => return Err(error),
+    }
+    let is_complete = failure.is_none();
+    let mut sections = match (answered, failure) {
+        (None, Some(error)) => return Err(error),
+        (answered, _) => answered.unwrap_or_default(),
     };
     sections.retain(|s| !s.items.is_empty());
     Ok(BrowsePage {
         sections,
         is_complete,
     })
+}
+
+/// The song to play for an item: itself, or the first one of an album or playlist.
+pub(crate) async fn playable_song_id(
+    provider: &dyn MusicProvider,
+    kind: CatalogItemKind,
+    external_id: &str,
+) -> Result<String, ProviderError> {
+    match kind {
+        CatalogItemKind::Track => Ok(external_id.to_string()),
+        CatalogItemKind::Album | CatalogItemKind::Playlist => provider
+            .get_collection_tracks(kind, external_id, None)
+            .await?
+            .first_song_id(),
+        CatalogItemKind::Artist => Err(artist_is_not_playable()),
+    }
 }
 
 /// The furthest row a search cursor of a self-hosted server may point at.
@@ -409,12 +479,11 @@ pub(crate) fn parse_offset_cursor(
     let Some(cursor) = cursor else {
         return Ok(0);
     };
+    let digits_only = cursor.bytes().all(|byte| byte.is_ascii_digit());
     cursor
-        .bytes()
-        .all(|byte| byte.is_ascii_digit())
-        .then(|| cursor.parse::<usize>().ok())
-        .flatten()
-        .filter(|offset| kind.is_some() && *offset <= MAX_SEARCH_OFFSET)
+        .parse()
+        .ok()
+        .filter(|offset| digits_only && kind.is_some() && *offset <= MAX_SEARCH_OFFSET)
         .ok_or_else(invalid_search_cursor)
 }
 
@@ -429,17 +498,18 @@ pub(crate) fn next_offset_cursor(
     (raw_count >= page_size && next <= MAX_SEARCH_OFFSET).then(|| next.to_string())
 }
 
-/// Proxies all remote `cover_url` entries inside browse sections through `auralune-media://`.
-pub fn proxy_browse_section_covers(provider_id: &str, sections: &mut [BrowseSection]) {
-    for section in sections.iter_mut() {
-        proxy_catalog_item_covers(provider_id, &mut section.items);
-    }
-}
-
 #[derive(Debug, Clone)]
 struct CacheEntry {
     stream: ResolvedStream,
     inserted_at_ms: u64,
+}
+
+impl CacheEntry {
+    fn is_usable(&self, now_ms: u64) -> bool {
+        self.stream
+            .expires_at_epoch_ms
+            .is_none_or(|expiry| expiry > now_ms.saturating_add(EXPIRY_MARGIN_MS))
+    }
 }
 
 /// Bounded in-memory TTL cache for resolved stream URLs (e.g., YouTube `googlevideo.com`).
@@ -454,46 +524,35 @@ impl StreamUrlCache {
     }
 
     pub fn get(&self, key: &str) -> Option<ResolvedStream> {
-        let now = now_epoch_ms();
         let guard = self.entries.read().ok()?;
         let entry = guard.get(key)?;
-        if let Some(exp) = entry.stream.expires_at_epoch_ms {
-            // Refresh 60 s before expiry so playback never starts on a dying link.
-            if now.saturating_add(60_000) >= exp {
-                return None;
-            }
-        }
-        Some(entry.stream.clone())
+        entry
+            .is_usable(now_epoch_ms())
+            .then(|| entry.stream.clone())
     }
 
     pub fn insert(&self, key: String, stream: ResolvedStream) {
         let Ok(mut guard) = self.entries.write() else {
             return;
         };
+        let now = now_epoch_ms();
         if guard.len() >= MAX_CACHE_ENTRIES {
             // Evict expired entries first, then the oldest inserted entry.
-            let now = now_epoch_ms();
-            guard.retain(|_, v| {
-                v.stream
-                    .expires_at_epoch_ms
-                    .is_none_or(|exp| exp > now.saturating_add(60_000))
-            });
+            guard.retain(|_, entry| entry.is_usable(now));
             if guard.len() >= MAX_CACHE_ENTRIES
                 && let Some(oldest_key) = guard
                     .iter()
-                    .min_by_key(|(_, v)| v.inserted_at_ms)
-                    .map(|(k, _)| k.clone())
+                    .min_by_key(|(_, entry)| entry.inserted_at_ms)
+                    .map(|(key, _)| key.clone())
             {
                 guard.remove(&oldest_key);
             }
         }
-        guard.insert(
-            key,
-            CacheEntry {
-                stream,
-                inserted_at_ms: now_epoch_ms(),
-            },
-        );
+        let entry = CacheEntry {
+            stream,
+            inserted_at_ms: now,
+        };
+        guard.insert(key, entry);
     }
 
     pub fn invalidate(&self, key: &str) {
@@ -558,21 +617,15 @@ pub(crate) fn server_origin_scope(provider_id: &str, server_url: &str) -> String
 
 /// Parses `"MM:SS"` or `"HH:MM:SS"` into milliseconds.
 pub fn parse_duration_text_ms(text: &str) -> Option<u64> {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
+    let parts: Vec<u64> = text
+        .split(':')
+        .map(|part| part.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    if !(2..=3).contains(&parts.len()) {
         return None;
     }
-    let parts: Vec<u64> = trimmed
-        .split(':')
-        .map(|p| p.trim().parse::<u64>().ok())
-        .collect::<Option<Vec<_>>>()?;
-    let secs = match parts.as_slice() {
-        [m, s] => m.checked_mul(60)?.checked_add(*s)?,
-        [h, m, s] => h
-            .checked_mul(3600)?
-            .checked_add(m.checked_mul(60)?)?
-            .checked_add(*s)?,
-        _ => return None,
-    };
-    secs.checked_mul(1000)
+    let seconds = parts.iter().try_fold(0_u64, |total, part| {
+        total.checked_mul(60)?.checked_add(*part)
+    })?;
+    seconds.checked_mul(1000)
 }

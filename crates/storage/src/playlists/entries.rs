@@ -2,30 +2,50 @@
 
 use super::*;
 
+/// Takes the entries at `indices` out, as `(index, track_id)` in list order. Fails when the list has
+/// no such entry.
+fn take_entries(
+    entries: &mut Vec<i64>,
+    indices: &[usize],
+) -> Result<Vec<(usize, i64)>, StorageError> {
+    let chosen: BTreeSet<usize> = indices.iter().copied().collect();
+    let len = entries.len();
+    if let Some(index) = chosen.last().filter(|index| **index >= len) {
+        return Err(StorageError::invalid(format!(
+            "Playlist entry {index} is out of bounds (len {len})"
+        )));
+    }
+    let (taken, kept): (Vec<_>, Vec<_>) = std::mem::take(entries)
+        .into_iter()
+        .enumerate()
+        .partition(|(index, _)| chosen.contains(index));
+    entries.extend(kept.into_iter().map(|(_, track_id)| track_id));
+    Ok(taken)
+}
+
 impl Database {
+    /// Changes the entries of a playlist in one transaction. Positions are renumbered `0..n`.
+    async fn edit_playlist<T>(
+        &self,
+        playlist_id: i64,
+        edit: impl FnOnce(&mut Vec<i64>) -> Result<T, StorageError>,
+    ) -> Result<T, StorageError> {
+        let mut tx = self.begin_write().await?;
+        let mut entries = playlist_entries(&mut tx, playlist_id).await?;
+        let result = edit(&mut entries)?;
+        write_playlist_entries(&mut tx, playlist_id, &entries).await?;
+        tx.commit().await?;
+        Ok(result)
+    }
+
     /// Appends a track to the end of the chosen playlist.
     pub async fn add_track_to_playlist(
         &self,
         playlist_id: i64,
         track_id: i64,
     ) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin().await?;
-        // The position is computed in the same statement as the insert, so two parallel adds
-        // do not get the same position.
-        sqlx::query(
-            r#"
-            INSERT INTO playlist_tracks (playlist_id, track_id, position)
-            SELECT ?1, ?2, COALESCE(MAX(position), -1) + 1
-            FROM playlist_tracks WHERE playlist_id = ?1;
-            "#,
-        )
-        .bind(playlist_id)
-        .bind(track_id)
-        .execute(&mut *tx)
-        .await?;
-        touch_playlist_conn(&mut tx, playlist_id, unix_now_secs()).await?;
-        tx.commit().await?;
-
+        self.add_tracks_to_playlist(playlist_id, &[track_id])
+            .await?;
         Ok(())
     }
 
@@ -38,16 +58,15 @@ impl Database {
         if track_ids.is_empty() {
             return Ok(0);
         }
-        let mut tx = self.pool.begin().await?;
-        let base_pos: i64 = sqlx::query_scalar(
+        let mut tx = self.begin_write().await?;
+        let end: i64 = sqlx::query_scalar(
             "SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_tracks WHERE playlist_id = ?1;",
         )
         .bind(playlist_id)
         .fetch_one(&mut *tx)
         .await?;
-
-        append_playlist_entries(&mut tx, playlist_id, track_ids, base_pos).await?;
-        touch_playlist_conn(&mut tx, playlist_id, unix_now_secs()).await?;
+        append_playlist_entries(&mut tx, playlist_id, track_ids, end).await?;
+        touch_playlist_conn(&mut tx, playlist_id).await?;
         tx.commit().await?;
         Ok(track_ids.len())
     }
@@ -56,32 +75,23 @@ impl Database {
     ///
     /// `entry_index` is the 0-based index in the list ordered by `position`. A playlist may hold
     /// the same track several times, so the index picks the copy. The entry is removed only when
-    /// its track is `track_id`, which guards against a stale view. The remaining positions are
-    /// renumbered `0..n` in the same transaction.
+    /// its track is `track_id`, which guards against a stale view.
     pub async fn remove_track_from_playlist(
         &self,
         playlist_id: i64,
         entry_index: usize,
         track_id: i64,
     ) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin().await?;
-        let mut entries: Vec<i64> = sqlx::query_scalar(
-            "SELECT track_id FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position ASC;",
-        )
-        .bind(playlist_id)
-        .fetch_all(&mut *tx)
-        .await?;
-
-        if entries.get(entry_index) != Some(&track_id) {
-            return Err(domain::DomainError::Validation(format!(
-                "Playlist entry {entry_index} is not track {track_id}; the playlist changed"
-            ))
-            .into());
-        }
-        entries.remove(entry_index);
-        write_playlist_entries(&mut tx, playlist_id, &entries).await?;
-        tx.commit().await?;
-        Ok(())
+        self.edit_playlist(playlist_id, |entries| {
+            if entries.get(entry_index) != Some(&track_id) {
+                return Err(StorageError::invalid(format!(
+                    "Playlist entry {entry_index} is not track {track_id}; the playlist changed"
+                )));
+            }
+            entries.remove(entry_index);
+            Ok(())
+        })
+        .await
     }
 
     /// Removes multiple entry indices from a playlist in one transaction and returns the removed
@@ -94,38 +104,8 @@ impl Database {
         if entry_indices.is_empty() {
             return Ok(Vec::new());
         }
-        let mut tx = self.pool.begin().await?;
-        let entries: Vec<i64> = sqlx::query_scalar(
-            "SELECT track_id FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position ASC;",
-        )
-        .bind(playlist_id)
-        .fetch_all(&mut *tx)
-        .await?;
-
-        let unique: BTreeSet<usize> = entry_indices.iter().copied().collect();
-        for &idx in &unique {
-            if idx >= entries.len() {
-                return Err(domain::DomainError::Validation(format!(
-                    "Playlist entry {idx} is out of bounds (len {})",
-                    entries.len()
-                ))
-                .into());
-            }
-        }
-
-        let mut removed = Vec::with_capacity(unique.len());
-        let mut kept = Vec::with_capacity(entries.len().saturating_sub(unique.len()));
-        for (idx, track_id) in entries.into_iter().enumerate() {
-            if unique.contains(&idx) {
-                removed.push((idx, track_id));
-            } else {
-                kept.push(track_id);
-            }
-        }
-
-        write_playlist_entries(&mut tx, playlist_id, &kept).await?;
-        tx.commit().await?;
-        Ok(removed)
+        self.edit_playlist(playlist_id, |entries| take_entries(entries, entry_indices))
+            .await
     }
 
     /// Moves one or more entries (`from_indices`) to `insert_slot` (in the pre-move list coordinates),
@@ -136,51 +116,23 @@ impl Database {
         from_indices: &[usize],
         insert_slot: usize,
     ) -> Result<Vec<i64>, StorageError> {
-        let mut tx = self.pool.begin().await?;
-        let entries: Vec<i64> = sqlx::query_scalar(
-            "SELECT track_id FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position ASC;",
-        )
-        .bind(playlist_id)
-        .fetch_all(&mut *tx)
-        .await?;
-
-        if from_indices.is_empty() || entries.is_empty() {
-            return Ok(entries);
+        if from_indices.is_empty() {
+            return playlist_entries(&mut *self.pool.acquire().await?, playlist_id).await;
         }
-
-        let len = entries.len();
-        let selected: BTreeSet<usize> = from_indices.iter().copied().collect();
-        for &idx in &selected {
-            if idx >= len {
-                return Err(domain::DomainError::Validation(format!(
-                    "Playlist entry {idx} is out of bounds (len {len})"
-                ))
-                .into());
+        self.edit_playlist(playlist_id, |entries| {
+            if entries.is_empty() {
+                return Ok(Vec::new());
             }
-        }
-
-        let clamped_slot = insert_slot.min(len);
-        let before_slot = selected.iter().filter(|&&idx| idx < clamped_slot).count();
-        let target = clamped_slot - before_slot;
-
-        let mut moved = Vec::with_capacity(selected.len());
-        let mut remaining = Vec::with_capacity(len - selected.len());
-        for (idx, tid) in entries.into_iter().enumerate() {
-            if selected.contains(&idx) {
-                moved.push(tid);
-            } else {
-                remaining.push(tid);
-            }
-        }
-
-        let mut next = Vec::with_capacity(len);
-        next.extend_from_slice(&remaining[..target]);
-        next.extend_from_slice(&moved);
-        next.extend_from_slice(&remaining[target..]);
-
-        write_playlist_entries(&mut tx, playlist_id, &next).await?;
-        tx.commit().await?;
-        Ok(next)
+            let slot = insert_slot.min(entries.len());
+            let moved = take_entries(entries, from_indices)?;
+            let target = slot - moved.iter().filter(|(index, _)| *index < slot).count();
+            entries.splice(
+                target..target,
+                moved.into_iter().map(|(_, track_id)| track_id),
+            );
+            Ok(entries.clone())
+        })
+        .await
     }
 
     /// Replaces the ordered track entries of a playlist in one transaction.
@@ -189,10 +141,11 @@ impl Database {
         playlist_id: i64,
         track_ids: &[i64],
     ) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin().await?;
-        write_playlist_entries(&mut tx, playlist_id, track_ids).await?;
-        tx.commit().await?;
-        Ok(())
+        self.edit_playlist(playlist_id, |entries| {
+            *entries = track_ids.to_vec();
+            Ok(())
+        })
+        .await
     }
 
     /// Inserts one entry into a playlist at `entry_index` (0-based, in `position` order; past the
@@ -203,17 +156,11 @@ impl Database {
         entry_index: usize,
         track_id: i64,
     ) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin().await?;
-        let mut entries: Vec<i64> = sqlx::query_scalar(
-            "SELECT track_id FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position ASC;",
-        )
-        .bind(playlist_id)
-        .fetch_all(&mut *tx)
-        .await?;
-        entries.insert(entry_index.min(entries.len()), track_id);
-        write_playlist_entries(&mut tx, playlist_id, &entries).await?;
-        tx.commit().await?;
-        Ok(())
+        self.edit_playlist(playlist_id, |entries| {
+            entries.insert(entry_index.min(entries.len()), track_id);
+            Ok(())
+        })
+        .await
     }
 
     /// Returns a playlist's tracks in `position` order.
@@ -221,7 +168,7 @@ impl Database {
         &self,
         playlist_id: i64,
     ) -> Result<Vec<TrackRecord>, StorageError> {
-        let rows = sqlx::query_as::<_, TrackRecord>(
+        Ok(sqlx::query_as(
             r#"
             -- Every column: favourites, rating, BPM and ReplayGain are visible in playlists too.
             SELECT t.*
@@ -233,8 +180,6 @@ impl Database {
         )
         .bind(playlist_id)
         .fetch_all(&self.pool)
-        .await?;
-
-        Ok(rows)
+        .await?)
     }
 }

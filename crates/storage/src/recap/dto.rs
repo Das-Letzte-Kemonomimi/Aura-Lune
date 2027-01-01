@@ -4,6 +4,7 @@
 use crate::TrackRecord;
 use domain::playlist::TrackCoverRef;
 use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
 
 /// Totals for one period; used for the selected range and, for deltas, the previous one.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -35,7 +36,7 @@ pub struct RecapTotalsDto {
 }
 
 /// One ranked row in a top-10 list.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, FromRow)]
 pub struct TopItemDto {
     /// Track or album id; `None` for artists and genres.
     pub id: Option<i64>,
@@ -43,15 +44,19 @@ pub struct TopItemDto {
     /// The artist of a track or an album.
     pub subtitle: Option<String>,
     pub plays: i64,
+    #[sqlx(rename = "ms")]
     pub listened_ms: i64,
     /// Share of the range's total listening time, `0.0..=1.0`.
+    #[sqlx(skip)]
     pub share: f64,
     /// Rank (1-based) in the previous period; `None` means new in the top list.
+    #[sqlx(skip)]
     pub prev_rank: Option<u32>,
     pub album_id: Option<i64>,
     pub cover_path: Option<String>,
     /// The song whose own artwork stands in for `cover_path`: one without an album.
     #[serde(skip)]
+    #[sqlx(skip)]
     pub own_cover: Option<TrackCoverRef>,
 }
 
@@ -65,7 +70,7 @@ pub struct RecapTopsDto {
     pub genres_other_ms: i64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, FromRow)]
 pub struct DailyDto {
     /// Local date, `YYYY-MM-DD`.
     pub date: String,
@@ -94,13 +99,13 @@ pub struct RecapRhythmDto {
     pub peak_weekday: Option<u32>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, FromRow)]
 pub struct LongestSessionDto {
     pub ms: i64,
     pub started_at: i64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, FromRow)]
 pub struct MostSkippedDto {
     pub track_id: i64,
     pub title: String,
@@ -108,7 +113,7 @@ pub struct MostSkippedDto {
     pub skips: i64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, FromRow)]
 pub struct OnRepeatDto {
     pub track_id: i64,
     pub title: String,
@@ -162,7 +167,7 @@ pub struct DecadeDto {
     pub plays: i64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, FromRow)]
 pub struct ReleaseYearDto {
     pub year: i64,
     pub plays: i64,
@@ -182,14 +187,14 @@ pub struct RecapSoundDto {
     pub avg_track_ms: i64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, FromRow)]
 pub struct LabelMsDto {
     pub label: String,
     pub ms: i64,
 }
 
 /// Listening time spent with each DSP feature active.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, FromRow)]
 pub struct DspUsageDto {
     pub tempo_ms: i64,
     pub pitch_ms: i64,

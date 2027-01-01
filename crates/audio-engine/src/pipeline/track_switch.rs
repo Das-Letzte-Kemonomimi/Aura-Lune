@@ -1,8 +1,16 @@
 //! Moving to another track of the queue: by index, next, previous and after the end.
 
 use super::crossfade::Crossfade;
+use super::fades::SILENT_LEVEL;
 use super::*;
 use domain::queue::QueueCursor;
+use domain::redact::redact_urls;
+
+/// How many tracks in a row may fail to load at the end of a track before playback stops.
+pub(super) const MAX_LOAD_ATTEMPTS: u64 = 3;
+
+/// Duration of the short fade on a direct track switch (avoids DAC clicks).
+const ANTI_POP_FADE: Duration = Duration::from_millis(20);
 
 /// A requested start position kept inside `item`, or `None` when playback starts from the beginning.
 fn clamp_start(item: &QueueItem, start_position: Option<Duration>) -> Option<Duration> {
@@ -14,18 +22,6 @@ fn clamp_start(item: &QueueItem, start_position: Option<Duration>) -> Option<Dur
     (clamped > 0).then(|| Duration::from_millis(clamped))
 }
 
-/// Duration of the short fade on a direct track switch (avoids DAC clicks).
-const ANTI_POP_FADE: Duration = Duration::from_millis(20);
-
-/// Engine state needed for a smooth track switch.
-struct SwitchContext {
-    crossfade_ms: u64,
-    /// The volume element's level with no fade running.
-    fade_level: f64,
-    is_playing: bool,
-    volume: gst::Element,
-}
-
 impl AudioEngine {
     /// Replaces the queue contents and optionally starts playing from `start_index` at `start_position`.
     pub fn set_queue_with_position(
@@ -35,24 +31,16 @@ impl AudioEngine {
         start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
         let _manual_switch = self.begin_manual_switch();
-        let ctx = self.switch_context();
-        let active_item = {
+        let item = {
             let mut q = self.queue.lock_safe();
             q.set_items(items, start_index);
             q.current_item().cloned()
         };
-
-        if let Some(item) = &active_item {
-            self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
+        if let Some(item) = &item {
             // The previous queue is gone, so there is no song to go back to: a failed load stops cleanly.
-            if self.load_for_switch(&ctx, None, &item.uri)? {
-                if let Some(pos) = clamp_start(item, start_position) {
-                    self.seek(pos)?;
-                }
-                self.play_with_fade(true)?;
-            }
+            self.switch_to(item, None, start_position)?;
         }
-        Ok(active_item)
+        Ok(item)
     }
 
     /// Appends `items` to the queue without clearing prior history/shuffle order and plays `offset`.
@@ -63,49 +51,26 @@ impl AudioEngine {
         start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
         let _manual_switch = self.begin_manual_switch();
-        let ctx = self.switch_context();
-        let (cursor, active_item) = {
-            let mut q = self.queue.lock_safe();
-            let cursor = q.cursor();
-            (cursor, q.append_and_select(items, offset).cloned())
-        };
-
-        if let Some(item) = &active_item {
-            self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
-            if self.load_for_switch(&ctx, Some(&cursor), &item.uri)? {
-                if let Some(pos) = clamp_start(item, start_position) {
-                    self.seek(pos)?;
-                }
-                self.play_with_fade(true)?;
-            }
+        let (cursor, item) =
+            self.move_queue(|queue| queue.append_and_select(items, offset).cloned());
+        if let Some(item) = &item {
+            self.switch_to(item, Some(&cursor), start_position)?;
         }
-        Ok(active_item)
+        Ok(item)
     }
 
     /// Plays `item` on its own, without adding it to the queue ("single track" playback).
     /// A queued copy of the same song becomes the current row instead.
     pub fn play_single(&self, item: QueueItem) -> Result<Option<QueueItem>, AudioEngineError> {
         let _manual_switch = self.begin_manual_switch();
-        let ctx = self.switch_context();
-        let (cursor, active_item) = {
-            let mut q = self.queue.lock_safe();
-            let cursor = q.cursor();
-            q.set_active_item(item);
-            (cursor, q.current_item().cloned())
-        };
-
-        if let Some(item) = &active_item {
-            self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
-            if self.load_for_switch(&ctx, Some(&cursor), &item.uri)? {
-                self.play_with_fade(true)?;
-            }
+        let (cursor, item) = self.move_queue(|queue| {
+            queue.set_active_item(item);
+            queue.current_item().cloned()
+        });
+        if let Some(item) = &item {
+            self.switch_to(item, Some(&cursor), None)?;
         }
-        Ok(active_item)
-    }
-
-    /// Plays the track at the given queue index.
-    pub fn play_index(&self, index: usize) -> Result<Option<QueueItem>, AudioEngineError> {
-        self.play_index_at(index, None)
+        Ok(item)
     }
 
     /// Plays the track at `index`, optionally seeking silently to `start_position` before playback.
@@ -115,62 +80,58 @@ impl AudioEngine {
         start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
         let _manual_switch = self.begin_manual_switch();
-        // Lock order: `inner` may be held while taking `queue`, but never the reverse.
-        // Take a snapshot of the engine state first (lock released), then modify the queue.
-        let (fade_level, is_playing, is_paused, volume, current_uri) = {
-            let inner = self.inner.lock_safe();
-            (
-                self.fade_level(),
-                inner.pipeline.current_state() == gst::State::Playing,
-                // Right after a pause the pipeline can still report that it plays.
-                inner.transport.state == PlaybackState::Paused,
-                inner.volume.clone(),
-                inner.source.current_uri.clone(),
-            )
+        let (cursor, item) = self.move_queue(|queue| queue.select_index(index).cloned());
+        let Some(item) = item else {
+            return Ok(None);
         };
-        let (cursor, item, is_same_track) = {
-            let mut q = self.queue.lock_safe();
-            let cursor = q.cursor();
-            let item = q.select_index(index).cloned();
-            let is_same = match (&item, &current_uri) {
-                (Some(it), Some(cur)) => &it.uri == cur,
-                _ => false,
-            };
-            (cursor, item, is_same)
-        };
-
-        if let Some(item) = &item {
-            let target_pos = clamp_start(item, start_position).unwrap_or(Duration::ZERO);
-            if is_same_track {
-                if is_playing && !is_paused {
-                    // Same track and already playing: seek to target position and keep volume nominal
-                    self.seek(target_pos)?;
-                    volume.set_property("volume", fade_level);
-                } else {
-                    if !target_pos.is_zero() {
-                        self.seek(target_pos)?;
-                    }
-                    self.play_with_fade(true)?;
-                }
-            } else {
-                // Quick anti-pop ramp when a queue track is clicked directly:
-                // removes DAC clicks without adding latency or freezing the UI.
-                let switch_ctx = SwitchContext {
-                    crossfade_ms: 0,
-                    fade_level,
-                    is_playing,
-                    volume,
-                };
-                self.fade_out_before_switch(&switch_ctx, ANTI_POP_FADE);
-                if self.load_for_switch(&switch_ctx, Some(&cursor), &item.uri)? {
-                    if !target_pos.is_zero() {
-                        self.seek(target_pos)?;
-                    }
-                    self.play_with_fade(true)?;
-                }
-            }
+        if self.current_uri().as_ref() != Some(&item.uri) {
+            // Quick anti-pop ramp when a queue track is clicked directly:
+            // removes DAC clicks without adding latency or freezing the UI.
+            self.switch_to(&item, Some(&cursor), start_position)?;
+            return Ok(Some(item));
         }
-        Ok(item)
+        let start = clamp_start(&item, start_position);
+        // Right after a pause the pipeline can still report that it plays.
+        if self.is_output_playing() && self.state() != PlaybackState::Paused {
+            // Same track and already playing: seek to target position and keep volume nominal
+            self.seek(start.unwrap_or_default())?;
+            self.set_fade_level(self.fade_level());
+        } else {
+            self.play_from(start)?;
+        }
+        Ok(Some(item))
+    }
+
+    /// Moves the queue, and returns where it was along with the new current item.
+    fn move_queue(
+        &self,
+        to: impl FnOnce(&mut PlaybackQueue) -> Option<QueueItem>,
+    ) -> (QueueCursor, Option<QueueItem>) {
+        let mut queue = self.queue.lock_safe();
+        let cursor = queue.cursor();
+        let item = to(&mut queue);
+        (cursor, item)
+    }
+
+    /// Replaces the playing track with `item`. See [`Self::load_for_switch`] about `cursor`.
+    fn switch_to(
+        &self,
+        item: &QueueItem,
+        cursor: Option<&QueueCursor>,
+        start_position: Option<Duration>,
+    ) -> Result<(), AudioEngineError> {
+        self.fade_out_before_switch(ANTI_POP_FADE);
+        if self.load_for_switch(cursor, &item.uri)? {
+            self.play_from(clamp_start(item, start_position))?;
+        }
+        Ok(())
+    }
+
+    fn play_from(&self, start: Option<Duration>) -> Result<(), AudioEngineError> {
+        if let Some(position) = start {
+            self.seek(position)?;
+        }
+        self.play_with_fade(true)
     }
 
     /// Loads and starts an item emitted by `PlayerEvent::AdvancePending` outside `poll_events`,
@@ -184,15 +145,12 @@ impl AudioEngine {
         if !self.is_current_queue_item(&initial_item.id) {
             return Ok(None);
         }
-        let load_gen_before = self.load_generation.load(Ordering::SeqCst);
-        let mut candidate = Some(initial_item);
-        for attempt in 0..3 {
-            let Some(item) = candidate.take() else {
-                // The queue ran out on a track that failed to load.
-                let _ = self.stop_unloaded();
-                return Ok(None);
-            };
-            match self.load_uri_checked(&item.uri) {
+        let mut own_load = self.load_generation.load(Ordering::SeqCst);
+        let last_load = own_load + MAX_LOAD_ATTEMPTS;
+        let mut item = initial_item;
+        loop {
+            own_load += 1;
+            let err = match self.load_uri_checked(&item.uri) {
                 Ok(false) => return Ok(None), // Superseded by another load
                 Ok(true) => {
                     self.start_after_move(self.fade_in_after_move())?;
@@ -202,34 +160,29 @@ impl AudioEngine {
                     );
                     return Ok(Some(item));
                 }
-                Err(err) => {
-                    error!(
-                        "{}",
-                        domain::redact::redact_urls(&format!(
-                            "Failed deferred EOS load attempt {} for {}: {err}",
-                            attempt + 1,
-                            item.uri
-                        ))
-                    );
-                    // Each attempt is exactly one load. Another load, or another current song,
-                    // means the user picked something while this one was resolving: it wins.
-                    let own_loads = load_gen_before + attempt as u64 + 1;
-                    if self.load_generation.load(Ordering::SeqCst) != own_loads
-                        || !self.is_current_queue_item(&item.id)
-                    {
-                        info!("Queue: deferred EOS transition superseded by a newer selection");
-                        return Ok(None);
-                    }
-                    if attempt == 2 {
-                        let _ = self.stop_unloaded();
-                        return Err(err);
-                    }
-                    candidate = self.queue.lock_safe().next().cloned();
-                }
+                Err(err) => err,
+            };
+            let message = format!("Failed deferred EOS load of {}: {err}", item.uri);
+            error!("{}", redact_urls(&message));
+            // Each attempt is exactly one load. Another load, or another current song,
+            // means the user picked something while this one was resolving: it wins.
+            if self.load_generation.load(Ordering::SeqCst) != own_load
+                || !self.is_current_queue_item(&item.id)
+            {
+                info!("Queue: deferred EOS transition superseded by a newer selection");
+                return Ok(None);
             }
+            if own_load == last_load {
+                let _ = self.stop_unloaded();
+                return Err(err);
+            }
+            let Some(next) = self.queue.lock_safe().next().cloned() else {
+                // The queue ran out on a track that failed to load.
+                let _ = self.stop_unloaded();
+                return Ok(None);
+            };
+            item = next;
         }
-        let _ = self.stop_unloaded();
-        Ok(None)
     }
 
     /// Loads and plays `uri` again from the start for a deferred repeat (`PlayerEvent::ReplayPending`).
@@ -270,77 +223,48 @@ impl AudioEngine {
             hook(self);
         }
         let _manual_switch = self.begin_manual_switch();
-        let ctx = self.switch_context();
-        let (cursor, next_item) = {
-            let mut q = self.queue.lock_safe();
-            let cursor = q.cursor();
-            (cursor, q.next().cloned())
-        };
-
-        match next_item {
-            Some(item) => {
-                self.switch_track(&ctx, &cursor, &item.uri)?;
-                Ok(Some(item))
-            }
-            None => {
-                self.fade_out_before_skip(&ctx);
-                self.stop()?;
-                Ok(None)
-            }
+        let (cursor, item) = self.move_queue(|queue| queue.next().cloned());
+        if let Some(item) = &item {
+            self.skip_to(&cursor, &item.uri)?;
+        } else {
+            self.fade_out_before_skip();
+            self.stop()?;
         }
+        Ok(item)
     }
 
     /// Moves to the previous track in the queue (or restarts the current one if it played > 3 s).
     pub fn play_previous(&self) -> Result<Option<QueueItem>, AudioEngineError> {
-        if let Some(pos) = self.position()
-            && pos.as_secs() >= 3
-        {
-            self.seek(Duration::from_millis(0))?;
-            let q = self.queue.lock_safe();
-            return Ok(q.current_item().cloned());
+        if self.position().is_some_and(|pos| pos.as_secs() >= 3) {
+            self.seek(Duration::ZERO)?;
+            return Ok(self.current_item());
         }
 
         let _manual_switch = self.begin_manual_switch();
-        let ctx = self.switch_context();
-        let (cursor, prev_item) = {
-            let mut q = self.queue.lock_safe();
-            let cursor = q.cursor();
-            (cursor, q.previous().cloned())
-        };
+        let (cursor, item) = self.move_queue(|queue| queue.previous().cloned());
+        if let Some(item) = &item {
+            self.skip_to(&cursor, &item.uri)?;
+        }
+        Ok(item)
+    }
 
-        match prev_item {
-            Some(item) => {
-                self.switch_track(&ctx, &cursor, &item.uri)?;
-                Ok(Some(item))
-            }
-            None => Ok(None),
+    fn is_output_playing(&self) -> bool {
+        self.graph.pipeline.current_state() == gst::State::Playing
+    }
+
+    /// Fades out the playing track before switching (cancels earlier fades).
+    fn fade_out_before_switch(&self, duration: Duration) {
+        if self.is_output_playing() && self.fade_level() > SILENT_LEVEL {
+            self.fade_out(duration);
         }
     }
 
-    /// State snapshot needed for a smooth track switch (taken before the queue lock).
-    fn switch_context(&self) -> SwitchContext {
-        let inner = self.inner.lock_safe();
-        SwitchContext {
-            crossfade_ms: inner.transport.crossfade_duration_ms,
-            fade_level: self.fade_level(),
-            is_playing: inner.pipeline.current_state() == gst::State::Playing,
-            volume: inner.volume.clone(),
+    /// The short fade-out of a skip that cannot overlap the two tracks, when crossfade is on.
+    fn fade_out_before_skip(&self) {
+        let crossfade_ms = self.crossfade_duration_ms();
+        if crossfade_ms > 0 {
+            self.fade_out_before_switch(Duration::from_millis((crossfade_ms / 8).clamp(30, 150)));
         }
-    }
-
-    /// Fades out the playing track on an equal-power curve before switching (cancels earlier fades).
-    fn fade_out_before_switch(&self, ctx: &SwitchContext, duration: Duration) {
-        if !ctx.is_playing || ctx.fade_level <= 0.001 {
-            return;
-        }
-        let generation = self.fade_generation.fetch_add(1, Ordering::SeqCst) + 1;
-        Self::fade_out_equal_power(
-            &ctx.volume,
-            ctx.fade_level,
-            duration,
-            &self.fade_generation,
-            generation,
-        );
     }
 
     /// Loads `uri` for a track switch that already faded the old song out.
@@ -352,57 +276,37 @@ impl AudioEngine {
     /// The error is returned either way.
     fn load_for_switch(
         &self,
-        ctx: &SwitchContext,
         cursor: Option<&QueueCursor>,
         uri: &str,
     ) -> Result<bool, AudioEngineError> {
-        let err = match self.load_uri_checked(uri) {
-            Ok(loaded) => return Ok(loaded),
-            Err(err) => err,
-        };
-        // A fade-out that is still running must not drag the volume back to 0.
-        self.fade_generation.fetch_add(1, Ordering::SeqCst);
-        match cursor {
-            Some(cursor) => {
-                ctx.volume.set_property("volume", ctx.fade_level);
+        self.load_uri_checked(uri).inspect_err(|_| {
+            // A fade-out that is still running must not drag the volume back to 0.
+            self.bump_fade_generation();
+            if let Some(cursor) = cursor {
                 self.queue.lock_safe().restore_cursor(cursor);
-            }
-            None => {
+            } else {
                 let _ = self.stop();
-                // `stop` must not leave the output at the level of an interrupted fade.
-                ctx.volume.set_property("volume", ctx.fade_level);
             }
-        }
-        Err(err)
-    }
-
-    /// The short fade-out of a skip that cannot overlap the two tracks, when crossfade is on.
-    fn fade_out_before_skip(&self, ctx: &SwitchContext) {
-        if ctx.crossfade_ms > 0 {
-            let fade_out_ms = (ctx.crossfade_ms / 8).clamp(30, 150);
-            self.fade_out_before_switch(ctx, Duration::from_millis(fade_out_ms));
-        }
+            // Neither case may leave the output at the level of an interrupted fade.
+            self.set_fade_level(self.fade_level());
+        })
     }
 
     /// Moves to `uri` on Next/Previous: crossfaded if possible. Otherwise the new track is loaded
     /// after a quick fade-out and ramps in over half the crossfade time (or a micro fade-in).
-    fn switch_track(
-        &self,
-        ctx: &SwitchContext,
-        cursor: &QueueCursor,
-        uri: &str,
-    ) -> Result<(), AudioEngineError> {
+    fn skip_to(&self, cursor: &QueueCursor, uri: &str) -> Result<(), AudioEngineError> {
         if self.crossfade_into(uri) == Crossfade::Started {
             return Ok(());
         }
-        self.fade_out_before_skip(ctx);
-        if !self.load_for_switch(ctx, Some(cursor), uri)? {
+        self.fade_out_before_skip();
+        if !self.load_for_switch(Some(cursor), uri)? {
             return Ok(());
         }
-        if ctx.crossfade_ms > 0 && ctx.fade_level > 0.001 {
-            self.play_with_fade_duration(Duration::from_millis(ctx.crossfade_ms / 2))
-        } else {
+        let fade_in = self.fade_in_after_move();
+        if fade_in.is_zero() {
             self.play_with_fade(true)
+        } else {
+            self.play_with_fade_duration(fade_in)
         }
     }
 }

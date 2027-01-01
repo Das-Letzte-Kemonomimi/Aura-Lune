@@ -2,47 +2,36 @@
 
 use super::*;
 
+#[derive(Default)]
 struct EventMessageVisitor {
-    message: Option<String>,
+    message: String,
     fields: String,
 }
 
 impl EventMessageVisitor {
-    pub(super) fn new() -> Self {
-        Self {
-            message: None,
-            fields: String::new(),
-        }
-    }
-
-    fn push_field(&mut self, name: &str, value: String) {
-        if name == "message" {
-            self.message = Some(value);
-            return;
-        }
-        if !self.fields.is_empty() {
-            self.fields.push(' ');
-        }
-        let _ = write!(self.fields, "{name}={value}");
-    }
-
     fn finish(self) -> String {
-        match (self.message, self.fields.is_empty()) {
-            (Some(msg), true) => msg,
-            (Some(msg), false) => format!("{msg} | {}", self.fields),
-            (None, false) => self.fields,
-            (None, true) => String::new(),
+        match (self.message.is_empty(), self.fields.is_empty()) {
+            (false, false) => format!("{} | {}", self.message, self.fields),
+            (true, _) => self.fields,
+            (false, true) => self.message,
         }
     }
 }
 
 impl Visit for EventMessageVisitor {
     fn record_str(&mut self, field: &Field, value: &str) {
-        self.push_field(field.name(), value.to_string());
+        self.record_debug(field, &format_args!("{value}"));
     }
 
     fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        self.push_field(field.name(), format!("{value:?}"));
+        if field.name() == "message" {
+            self.message = format!("{value:?}");
+            return;
+        }
+        if !self.fields.is_empty() {
+            self.fields.push(' ');
+        }
+        let _ = write!(self.fields, "{}={value:?}", field.name());
     }
 }
 
@@ -53,17 +42,12 @@ pub(super) struct FileLogLayer {
 impl<S: Subscriber> Layer<S> for FileLogLayer {
     fn on_event(&self, event: &Event<'_>, _ctx: Context<'_, S>) {
         let meta = event.metadata();
-        let level = match *meta.level() {
-            Level::ERROR => "ERROR",
-            Level::WARN => "WARN",
-            Level::INFO => "INFO",
-            Level::DEBUG => "DEBUG",
-            Level::TRACE => "TRACE",
-        };
-        let mut visitor = EventMessageVisitor::new();
+        let mut visitor = EventMessageVisitor::default();
         event.record(&mut visitor);
-        let message = visitor.finish();
-        self.writer
-            .try_log(level, meta.target().to_string(), message);
+        self.writer.try_log(
+            meta.level().as_str(),
+            meta.target().to_string(),
+            visitor.finish(),
+        );
     }
 }

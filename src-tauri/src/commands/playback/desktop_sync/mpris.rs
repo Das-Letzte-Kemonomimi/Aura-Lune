@@ -1,6 +1,7 @@
 //! Track details for the system media controls.
 
 use super::*;
+use desktop_integration::MediaTrackInfo;
 
 /// How a track is named on Discord and the key its cover is cached under.
 pub(crate) struct ParsedMetadataKeys {
@@ -21,49 +22,42 @@ pub(super) fn song_cache_key(cache_key: &str, title: &str) -> String {
     format!("{cache_key}---{}", title.trim().to_lowercase())
 }
 
+/// The key that a cover is cached under: of an album, or of a song without one.
+pub(crate) fn cover_key(artist: &str, name: &str) -> String {
+    format!(
+        "{}---{}",
+        artist.trim().to_lowercase(),
+        name.trim().to_lowercase()
+    )
+}
+
 pub(crate) fn parse_discord_metadata_keys(
     title: &str,
     artist: &str,
     album: &str,
 ) -> ParsedMetadataKeys {
     let is_generic_album = metadata::cover_query::is_unknown_album(album)
-        || album == "Auralune Player"
-        || album == "Auralune Library"
-        || album == "Live Stream"
-        || album == "Internet Radio"
-        || album == "Radio internetowe"; // Polish name in queues saved by older versions
+        || matches!(
+            album,
+            "Auralune Player"
+                | "Auralune Library"
+                | "Live Stream"
+                | "Internet Radio"
+                | "Radio internetowe" // Polish name in queues saved by older versions
+        );
 
-    let mut effective_artist = artist.trim().to_string();
-    let mut effective_title = title.trim().to_string();
-    if (matches!(effective_artist.as_str(), "Local File" | "Plik lokalny")
-        || effective_artist.is_empty())
-        && effective_title.contains(" - ")
-        && let Some((a, t)) = effective_title.split_once(" - ")
+    let (mut artist, mut title) = (artist.trim(), title.trim());
+    if matches!(artist, "" | "Local File" | "Plik lokalny")
+        && let Some((named_artist, named_title)) = title.split_once(" - ")
     {
-        effective_artist = a.trim().to_string();
-        effective_title = t.trim().to_string();
+        (artist, title) = (named_artist.trim(), named_title.trim());
     }
 
-    let title_key = format!(
-        "{}---{}",
-        effective_artist.trim().to_lowercase(),
-        effective_title.trim().to_lowercase()
-    );
-    let cache_key = if !is_generic_album {
-        format!(
-            "{}---{}",
-            effective_artist.trim().to_lowercase(),
-            album.trim().to_lowercase()
-        )
-    } else {
-        title_key
-    };
-
     ParsedMetadataKeys {
-        effective_artist,
-        effective_title,
+        effective_artist: artist.to_string(),
+        effective_title: title.to_string(),
         is_generic_album,
-        cache_key,
+        cache_key: cover_key(artist, if is_generic_album { title } else { album }),
     }
 }
 
@@ -71,93 +65,79 @@ pub(crate) fn parse_discord_metadata_keys(
 /// Blocking: asks the engine for its state.
 pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
     let meta_seq = state.integrations.next_metadata_seq();
-    let title = item.title.clone();
-    let artist = item.artist.clone();
     let album = item.album.clone().unwrap_or_default();
     let duration_ms = if item.duration_ms > 0 {
         item.duration_ms
     } else {
-        state
-            .engine
-            .duration()
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0)
+        state.engine.duration().map_or(0, |d| d.as_millis() as u64)
     };
 
-    let keys = parse_discord_metadata_keys(&title, &artist, &album);
-    let cached_art = lookup_discord_cached_art(state, &keys, None, &keys.cache_key);
+    let keys = parse_discord_metadata_keys(&item.title, &item.artist, &album);
+    let cached_art = lookup_discord_cached_art(state, &keys, None);
 
-    if state.integrations.media_controls.is_active() {
-        let track_info = desktop_integration::MediaTrackInfo {
-            title: title.clone(),
-            artist: artist.clone(),
+    let controls = &state.integrations.media_controls;
+    if controls.is_active() {
+        let track_info = MediaTrackInfo {
+            title: item.title.clone(),
+            artist: item.artist.clone(),
             album: album.clone(),
             duration_ms,
             art_url: cached_art.clone(),
         };
-        state.integrations.media_controls.update_track(track_info);
-        state
-            .integrations
-            .media_controls
-            .update_playback_status(state.engine.state());
+        controls.update_track(track_info.clone());
+        controls.update_playback_status(state.engine.state());
 
-        if let Some(tid) = item.track_id {
-            let has_cached_art = cached_art.is_some();
-            let controls = Arc::clone(&state.integrations.media_controls);
-            let st = state.clone();
-            let t = title.clone();
-            let a = artist.clone();
-            let alb = album.clone();
+        if let Some(track_id) = item.track_id {
+            let state_bg = state.clone();
             state.rt.spawn(async move {
-                // The cached picture is that of the album. A song may show its own instead.
-                let paths = st.db.get_track_cover_paths(tid).await.ok().flatten();
-                if has_cached_art && paths.is_none_or(|(_, album_cover)| album_cover.is_some()) {
-                    return;
-                }
-                let origin = crate::media_protocol::media_origin();
-                let media_url = format!("{origin}/cover/track/{tid}?s=768");
-                if let Some(local_art) = resolve_art_url_for_mpris(&st, Some(&media_url)).await
-                    && st.integrations.is_latest_metadata(meta_seq)
-                {
-                    controls.update_track(desktop_integration::MediaTrackInfo {
-                        title: t,
-                        artist: a,
-                        album: alb,
-                        duration_ms,
-                        art_url: Some(local_art),
-                    });
-                }
+                show_library_cover(&state_bg, track_id, track_info, meta_seq).await;
             });
         }
     }
 
     if let Some(discord) = &state.integrations.discord_rpc {
-        let discord_art = cached_art
-            .as_ref()
-            .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
-            .cloned();
-
-        let shown = desktop_integration::DiscordTrackInfo {
-            title: keys.effective_title.clone(),
-            artist: keys.effective_artist.clone(),
-            album,
-            duration_ms,
-            art_url: discord_art,
+        let source = SongSource {
+            track_id: item.track_id,
+            uri: Some(item.uri.clone()),
         };
-        if shown.art_url.is_some() {
-            discord.update_track(shown);
-        } else {
-            let source = SongSource {
-                track_id: item.track_id,
-                uri: Some(item.uri.clone()),
-            };
-            show_with_cover_search(state, discord, shown, keys, source);
-        }
+        let art_url = cached_art.filter(|url| is_web_url(url));
+        show_song(state, discord, keys, album, duration_ms, art_url, source);
+    }
+}
+
+/// Shows the library's cover of a song in the media controls. A cached picture stays when it is
+/// that of the song's album; a song may show its own instead.
+async fn show_library_cover(
+    state: &AppState,
+    track_id: i64,
+    track_info: MediaTrackInfo,
+    meta_seq: u64,
+) {
+    let paths = state.db.get_track_cover_paths(track_id).await;
+    let paths = paths.ok().flatten();
+    if track_info.art_url.is_some() && paths.is_none_or(|(_, album_cover)| album_cover.is_some()) {
+        return;
+    }
+    let origin = crate::media_protocol::media_origin();
+    let media_url = format!("{origin}/cover/track/{track_id}?s=768");
+    if let Some(local_art) = resolve_art_url_for_mpris(state, Some(&media_url)).await
+        && state.integrations.is_latest_metadata(meta_seq)
+    {
+        state
+            .integrations
+            .media_controls
+            .update_track(MediaTrackInfo {
+                art_url: Some(local_art),
+                ..track_info
+            });
     }
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a command takes the fields that the page sends"
+)]
 pub async fn update_mpris_metadata(
     title: String,
     artist: String,
@@ -172,111 +152,107 @@ pub async fn update_mpris_metadata(
         return Ok(());
     }
     let meta_seq = state.integrations.next_metadata_seq();
-    let normalized_art = resolve_art_url_for_mpris(&state, art_url.as_deref()).await;
+    let art_url = resolve_art_url_for_mpris(&state, art_url.as_deref()).await;
     if !state.integrations.is_latest_metadata(meta_seq) {
         return Ok(());
     }
 
+    let keys = parse_discord_metadata_keys(&title, &artist, &album);
     if state.integrations.media_controls.is_active() {
         state
             .integrations
             .media_controls
-            .update_track(desktop_integration::MediaTrackInfo {
+            .update_track(MediaTrackInfo {
                 title: title.clone(),
-                artist: artist.clone(),
+                artist,
                 album: album.clone(),
                 duration_ms,
-                art_url: normalized_art.clone(),
+                art_url: art_url.clone(),
             });
     }
+    let Some(discord) = &state.integrations.discord_rpc else {
+        return Ok(());
+    };
 
-    if let Some(discord) = &state.integrations.discord_rpc {
-        let keys = parse_discord_metadata_keys(&title, &artist, &album);
-
-        let mut current_track_id = track_id;
-        let mut loaded_uri = None;
-        let mut queue_uri = None;
-        if track_id.is_none() {
-            let engine = Arc::clone(&state.engine);
-            let titles = [title.clone(), keys.effective_title.clone()];
-            (current_track_id, queue_uri, loaded_uri) =
-                tokio::task::spawn_blocking(move || playing_track(&engine, &titles)).await?;
-            if !state.integrations.is_latest_metadata(meta_seq) {
-                return Ok(());
-            }
+    let mut source = SongSource {
+        track_id,
+        uri: None,
+    };
+    let mut record = None;
+    if track_id.is_none() {
+        let titles = [title, keys.effective_title.clone()];
+        let playing = state.run_blocking(move |state| playing_track(&state.engine, &titles));
+        let (playing_id, queue_uri, loaded_uri) = playing.await?;
+        if !state.integrations.is_latest_metadata(meta_seq) {
+            return Ok(());
         }
-        let mut resolved_album_id = album_id;
-
-        if current_track_id.is_none() {
-            if let Some(uri) = &loaded_uri
-                && let Ok(Some(rec)) = state.db.find_track_by_path_or_uri(uri).await
-            {
-                current_track_id = Some(rec.id);
-                if resolved_album_id.is_none() {
-                    resolved_album_id = rec.album_id;
-                }
-            }
-        } else if resolved_album_id.is_none()
-            && let Some(tid) = current_track_id
-            && let Ok(Some(rec)) = state.db.get_track_by_id(tid).await
-        {
-            resolved_album_id = rec.album_id;
+        if let Some(uri) = &loaded_uri {
+            record = state.db.find_track_by_path_or_uri(uri).await.ok().flatten();
         }
-        // Songs without an album share one album row, but no cover.
-        if metadata::cover_query::is_unknown_album(&album) {
-            resolved_album_id = None;
-        }
-
-        let mut effective_discord_art = match &normalized_art {
-            Some(art) if art.starts_with("http://") || art.starts_with("https://") => {
-                state
-                    .integrations
-                    .discord_covers
-                    .write_safe()
-                    .insert_album_and_key(resolved_album_id, &keys.cache_key, art);
-                Some(art.clone())
-            }
-            _ => lookup_discord_cached_art(&state, &keys, resolved_album_id, &keys.cache_key),
-        };
-
-        if effective_discord_art.is_none()
-            && let Some(aid) = resolved_album_id
-            && let Ok(Some(alb)) = state.db.get_album_by_id(aid).await
-            && !metadata::cover_query::is_unknown_album(&alb.title)
-            && let Some(remote_url) = alb
-                .remote_cover_url
-                .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
-        {
-            state
-                .integrations
-                .discord_covers
-                .write_safe()
-                .insert_album_and_key(Some(aid), &keys.cache_key, &remote_url);
-            effective_discord_art = Some(remote_url);
-        }
-
-        let shown = desktop_integration::DiscordTrackInfo {
-            title: keys.effective_title.clone(),
-            artist: keys.effective_artist.clone(),
-            album,
-            duration_ms,
-            art_url: effective_discord_art,
-        };
-        if shown.art_url.is_some() {
-            discord.update_track(shown);
-        } else {
-            let source = SongSource {
-                track_id: current_track_id,
-                uri: queue_uri.or(loaded_uri),
-            };
-            show_with_cover_search(&state, discord, shown, keys, source);
-        }
-
-        let state = state.inner().clone();
-        tokio::task::spawn_blocking(move || show_discord_status(&state, duration_ms)).await?;
+        source.track_id = playing_id.or(record.as_ref().map(|track| track.id));
+        source.uri = queue_uri.or(loaded_uri);
     }
+    if album_id.is_none()
+        && record.is_none()
+        && let Some(id) = source.track_id
+    {
+        record = state.db.get_track_by_id(id).await.ok().flatten();
+    }
+    // Songs without an album share one album row, but no cover.
+    let album_id = album_id
+        .or_else(|| record?.album_id)
+        .filter(|_| !metadata::cover_query::is_unknown_album(&album));
 
-    Ok(())
+    let public_art = match art_url.filter(|url| is_web_url(url)) {
+        Some(art) => {
+            cache_album_cover(&state, album_id, &keys, &art);
+            Some(art)
+        }
+        None => match lookup_discord_cached_art(&state, &keys, album_id) {
+            Some(cached) => Some(cached),
+            None => saved_album_cover(&state, album_id, &keys).await,
+        },
+    };
+    show_song(
+        &state,
+        discord,
+        keys,
+        album,
+        duration_ms,
+        public_art,
+        source,
+    );
+    state
+        .run_blocking(move |state| show_discord_status(state, duration_ms))
+        .await
+}
+
+fn cache_album_cover(
+    state: &AppState,
+    album_id: Option<i64>,
+    keys: &ParsedMetadataKeys,
+    url: &str,
+) {
+    state
+        .integrations
+        .discord_covers
+        .write_safe()
+        .insert_album_and_key(album_id, &keys.cache_key, url);
+}
+
+/// The public cover saved with the album, which is then cached.
+async fn saved_album_cover(
+    state: &AppState,
+    album_id: Option<i64>,
+    keys: &ParsedMetadataKeys,
+) -> Option<String> {
+    let album = state.db.get_album_by_id(album_id?).await.ok()??;
+    if metadata::cover_query::is_unknown_album(&album.title) {
+        return None;
+    }
+    let url = album.remote_cover_url.filter(|url| is_web_url(url))?;
+    cache_album_cover(state, album_id, keys, &url);
+    Some(url)
 }
 
 /// The library id of the current queue row when it has one of `titles`. Otherwise the address of

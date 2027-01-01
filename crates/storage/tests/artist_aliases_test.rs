@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{make_dummy_track, setup_test_db};
+use common::{artist_index, make_dummy_track, save_scanned_track, setup_test_db};
 use storage::{Database, MergedArtist, StorageError};
 
 /// Saves a track the way a scan does, on an album of its artist.
@@ -14,14 +14,12 @@ async fn scan(db: &Database, n: i64, artist: &str, album: &str) -> i64 {
     );
     track.album_artist_tag = Some(artist.to_string());
     track.track_no = Some(n);
-    db.save_scanned_track(&track, album, artist, None, None, None)
-        .await
-        .unwrap()
+    save_scanned_track(db, &track, album, artist, None, None).await
 }
 
 /// Artists with their number of tracks, then albums as `title / album artist`.
 async fn library(db: &Database) -> (Vec<(String, usize)>, Vec<String>) {
-    let artists = db.artist_index().await.unwrap();
+    let artists = artist_index(db).await;
     let albums = sqlx::query_scalar(
         "SELECT title || ' / ' || album_artist FROM albums ORDER BY title, album_artist;",
     )

@@ -1,8 +1,6 @@
 //! Runs the encoders on tiny stand-in ONNX models with the real inputs and outputs.
 
-mod common;
-
-use common::{MERGES, TempFile, VOCAB, tone};
+use crate::common::{MERGES, TempFile, VOCAB, tone};
 use prost::Message;
 use sound_embed::{AudioEncoder, EmbedError, FRAMES, MEL_BANDS, TextEncoder, WINDOW_SAMPLES};
 use tract_onnx::pb;
@@ -42,7 +40,7 @@ fn node(
     pb::NodeProto {
         op_type: op.to_string(),
         name: format!("{op}_{output}"),
-        input: inputs.iter().map(|s| s.to_string()).collect(),
+        input: inputs.iter().map(ToString::to_string).collect(),
         output: vec![output.to_string()],
         attribute,
         ..Default::default()

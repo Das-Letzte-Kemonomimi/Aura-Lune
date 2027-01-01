@@ -8,6 +8,7 @@ mod transport;
 mod worker;
 
 pub use activity::build_activity_payload;
+use audio_engine::sync::RwLockExt;
 use domain::PlaybackState;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, RwLock};
@@ -86,17 +87,12 @@ impl DiscordRpcController {
         }));
 
         let (tx, rx) = mpsc::unbounded_channel();
-        let status_clone = status.clone();
-
-        let spawner = handle
+        let runtime = handle
             .cloned()
             .or_else(|| tokio::runtime::Handle::try_current().ok());
-
-        if let Some(h) = spawner {
-            h.spawn(async move {
-                let mut worker = DiscordRpcWorker::new(enabled, initial_client_id, status_clone);
-                worker.run(rx).await;
-            });
+        if let Some(runtime) = runtime {
+            let mut worker = DiscordRpcWorker::new(enabled, initial_client_id, status.clone());
+            runtime.spawn(async move { worker.run(rx).await });
         } else {
             tracing::warn!("Cannot start DiscordRpcWorker: no active Tokio runtime");
         }
@@ -104,10 +100,14 @@ impl DiscordRpcController {
         Arc::new(Self { tx, status })
     }
 
+    fn send(&self, command: DiscordRpcCommand) {
+        let _ = self.tx.send(command);
+    }
+
     /// Updates the metadata of the playing track.
-    pub fn update_track(&self, info: DiscordTrackInfo) {
-        let _ = self.tx.send(DiscordRpcCommand::UpdateTrack {
-            track: info,
+    pub fn update_track(&self, track: DiscordTrackInfo) {
+        self.send(DiscordRpcCommand::UpdateTrack {
+            track,
             awaiting_cover: false,
         });
     }
@@ -115,24 +115,21 @@ impl DiscordRpcController {
     /// Like [`Self::update_track`] while a cover is still being looked up: a new track is held
     /// back for a few seconds so Discord gets it once, with the cover. The lookup must end with
     /// [`Self::resolve_cover`].
-    pub fn update_track_awaiting_cover(&self, info: DiscordTrackInfo) {
-        let _ = self.tx.send(DiscordRpcCommand::UpdateTrack {
-            track: info,
+    pub fn update_track_awaiting_cover(&self, track: DiscordTrackInfo) {
+        self.send(DiscordRpcCommand::UpdateTrack {
+            track,
             awaiting_cover: true,
         });
     }
 
     /// Reports the end of a cover lookup. Ignored when another track is playing by now.
-    pub fn resolve_cover(&self, info: DiscordTrackInfo, art_url: Option<String>) {
-        let _ = self.tx.send(DiscordRpcCommand::ResolveCover {
-            track: info,
-            art_url,
-        });
+    pub fn resolve_cover(&self, track: DiscordTrackInfo, art_url: Option<String>) {
+        self.send(DiscordRpcCommand::ResolveCover { track, art_url });
     }
 
     /// Updates the playback state (Playing, Paused, Stopped) with the position.
     pub fn update_playback_status(&self, state: PlaybackState, position_ms: u64, duration_ms: u64) {
-        let _ = self.tx.send(DiscordRpcCommand::UpdatePlayback {
+        self.send(DiscordRpcCommand::UpdatePlayback {
             state,
             position_ms,
             duration_ms,
@@ -141,50 +138,41 @@ impl DiscordRpcController {
 
     /// Reports a time jump (seek).
     pub fn update_position(&self, position_ms: u64) {
-        let _ = self.tx.send(DiscordRpcCommand::UpdatePosition(position_ms));
+        self.send(DiscordRpcCommand::UpdatePosition(position_ms));
     }
 
     /// Reports that the track looped back to the start (Repeat Track / Loop).
     pub fn track_looped(&self) {
-        let _ = self.tx.send(DiscordRpcCommand::TrackLooped);
+        self.send(DiscordRpcCommand::TrackLooped);
     }
 
     /// Clears the activity status on Discord.
     pub fn clear_activity(&self) {
-        let _ = self.tx.send(DiscordRpcCommand::ClearActivity);
+        self.send(DiscordRpcCommand::ClearActivity);
     }
 
     /// Turns Discord RPC on or off.
     pub fn set_enabled(&self, enabled: bool) {
-        if let Ok(mut s) = self.status.write() {
-            s.enabled = enabled;
+        {
+            let mut status = self.status.write_safe();
+            status.enabled = enabled;
             if !enabled {
-                s.connected = false;
-                s.current_activity = None;
+                status.connected = false;
+                status.current_activity = None;
             }
         }
-        let _ = self.tx.send(DiscordRpcCommand::SetEnabled(enabled));
+        self.send(DiscordRpcCommand::SetEnabled(enabled));
     }
 
     /// Changes the Discord Application ID.
     pub fn set_client_id(&self, client_id: String) {
-        if let Ok(mut s) = self.status.write() {
-            s.client_id = client_id.clone();
-        }
-        let _ = self.tx.send(DiscordRpcCommand::SetClientId(client_id));
+        self.status.write_safe().client_id.clone_from(&client_id);
+        self.send(DiscordRpcCommand::SetClientId(client_id));
     }
 
     /// Returns the current Discord RPC status for display in the UI.
     pub fn get_status(&self) -> DiscordRpcStatus {
-        self.status
-            .read()
-            .map(|s| s.clone())
-            .unwrap_or_else(|_| DiscordRpcStatus {
-                enabled: false,
-                connected: false,
-                client_id: DEFAULT_DISCORD_CLIENT_ID.to_string(),
-                current_activity: None,
-            })
+        self.status.read_safe().clone()
     }
 }
 

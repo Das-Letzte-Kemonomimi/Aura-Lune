@@ -255,7 +255,7 @@ fn storing_a_cover_trims_the_oldest_but_keeps_the_new_one() {
     fs::create_dir_all(&dir).unwrap();
     for (name, age_secs) in [("older.jpg", 200), ("newer.jpg", 100)] {
         fs::write(dir.join(name), [0; 10]).unwrap();
-        fs::File::options()
+        File::options()
             .write(true)
             .open(dir.join(name))
             .and_then(|file| file.set_modified(SystemTime::now() - Duration::from_secs(age_secs)))

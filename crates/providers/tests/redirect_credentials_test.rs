@@ -3,7 +3,7 @@
 mod common;
 
 use common::{MockServer, Recorded, Reply};
-use providers::jellyfin::{JellyfinClient, JellyfinConfig};
+use providers::jellyfin::{JellyfinClient, JellyfinConfig, authenticate};
 use providers::redirects::{is_same_host, settle_stream_redirects};
 use providers::{ProviderError, ProviderHttp, ResolvedStream};
 use reqwest::Method;
@@ -38,8 +38,8 @@ async fn a_redirect_to_another_host_does_not_carry_the_token() {
     let other = MockServer::start(|_| Reply::ok(r#"{"Items":[]}"#)).await;
     let server = redirecting_to(302, other.url_on_other_host()).await;
 
-    let body = JellyfinClient::new()
-        .get_json(&config(&server.url), "MusicGenres", &[])
+    let body = JellyfinClient::new(config(&server.url))
+        .get_json("MusicGenres", &[])
         .await
         .unwrap();
 
@@ -53,8 +53,8 @@ async fn a_cover_on_another_host_is_fetched_without_the_token() {
     let other = MockServer::start(|_| Reply::ok("GIF89a image")).await;
     let server = redirecting_to(307, other.url_on_other_host()).await;
 
-    let (bytes, _) = JellyfinClient::new()
-        .get_bytes(&config(&server.url), "Items/al-1/Images/Primary", &[])
+    let (bytes, _) = JellyfinClient::new(config(&server.url))
+        .get_bytes("Items/al-1/Images/Primary", &[])
         .await
         .unwrap();
 
@@ -81,8 +81,8 @@ async fn the_token_stays_out_when_another_host_redirects_back() {
     .await;
     server_url.set(server.url.clone()).unwrap();
 
-    JellyfinClient::new()
-        .get_json(&config(&server.url), "MusicGenres", &[])
+    JellyfinClient::new(config(&server.url))
+        .get_json("MusicGenres", &[])
         .await
         .unwrap();
 
@@ -102,12 +102,8 @@ async fn a_redirect_on_the_same_host_keeps_the_token_under_a_sub_path() {
     })
     .await;
 
-    JellyfinClient::new()
-        .get_json(
-            &config(&format!("{}/old/jellyfin", server.url)),
-            "MusicGenres",
-            &[],
-        )
+    JellyfinClient::new(config(&format!("{}/old/jellyfin", server.url)))
+        .get_json("MusicGenres", &[])
         .await
         .unwrap();
 
@@ -123,8 +119,8 @@ async fn a_redirect_to_another_port_of_the_same_host_keeps_the_token() {
     let secure = MockServer::start(|_| Reply::ok("{}")).await;
     let server = redirecting_to(308, secure.url.clone()).await;
 
-    JellyfinClient::new()
-        .get_json(&config(&server.url), "MusicGenres", &[])
+    JellyfinClient::new(config(&server.url))
+        .get_json("MusicGenres", &[])
         .await
         .unwrap();
 
@@ -136,9 +132,8 @@ async fn a_change_is_not_sent_on_to_another_host() {
     let other = MockServer::start(|_| Reply::new(204, "")).await;
     let server = redirecting_to(307, other.url_on_other_host()).await;
 
-    let error = JellyfinClient::new()
+    let error = JellyfinClient::new(config(&server.url))
         .send_write(
-            &config(&server.url),
             Method::POST,
             "Playlists",
             &[],
@@ -158,8 +153,7 @@ async fn the_password_is_not_sent_on_to_another_host() {
     let other = MockServer::start(|_| Reply::ok("{}")).await;
     let server = redirecting_to(308, other.url_on_other_host()).await;
 
-    let error = JellyfinClient::new()
-        .authenticate_by_name(&server.url, "alice", "pass-456", "device-1")
+    let error = authenticate(&server.url, "alice", "pass-456", "device-1")
         .await
         .unwrap_err();
 
@@ -193,8 +187,8 @@ async fn endless_redirects_between_two_hosts_stop() {
     let server = redirecting_to(302, other.url_on_other_host()).await;
     first_url.set(server.url.clone()).unwrap();
 
-    let error = JellyfinClient::new()
-        .get_json(&config(&server.url), "MusicGenres", &[])
+    let error = JellyfinClient::new(config(&server.url))
+        .get_json("MusicGenres", &[])
         .await
         .unwrap_err();
 

@@ -17,6 +17,7 @@ async fn test_pool_does_no_work_once_the_receiver_is_gone() {
             Some(item)
         },
         tx,
+        None,
     )
     .await;
 

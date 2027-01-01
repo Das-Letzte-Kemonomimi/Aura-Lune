@@ -1,4 +1,4 @@
-use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspParams, ProcessStatus};
+use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspParams};
 use dsp_soundtouch::SoundTouchProcessor;
 
 fn generate_sine_wave(
@@ -43,10 +43,10 @@ fn test_soundtouch_pitch_shift_and_tempo_stretch() {
     let mut output = Vec::new();
 
     for chunk in input.chunks(block_size * 2) {
-        let _ = processor.process(chunk, &mut output).unwrap();
+        processor.process(chunk, &mut output).unwrap();
     }
 
-    let _ = processor.drain(&mut output).unwrap();
+    processor.drain(&mut output).unwrap();
     assert!(!output.is_empty(), "SoundTouch must produce output samples");
 
     // 2. Test reset()
@@ -58,9 +58,8 @@ fn test_soundtouch_pitch_shift_and_tempo_stretch() {
 
     let mut output_tempo = Vec::new();
     for chunk in input.chunks(block_size * 2) {
-        let _ = processor.process(chunk, &mut output_tempo).unwrap();
+        processor.process(chunk, &mut output_tempo).unwrap();
     }
-    let eos = processor.drain(&mut output_tempo).unwrap();
-    assert!(eos == ProcessStatus::Ok || eos == ProcessStatus::Eos);
+    processor.drain(&mut output_tempo).unwrap();
     assert!(!output_tempo.is_empty());
 }

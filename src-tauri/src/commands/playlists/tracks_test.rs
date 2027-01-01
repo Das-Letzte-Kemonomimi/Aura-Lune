@@ -6,7 +6,7 @@ fn a_song_without_an_album_gets_the_address_of_its_own_cover() {
     let playlist = Playlist {
         cover_urls: vec!["first.jpg".into(), "album.jpg".into(), String::new()],
         cover_album_ids: vec![1, 2, 1],
-        cover_tracks: vec![own_cover(7), None, own_cover(8)],
+        cover_tracks: vec![Some(own_cover(7)), None, Some(own_cover(8))],
         ..Default::default()
     };
     let covers = CoverVersions::default();
@@ -23,10 +23,10 @@ fn a_song_without_an_album_gets_the_address_of_its_own_cover() {
     );
 }
 
-fn own_cover(track_id: i64) -> Option<TrackCoverRef> {
-    Some(TrackCoverRef {
+fn own_cover(track_id: i64) -> TrackCoverRef {
+    TrackCoverRef {
         track_id,
         modified_time: 100,
         file_size: 5,
-    })
+    }
 }

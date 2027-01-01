@@ -1,7 +1,6 @@
 //! Play-event persistence: idempotent upserts of the snapshots produced by the listening tracker.
 
 use crate::{Database, PlayEventOutcome, PlayEventUpsert, StorageError};
-use sqlx::Row;
 
 impl Database {
     /// Writes one play-event snapshot, keyed by `play_key`.
@@ -14,11 +13,7 @@ impl Database {
         &self,
         event: &PlayEventUpsert,
     ) -> Result<PlayEventOutcome, StorageError> {
-        // The snapshots are written from concurrent background tasks and this transaction reads
-        // before it writes. A deferred transaction that has to upgrade to a write after another
-        // connection committed fails at once with SQLITE_BUSY_SNAPSHOT (the busy timeout does not
-        // apply), which would drop the snapshot. Taking the write lock up front waits instead.
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
 
         let before: Option<(i64, bool)> =
             sqlx::query_as("SELECT listened_ms, counted FROM play_events WHERE play_key = ?1;")
@@ -27,7 +22,7 @@ impl Database {
                 .await?;
         let (old_listened, old_counted) = before.unwrap_or((0, false));
 
-        let row = sqlx::query(
+        let (new_listened, new_counted): (i64, bool) = sqlx::query_as(
             r#"
             INSERT INTO play_events (
                 play_key, track_id, started_at, ended_at, utc_offset_min, listened_ms,
@@ -75,8 +70,6 @@ impl Database {
         .bind(event.stems_active)
         .fetch_one(&mut *tx)
         .await?;
-        let new_listened: i64 = row.get("listened_ms");
-        let new_counted: bool = row.get("counted");
 
         let delta = new_listened - old_listened;
         let newly_counted = new_counted && !old_counted;
@@ -97,18 +90,19 @@ impl Database {
             .await?;
         }
 
-        let track: Option<(Option<i64>, Option<i64>)> =
-            sqlx::query_as("SELECT play_count, last_played_at FROM tracks WHERE id = ?1;")
-                .bind(event.track_id)
-                .fetch_optional(&mut *tx)
-                .await?;
+        let track: Option<(i64, Option<i64>)> = sqlx::query_as(
+            "SELECT COALESCE(play_count, 0), last_played_at FROM tracks WHERE id = ?1;",
+        )
+        .bind(event.track_id)
+        .fetch_optional(&mut *tx)
+        .await?;
         tx.commit().await?;
 
-        let (play_count, last_played_at) = track.unwrap_or((None, None));
+        let (play_count, last_played_at) = track.unwrap_or_default();
         Ok(PlayEventOutcome {
             track_id: event.track_id,
             newly_counted,
-            play_count: play_count.unwrap_or(0),
+            play_count,
             last_played_at,
         })
     }

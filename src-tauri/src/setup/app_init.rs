@@ -15,7 +15,9 @@ use crate::setup::sound_analysis::{SOUND_ANALYSIS_SETTING, SoundAnalysis};
 use crate::setup::sound_profiles::SoundProfiles;
 use crate::setup::tempo_analysis::{TEMPO_ANALYSIS_SETTING, TempoAnalysis};
 use crate::setup::tray::setup_tray_and_window_events;
-use crate::state::{AppStateInner, LibraryJobs, MediaIntegrations, ProviderRuntime, SettingsCache};
+use crate::state::{
+    AppStateInner, LibraryJobs, MediaIntegrations, ProviderRuntime, SettingsCache, on_by_default,
+};
 use audio_engine::AudioEngine;
 use downloads::DownloadManager;
 use library::LibraryScanner;
@@ -24,8 +26,7 @@ use metadata::{CoverArtArchiveClient, LastFmClient, ListenBrainzClient, MusicBra
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, RwLock};
 use storage::Database;
 use tauri::Manager;
@@ -52,30 +53,34 @@ fn record_screen_size(app: &tauri::App) {
     crate::media_cache::init_screen_size(width, height);
 }
 
-fn init_storage_and_paths(
+/// Tells the listener why the app cannot start.
+fn fatal(message: String) -> Box<dyn std::error::Error> {
+    crate::setup::fatal::report_fatal_startup_error(&message);
+    message.into()
+}
+
+fn open_storage(
     app: &tauri::App,
     rt: &tokio::runtime::Runtime,
-) -> Result<(PathBuf, PathBuf, Database), Box<dyn std::error::Error>> {
-    let data_dir = app.path().app_data_dir().map_err(|e| {
-        let msg = format!("The app data directory is missing: {e}");
-        crate::setup::fatal::report_fatal_startup_error(&msg);
-        msg
+) -> Result<(PathBuf, Database), Box<dyn std::error::Error>> {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| fatal(format!("The app data directory is missing: {e}")))?;
+    fs::create_dir_all(&data_dir).map_err(|e| {
+        fatal(format!(
+            "Cannot create the directory {}: {e}",
+            data_dir.display()
+        ))
     })?;
-    if let Err(e) = fs::create_dir_all(&data_dir) {
-        let msg = format!("Cannot create the directory {}: {e}", data_dir.display());
-        crate::setup::fatal::report_fatal_startup_error(&msg);
-        return Err(msg.into());
-    }
-    let cache_dir = data_dir.join("cache");
-    crate::media_protocol::init_app_data_dir(data_dir.clone());
-    crate::media_cache::init_thumbnail_cache_dir(cache_dir.join("thumbs"));
+    crate::media_cache::init_thumbnail_cache_dir(cache_dir(&data_dir).join("thumbs"));
     record_screen_size(app);
 
     let opened = rt.block_on(open_or_go_back(&data_dir, |copy| {
         crate::platform::dialogs::ask_at_startup(&question(copy), "Go back")
     }));
-    let db = match opened {
-        Ok(db) => db,
+    match opened {
+        Ok(db) => Ok((data_dir, db)),
         // An error here would make Tauri panic, but closing is what the listener has just chosen.
         Err(e @ StartError::Declined) => {
             info!("{e}");
@@ -84,13 +89,16 @@ fn init_storage_and_paths(
         }
         Err(e) => {
             let db_path = data_dir.join(DATABASE_FILE);
-            let msg = format!("Failed to open the database {}: {e}", db_path.display());
-            crate::setup::fatal::report_fatal_startup_error(&msg);
-            return Err(msg.into());
+            Err(fatal(format!(
+                "Failed to open the database {}: {e}",
+                db_path.display()
+            )))
         }
-    };
+    }
+}
 
-    Ok((data_dir, cache_dir, db))
+fn cache_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("cache")
 }
 
 /// Starts the media controls, Discord and the control socket. None of them is waited for.
@@ -130,42 +138,27 @@ fn start_integrations(
     }
 }
 
-/// What startup has prepared before the shared state can be put together.
-struct AppStateParts<'a> {
+fn build_app_state(
     rt: Arc<tokio::runtime::Runtime>,
     engine: Arc<AudioEngine>,
     db: Arc<Database>,
-    data_dir: &'a Path,
-    cache_dir: &'a Path,
+    data_dir: &Path,
     integrations: MediaIntegrations,
-    providers: ProviderRuntime,
-    settings: &'a HashMap<String, String>,
+    settings: &HashMap<String, String>,
     restored_radio: Option<ActiveRadioContext>,
-}
-
-fn build_app_state(parts: AppStateParts<'_>) -> AppState {
-    let AppStateParts {
-        rt,
-        engine,
-        db,
-        data_dir,
-        cache_dir,
-        integrations,
-        providers,
-        settings,
-        restored_radio,
-    } = parts;
+) -> AppState {
     let radio = Arc::new(Mutex::new(RadioRuntimeState {
         active: restored_radio,
         latest_tag: None,
         latest_cover: None,
     }));
     library::set_worker_init_hook(crate::platform::env::lower_current_thread_priority);
-    let scanner = Arc::new(LibraryScanner::new(cache_dir));
+    let cache_dir = cache_dir(data_dir);
+    let scanner = Arc::new(LibraryScanner::new(&cache_dir));
 
     let queue_saver = QueueSaver::spawn(&rt, engine.clone(), db.clone());
     let download_saver = queue_saver.clone();
-    let cover_archive = Arc::new(CoverArtArchiveClient::new(cache_dir));
+    let cover_archive = Arc::new(CoverArtArchiveClient::new(&cache_dir));
 
     AppState::new(AppStateInner {
         sound_profiles: SoundProfiles::new(engine.clone(), db.clone()),
@@ -184,7 +177,7 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
         ),
         mb: Arc::new(MusicBrainzClient::new()),
         cover_archive,
-        autoeq: AutoEqCatalogClient::new(cache_dir),
+        autoeq: AutoEqCatalogClient::new(&cache_dir),
         listenbrainz: ListenBrainzClient::new(),
         lastfm: LastFmClient::new(),
         acoustid: metadata::AcoustidClient::default(),
@@ -195,17 +188,15 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
         integrations,
         command_turn: tokio::sync::Mutex::new(()),
         jobs: LibraryJobs::default(),
-        providers,
-        sound_analysis: Arc::new(SoundAnalysis::new(
-            settings
-                .get(SOUND_ANALYSIS_SETTING)
-                .is_none_or(|value| value != "false"),
-        )),
-        tempo_analysis: Arc::new(TempoAnalysis::new(
-            settings
-                .get(TEMPO_ANALYSIS_SETTING)
-                .is_none_or(|value| value != "false"),
-        )),
+        providers: ProviderRuntime::new(settings, data_dir.to_path_buf()),
+        sound_analysis: Arc::new(SoundAnalysis::new(on_by_default(
+            settings,
+            SOUND_ANALYSIS_SETTING,
+        ))),
+        tempo_analysis: Arc::new(TempoAnalysis::new(on_by_default(
+            settings,
+            TEMPO_ANALYSIS_SETTING,
+        ))),
         text_encoder: Arc::default(),
         window_revealed: AtomicBool::new(false),
         window_activity: Default::default(),
@@ -227,7 +218,7 @@ pub fn init_app(
     launch_started: std::time::Instant,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let init_started = std::time::Instant::now();
-    let (data_dir, cache_dir, db) = init_storage_and_paths(app, &rt)?;
+    let (data_dir, db) = open_storage(app, &rt)?;
     engine.set_defer_eos(true);
 
     let (saved_queue, settings) =
@@ -253,17 +244,15 @@ pub fn init_app(
 
     let host_bridge = Arc::new(HostPlaybackBridge::new(engine.clone()));
     let integrations = start_integrations(app, &rt, &engine, &host_bridge, &settings);
-    let app_state = build_app_state(AppStateParts {
+    let app_state = build_app_state(
         rt,
-        engine: engine.clone(),
-        db: Arc::new(db),
-        data_dir: &data_dir,
-        cache_dir: &cache_dir,
+        engine.clone(),
+        Arc::new(db),
+        &data_dir,
         integrations,
-        providers: ProviderRuntime::new(&settings, data_dir.clone()),
-        settings: &settings,
-        restored_radio: restored.radio,
-    });
+        &settings,
+        restored.radio,
+    );
     host_bridge.attach(app_state.clone(), app.handle().clone());
 
     {

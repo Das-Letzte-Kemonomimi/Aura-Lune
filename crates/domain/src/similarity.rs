@@ -1,6 +1,8 @@
 //! Comparing songs by sound. An embedding is a vector from the sound model: the closer two
 //! vectors point, the more alike two songs (or a song and a description) are.
 
+use crate::sound_matrix::unit;
+
 /// Length of one clip the sound model listens to.
 pub const SOUND_CLIP_MS: u64 = 10_000;
 /// Songs at least this long are heard in two places.
@@ -17,13 +19,6 @@ pub fn sound_clip_starts_ms(duration_ms: u64) -> Vec<u64> {
         .to_vec()
 }
 
-fn dot(a: &[f32], b: &[f32]) -> f64 {
-    a.iter()
-        .zip(b)
-        .map(|(x, y)| f64::from(*x) * f64::from(*y))
-        .sum()
-}
-
 /// The unit-length mean of several embeddings of one size. `None` when there are none or they
 /// cancel out.
 pub fn average<'a>(embeddings: impl IntoIterator<Item = &'a [f32]>) -> Option<Vec<f32>> {
@@ -35,12 +30,5 @@ pub fn average<'a>(embeddings: impl IntoIterator<Item = &'a [f32]>) -> Option<Ve
             *total += value;
         }
     }
-    let length = dot(&sum, &sum).sqrt();
-    if !length.is_finite() || length == 0.0 {
-        return None;
-    }
-    for value in &mut sum {
-        *value = (f64::from(*value) / length) as f32;
-    }
-    Some(sum)
+    Some(unit(&sum)?.collect())
 }

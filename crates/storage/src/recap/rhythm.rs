@@ -1,21 +1,15 @@
 //! When the user listens: hour of day, weekday, the weekday x hour heatmap and the daily series.
 
-use super::dto::{DailyDto, HourWindowDto, RecapRhythmDto};
+use super::dto::{HourWindowDto, RecapRhythmDto};
 use super::totals::LOCAL_DAY;
 use crate::StorageError;
-use domain::recap_range::{ResolvedRange, local_date};
+use domain::recap_range::ResolvedRange;
 use sqlx::SqliteConnection;
 
 const HOUR_SECS: i64 = 3_600;
 const DAY_SECS: i64 = 86_400;
 /// Length of the busiest part of the day. One hour alone is mostly noise.
 const PEAK_WINDOW_HOURS: usize = 3;
-
-/// `YYYY-MM-DD` for a local day number (days since 1970-01-01).
-pub(super) fn day_label(day_number: i64) -> String {
-    let (year, month, day) = local_date(day_number * DAY_SECS, 0);
-    format!("{year:04}-{month:02}-{day:02}")
-}
 
 /// Weekday of a day number, Monday = 0 (1970-01-01 was a Thursday).
 fn weekday_of(day_number: i64) -> usize {
@@ -105,24 +99,17 @@ pub(super) async fn recap_rhythm(
 
     let daily_sql = format!(
         r#"
-        SELECT {LOCAL_DAY} AS day, SUM(e.listened_ms)
+        SELECT date({LOCAL_DAY} * 86400, 'unixepoch') AS date, SUM(e.listened_ms) AS ms
         FROM play_events e
         WHERE e.started_at >= ?1 AND e.started_at < ?2
-        GROUP BY day ORDER BY day;
+        GROUP BY date ORDER BY date;
         "#
     );
-    let daily_rows: Vec<(i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(daily_sql))
+    let daily = sqlx::query_as(sqlx::AssertSqlSafe(daily_sql))
         .bind(range.from)
         .bind(range.to)
         .fetch_all(&mut *conn)
         .await?;
-    let daily = daily_rows
-        .into_iter()
-        .map(|(day, ms)| DailyDto {
-            date: day_label(day),
-            ms,
-        })
-        .collect();
 
     Ok(RecapRhythmDto {
         peak_window: peak_window(&by_hour),

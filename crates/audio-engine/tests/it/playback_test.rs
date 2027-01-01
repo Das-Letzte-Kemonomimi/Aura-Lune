@@ -46,7 +46,7 @@ fn test_audio_engine_playback_and_dsp_modulation() {
         .set_dsp_engine(dsp_api::DspEngine::RubberBand)
         .expect("Switching to Rubber Band should succeed");
     assert_eq!(engine.dsp_params().engine, dsp_api::DspEngine::RubberBand);
-    assert_eq!(engine.dsp_capabilities().name, "Rubber Band R2");
+    assert_eq!(engine.status_snapshot().capabilities.name, "Rubber Band R2");
 
     sleep(Duration::from_millis(150));
 
@@ -54,7 +54,7 @@ fn test_audio_engine_playback_and_dsp_modulation() {
         .set_dsp_engine(dsp_api::DspEngine::SoundTouch)
         .expect("Switching to SoundTouch should succeed");
     assert_eq!(engine.dsp_params().engine, dsp_api::DspEngine::SoundTouch);
-    assert_eq!(engine.dsp_capabilities().name, "SoundTouch");
+    assert_eq!(engine.status_snapshot().capabilities.name, "SoundTouch");
 
     sleep(Duration::from_millis(150));
 
@@ -63,7 +63,10 @@ fn test_audio_engine_playback_and_dsp_modulation() {
         .set_dsp_engine(dsp_api::DspEngine::Bypass)
         .expect("Switching to Bypass on the fly should succeed");
     assert_eq!(engine.dsp_params().engine, dsp_api::DspEngine::Bypass);
-    assert_eq!(engine.dsp_capabilities().name, "Direct Bypass (No DSP)");
+    assert_eq!(
+        engine.status_snapshot().capabilities.name,
+        "Direct Bypass (No DSP)"
+    );
 
     sleep(Duration::from_millis(150));
 

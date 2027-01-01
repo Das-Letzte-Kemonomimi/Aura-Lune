@@ -53,14 +53,14 @@ fn run(with_dsp: Option<DspParams>, switch_engine_after: Option<(usize, DspEngin
     while let Some(sample) = sink.try_pull_sample(gst::ClockTime::from_seconds(10)) {
         let buffer = sample.buffer().unwrap();
         out.pts_ns
-            .push(buffer.pts().map(|p| p.nseconds()).unwrap_or(0));
+            .push(buffer.pts().map_or(0, gstreamer::ClockTime::nseconds));
         out.bytes
             .extend_from_slice(buffer.map_readable().unwrap().as_slice());
         buffers += 1;
         if let (Some(dsp), Some((after, engine))) = (&dsp, switch_engine_after)
             && buffers == after
         {
-            dsp.set_engine(engine);
+            dsp.set_params(dsp.dsp_params().for_engine(engine)).unwrap();
         }
     }
     assert!(sink.is_eos(), "the pipeline must reach EOS (no deadlock)");
@@ -214,17 +214,18 @@ fn test_only_active_engine_is_prepared() {
             if let Some((after, next_engine)) = switch_after
                 && buffers == after
             {
-                dsp.set_engine(next_engine);
+                dsp.set_params(dsp.dsp_params().for_engine(next_engine))
+                    .unwrap();
             }
         }
         assert!(sink.is_eos());
-        let prepared = dsp.prepared_engines();
+        let prepared = dsp.prepared_engine();
         pipeline.set_state(gst::State::Null).unwrap();
         prepared
     };
 
     // Bypass prepares nothing.
-    assert_eq!(run_checked(DspParams::default(), None), []);
+    assert_eq!(run_checked(DspParams::default(), None), None);
 
     // Each Rubber Band engine prepares only itself.
     for engine in [DspEngine::RubberBand, DspEngine::RubberBandR3] {
@@ -233,13 +234,13 @@ fn test_only_active_engine_is_prepared() {
             pitch_semitones: 1.0,
             ..DspParams::default()
         };
-        assert_eq!(run_checked(params, None), [engine]);
+        assert_eq!(run_checked(params, None), Some(engine));
     }
 
     // Starting in Bypass and switching to SoundTouch mid-stream prepares only SoundTouch.
     assert_eq!(
         run_checked(DspParams::default(), Some((10, DspEngine::SoundTouch))),
-        [DspEngine::SoundTouch]
+        Some(DspEngine::SoundTouch)
     );
 }
 

@@ -5,15 +5,11 @@
 pub fn clean_album_title(title: &str) -> String {
     // 1. Remove the contents of round (), square [] and curly {} brackets
     let mut cleaned = String::new();
-    let mut depth = 0;
+    let mut depth = 0_usize;
     for c in title.chars() {
         match c {
             '(' | '[' | '{' => depth += 1,
-            ')' | ']' | '}' => {
-                if depth > 0 {
-                    depth -= 1;
-                }
-            }
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
             _ if depth == 0 => cleaned.push(c),
             _ => {}
         }
@@ -65,13 +61,7 @@ pub fn clean_album_title(title: &str) -> String {
         }
     }
 
-    let final_str = words.join(" ");
-
-    if final_str.is_empty() {
-        title.trim().to_string()
-    } else {
-        final_str
-    }
+    words_or(&words.join(" "), title)
 }
 
 /// Cleans an artist name of brackets, full-width notes, and quoted character-voice (`"cv. ..."`) noise.
@@ -79,52 +69,39 @@ pub fn clean_artist_name(artist: &str) -> String {
     let mut cleaned = String::new();
     let mut depth = 0usize;
     let mut in_cv_quote = false;
-    let chars: Vec<char> = artist.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
+    for (i, c) in artist.char_indices() {
         match c {
             '(' | '[' | '{' | '（' | '【' => depth += 1,
-            ')' | ']' | '}' | '）' | '】' => {
-                depth = depth.saturating_sub(1);
-            }
-            '"' | '“' | '”' if depth == 0 => {
+            ')' | ']' | '}' | '）' | '】' => depth = depth.saturating_sub(1),
+            _ if depth > 0 => {}
+            '"' | '“' | '”' if in_cv_quote => in_cv_quote = false,
+            '"' | '“' | '”' => {
+                let quoted = artist[i + c.len_utf8()..].trim_start().to_ascii_lowercase();
+                in_cv_quote = quoted.starts_with("cv.") || quoted.starts_with("cv:");
                 if !in_cv_quote {
-                    let rest: String = chars[i + 1..].iter().collect();
-                    let lower = rest.trim_start().to_ascii_lowercase();
-                    if lower.starts_with("cv.") || lower.starts_with("cv:") {
-                        in_cv_quote = true;
-                        i += 1;
-                        continue;
-                    }
-                } else {
-                    in_cv_quote = false;
-                    i += 1;
-                    continue;
+                    cleaned.push(c);
                 }
-                cleaned.push(c);
             }
-            _ if depth == 0 && !in_cv_quote => cleaned.push(c),
-            _ => {}
+            _ if in_cv_quote => {}
+            _ => cleaned.push(c),
         }
-        i += 1;
     }
 
     // Also strip unquoted trailing `cv. ...` / `cv: ...` if present.
     let lower = cleaned.to_ascii_lowercase();
-    for marker in [" cv. ", " cv: "] {
-        if let Some(pos) = lower.find(marker) {
-            cleaned.truncate(pos);
-            break;
-        }
+    if let Some(pos) = lower.find(" cv. ").or_else(|| lower.find(" cv: ")) {
+        cleaned.truncate(pos);
     }
+    words_or(&cleaned, artist)
+}
 
+/// `cleaned` with single spaces, or all of `original` when nothing is left.
+fn words_or(cleaned: &str, original: &str) -> String {
     let words: Vec<&str> = cleaned.split_whitespace().collect();
-    let final_str = words.join(" ");
-    if final_str.is_empty() {
-        artist.trim().to_string()
+    if words.is_empty() {
+        original.trim().to_string()
     } else {
-        final_str
+        words.join(" ")
     }
 }
 

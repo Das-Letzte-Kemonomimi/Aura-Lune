@@ -1,6 +1,7 @@
 //! Fills in track details in the background and remembers them.
 
 use super::*;
+use crate::commands::paths::is_web_url;
 use crate::single_flight::SingleFlightLocks;
 use std::sync::LazyLock;
 use tokio::sync::Semaphore;
@@ -68,158 +69,132 @@ pub fn spawn_async_track_enrichment(
     logical_uri: String,
     resolved: Option<ResolvedStream>,
 ) {
-    let Some((provider_id, kind, external_id)) = parse_logical_uri(&logical_uri) else {
+    let Some(track) = parse_logical_uri(&logical_uri) else {
         return;
     };
     // `resolved` leads to this server, also if another one is connected when its turn comes.
-    let asked_server = ServerScope::current(&state.providers, &provider_id);
-    let rt = state.rt.clone();
-    rt.spawn(async move {
-        let mut queue_turn = None;
-        if resolved.is_none() {
+    let asked_server = ServerScope::current(&state.providers, &track.0);
+    state.clone().rt.spawn(async move {
+        let _queue_turn = if resolved.is_some() {
+            None
+        } else {
             let Ok(queued) = QUEUED_URIS.get(&logical_uri).try_lock_owned() else {
                 return;
             };
-            queue_turn = Some((queued, QUEUE_LOOKUPS.acquire().await));
-        }
+            Some((queued, QUEUE_LOOKUPS.acquire().await))
+        };
         let _running = RUNNING_URIS.get(&logical_uri).lock_owned().await;
+        enrich_track(&state, &logical_uri, track, resolved, asked_server).await;
+    });
+}
 
-        let registry = current_registry(&state).await;
-        let Ok(provider) = registry.get(&provider_id) else {
-            return;
-        };
-        let server = ServerScope::of(provider.as_ref());
-        if asked_server.is_some_and(|asked| asked != server) {
-            return;
-        }
+/// Returns `None` when the app has moved on to another server.
+async fn enrich_track(
+    state: &AppState,
+    logical_uri: &str,
+    (provider_id, kind, external_id): (String, CatalogItemKind, String),
+    resolved: Option<ResolvedStream>,
+    asked_server: Option<ServerScope>,
+) -> Option<()> {
+    let provider = current_registry(state).await.get(&provider_id).ok()?;
+    let server = ServerScope::of(provider.as_ref());
+    if asked_server.is_some_and(|asked| asked != server) {
+        return None;
+    }
 
-        let mut meta = load_cached_track_meta(&state, &logical_uri, resolved.clone())
-            .await
-            .unwrap_or_else(|| ProviderTrackMeta {
-                uri: logical_uri.clone(),
-                provider_id: provider_id.clone(),
-                quality_label: format_provider_quality_label(&provider_id, None, None, None),
-                ..Default::default()
-            });
+    let (uri, stream) = (logical_uri.to_string(), resolved.clone());
+    let mut meta = state
+        .run_blocking(move |state| build_cached_track_meta(state, &uri, stream.as_ref()))
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| unknown_track_meta(&provider_id, logical_uri));
 
-        let needs_info =
-            meta.album.is_none() || meta.duration_ms.unwrap_or(0) == 0 || meta.cover_url.is_none();
-        if needs_info && let Ok(item) = provider.get_track_info(kind, &external_id).await {
-            if meta.title.is_none() && !item.title.trim().is_empty() {
-                meta.title = Some(item.title.clone());
-            }
-            if meta.artist.is_none() {
-                meta.artist = item.subtitle.clone();
-            }
-            if meta.album.is_none() {
-                meta.album = item.album.clone();
-            }
-            if meta.duration_ms.unwrap_or(0) == 0 {
-                meta.duration_ms = item.duration_ms;
-            }
-            if let Some(cov) = effective_provider_cover_url(
-                &provider_id,
-                kind,
-                &external_id,
-                item.cover_url.as_deref(),
-            ) {
-                meta.cover_url = Some(cov);
-            }
-        }
+    let needs_info = needs_enrichment(&meta) || meta.cover_url.is_none();
+    if needs_info && let Ok(item) = provider.get_track_info(kind, &external_id).await {
+        fill(
+            &mut meta.title,
+            filled(Some(&item.title)).map(str::to_string),
+        );
+        fill(&mut meta.artist, item.subtitle);
+        fill(&mut meta.album, item.album);
+        meta.duration_ms = known_length(meta.duration_ms).or(item.duration_ms);
+        meta.cover_url = effective_provider_cover_url(
+            &provider_id,
+            kind,
+            &external_id,
+            item.cover_url.as_deref(),
+        )
+        .or(meta.cover_url);
+    }
 
-        // For self-hosted HTTP providers (Navidrome / Jellyfin), optionally cache audio locally in background
-        // so repeat plays, offline replay, format probing, and smooth waveforms work seamlessly.
-        let (cache_enabled, max_mb) = live_cache_policy(&state);
-        let to_download = resolved.as_ref().filter(|stream| {
-            provider_id != "youtube"
-                && !meta.is_cached
-                && cache_enabled
-                && (stream.url.starts_with("http://") || stream.url.starts_with("https://"))
-        });
-        if needs_info && to_download.is_some() {
+    // For self-hosted HTTP providers (Navidrome / Jellyfin), optionally cache audio locally in background
+    // so repeat plays, offline replay, format probing, and smooth waveforms work seamlessly.
+    let (cache_enabled, max_mb) = live_cache_policy(state);
+    let to_download = resolved.filter(|stream| {
+        provider_id != PROVIDER_ID && !meta.is_cached && cache_enabled && is_web_url(&stream.url)
+    });
+    if let Some(stream) = to_download {
+        if needs_info {
             // The download may take minutes; the details do not wait for it.
-            let Some(_held) = server.hold(&state.providers).await else {
-                return;
-            };
-            publish_track_meta(&state, &meta);
+            let _held = server.hold(&state.providers).await?;
+            publish_track_meta(state, &meta);
         }
-        if let Some(stream) = to_download
-            && let Some(cached_path) = download_remote_stream_to_cache(
-                &state.providers,
-                &server,
-                &external_id,
-                stream,
-                max_bytes_for_mb(max_mb),
-            )
-            .await
+        let max_bytes = max_bytes_for_mb(max_mb);
+        let saved = download_remote_stream_to_cache(
+            &state.providers,
+            &server,
+            &external_id,
+            &stream,
+            max_bytes,
+        );
+        if let Some(path) = saved.await
+            && let Ok(probed) =
+                tokio::task::spawn_blocking(move || probe_local_audio_format(&path)).await
         {
-            let p_clone = cached_path.clone();
-            if let Ok(probed) =
-                tokio::task::spawn_blocking(move || probe_local_audio_format(&p_clone)).await
-            {
-                if meta.codec.is_none() {
-                    meta.codec = probed.codec;
-                }
-                if meta.bitrate_kbps.is_none() {
-                    meta.bitrate_kbps = probed.bitrate_kbps;
-                }
-                if meta.sample_rate_hz.is_none() {
-                    meta.sample_rate_hz = probed.sample_rate_hz;
-                }
-                if meta.duration_ms.unwrap_or(0) == 0 {
-                    meta.duration_ms = probed.duration_ms;
-                }
-                meta.quality_label = format_provider_quality_label(
-                    &provider_id,
-                    meta.codec.as_deref(),
-                    meta.bitrate_kbps,
-                    meta.sample_rate_hz,
-                );
-                meta.is_cached = true;
-            }
+            fill(&mut meta.codec, probed.codec);
+            fill(&mut meta.bitrate_kbps, probed.bitrate_kbps);
+            fill(&mut meta.sample_rate_hz, probed.sample_rate_hz);
+            meta.duration_ms = known_length(meta.duration_ms).or(probed.duration_ms);
+            meta.quality_label = format_provider_quality_label(
+                &provider_id,
+                meta.codec.as_deref(),
+                meta.bitrate_kbps,
+                meta.sample_rate_hz,
+            );
+            meta.is_cached = true;
         }
+    }
 
-        let Some(_held) = server.hold(&state.providers).await else {
-            return;
-        };
-        // Persist sidecar metadata for all providers when caching is enabled
-        if cache_enabled {
-            let data_dir = state.providers.data_dir.clone();
-            let pid = provider_id.clone();
-            let eid = external_id.clone();
-            let meta_snap = meta.clone();
-            let _ = tokio::task::spawn_blocking(move || {
-                update_any_sidecar_meta(&data_dir, &pid, &eid, |sidecar| {
-                    if sidecar.title.is_none() {
-                        sidecar.title = meta_snap.title;
-                    }
-                    if sidecar.artist.is_none() {
-                        sidecar.artist = meta_snap.artist;
-                    }
-                    if sidecar.album.is_none() {
-                        sidecar.album = meta_snap.album;
-                    }
-                    if sidecar.duration_ms.is_none() {
-                        sidecar.duration_ms = meta_snap.duration_ms;
-                    }
-                    if sidecar.cover_url.is_none() {
-                        sidecar.cover_url = meta_snap.cover_url;
-                    }
-                    if sidecar.codec.is_none() {
-                        sidecar.codec = meta_snap.codec;
-                    }
-                    if sidecar.bitrate_kbps.is_none() {
-                        sidecar.bitrate_kbps = meta_snap.bitrate_kbps;
-                    }
-                    if sidecar.sample_rate_hz.is_none() {
-                        sidecar.sample_rate_hz = meta_snap.sample_rate_hz;
-                    }
+    let _held = server.hold(&state.providers).await?;
+    // Persist sidecar metadata for all providers when caching is enabled
+    if cache_enabled {
+        let saved = meta.clone();
+        let _ = state
+            .run_blocking(move |state| {
+                let data_dir = &state.providers.data_dir;
+                update_any_sidecar_meta(data_dir, &provider_id, &external_id, |sidecar| {
+                    fill(&mut sidecar.title, saved.title);
+                    fill(&mut sidecar.artist, saved.artist);
+                    fill(&mut sidecar.album, saved.album);
+                    fill(&mut sidecar.duration_ms, saved.duration_ms);
+                    fill(&mut sidecar.cover_url, saved.cover_url);
+                    fill(&mut sidecar.codec, saved.codec);
+                    fill(&mut sidecar.bitrate_kbps, saved.bitrate_kbps);
+                    fill(&mut sidecar.sample_rate_hz, saved.sample_rate_hz);
                 });
             })
             .await;
-        }
+    }
+    publish_track_meta(state, &meta);
+    Some(())
+}
 
-        publish_track_meta(&state, &meta);
-        drop(queue_turn);
-    });
+/// A length that is known: some servers say 0 when they do not know it.
+fn known_length(duration_ms: Option<u64>) -> Option<u64> {
+    duration_ms.filter(|&ms| ms > 0)
+}
+
+pub(super) fn needs_enrichment(meta: &ProviderTrackMeta) -> bool {
+    meta.album.is_none() || known_length(meta.duration_ms).is_none()
 }

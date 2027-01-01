@@ -3,8 +3,7 @@
 
 use crate::LibraryScanner;
 use crate::folders::is_folder_available;
-#[cfg(target_os = "linux")]
-use crate::mounts::mount_points;
+use crate::mounts::mounted_drives;
 use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind, RemoveKind};
 use notify::{Config, Event, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
@@ -68,12 +67,12 @@ pub struct ChangeReceiver {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Folder {
     path: PathBuf,
-    device: u64,
-    inode: u64,
+    identity: (u64, u64),
     /// Drives mounted inside it: a watch does not reach one mounted after it started.
     mounts: Vec<PathBuf>,
 }
 
+/// The device and the inode, where there are such.
 fn folder_identity(metadata: &std::fs::Metadata) -> (u64, u64) {
     #[cfg(unix)]
     {
@@ -93,7 +92,6 @@ fn reachable_folders(roots: &[PathBuf], mounted: &[PathBuf]) -> Vec<Folder> {
         .filter(|root| root.is_absolute() && is_folder_available(root))
         .filter_map(|root| {
             let metadata = std::fs::metadata(root).ok()?;
-            let (device, inode) = folder_identity(&metadata);
             let mut mounts: Vec<PathBuf> = mounted
                 .iter()
                 .filter(|mount| *mount != root && mount.starts_with(root))
@@ -102,8 +100,7 @@ fn reachable_folders(roots: &[PathBuf], mounted: &[PathBuf]) -> Vec<Folder> {
             mounts.sort();
             Some(Folder {
                 path: root.clone(),
-                device,
-                inode,
+                identity: folder_identity(&metadata),
                 mounts,
             })
         })
@@ -113,9 +110,9 @@ fn reachable_folders(roots: &[PathBuf], mounted: &[PathBuf]) -> Vec<Folder> {
 /// Keeps a recursive watch on whichever library folders are there.
 pub struct LibraryWatch {
     changes: ChangeSender,
-    folders: Vec<Folder>,
+    /// The folders at the last update.
+    folders: Option<Vec<Folder>>,
     watcher: Option<RecommendedWatcher>,
-    updated_before: bool,
     /// Folders that could not be watched, usually because of the system's limit on watches.
     unwatched: Vec<PathBuf>,
     updates_since_try: u32,
@@ -126,9 +123,8 @@ impl LibraryWatch {
     pub fn new(changes: ChangeSender) -> Self {
         Self {
             changes,
-            folders: Vec::new(),
+            folders: None,
             watcher: None,
-            updated_before: false,
             unwatched: Vec::new(),
             updates_since_try: 0,
         }
@@ -138,28 +134,21 @@ impl LibraryWatch {
     /// differ from the last call. A folder that appears later (just added, or its drive plugged
     /// in) also counts as a change, since nobody saw what happened to it meanwhile. Blocking.
     pub fn update(&mut self, roots: &[PathBuf]) {
-        #[cfg(target_os = "linux")]
-        let mounted = {
-            let table = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-            mount_points(&table, 4)
-        };
-        #[cfg(not(target_os = "linux"))]
-        let mounted: Vec<PathBuf> = Vec::new();
-        self.update_with(roots, &mounted);
+        self.update_with(roots, &mounted_drives());
     }
 
     fn update_with(&mut self, roots: &[PathBuf], mounted: &[PathBuf]) {
         let folders = reachable_folders(roots, mounted);
-        let appeared = self.updated_before && folders.iter().any(|f| !self.folders.contains(f));
-        self.updated_before = true;
-        if folders == self.folders {
+        let before = self.folders.as_deref();
+        let appeared = before.is_some_and(|known| folders.iter().any(|f| !known.contains(f)));
+        if self.folders.as_ref() == Some(&folders) {
             self.retry_unwatched();
             return;
         }
         self.watcher = None;
         self.unwatched = folders.iter().map(|f| f.path.clone()).collect();
         self.updates_since_try = 0;
-        self.folders = folders;
+        self.folders = Some(folders);
         self.watch_unwatched();
         if appeared {
             self.changes.send(WatchBatch::FullRescan);
@@ -247,45 +236,29 @@ fn classify_event(event: &Event) -> Option<WatchBatch> {
     if paths.is_empty() && !event.paths.is_empty() {
         return None;
     }
-    let audio_paths = || -> Vec<PathBuf> {
-        paths
-            .iter()
-            .copied()
-            .filter(|path| LibraryScanner::is_supported_audio_extension(path))
-            .cloned()
-            .collect()
-    };
+    let audio: Vec<PathBuf> = paths
+        .iter()
+        .filter(|path| LibraryScanner::is_supported_audio_extension(path))
+        .map(|path| (*path).clone())
+        .collect();
     match event.kind {
         EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder) => {
             Some(WatchBatch::FullRescan)
         }
         // A renamed folder arrives as a plain rename, and its old path is already gone.
-        EventKind::Modify(ModifyKind::Name(_)) => {
-            let audio = audio_paths();
-            if audio.len() == paths.len() && !audio.is_empty() {
-                Some(WatchBatch::Paths(audio))
-            } else if paths.iter().any(|path| !path.is_file()) {
-                Some(WatchBatch::FullRescan)
-            } else if !audio.is_empty() {
-                Some(WatchBatch::Paths(audio))
-            } else {
-                None
-            }
+        EventKind::Modify(ModifyKind::Name(_))
+            if audio.len() < paths.len() && paths.iter().any(|path| !path.is_file()) =>
+        {
+            Some(WatchBatch::FullRescan)
         }
         EventKind::Create(_)
         | EventKind::Remove(_)
-        | EventKind::Modify(ModifyKind::Data(_))
+        | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Data(_))
         | EventKind::Access(AccessKind::Close(AccessMode::Write)) => {
-            let paths = audio_paths();
-            (!paths.is_empty()).then_some(WatchBatch::Paths(paths))
+            (!audio.is_empty()).then_some(WatchBatch::Paths(audio))
         }
         _ => None,
     }
-}
-
-#[cfg(test)]
-fn is_library_change(event: &Event) -> bool {
-    classify_event(event).is_some()
 }
 
 /// Waits for a change, then coalesces events until none follow for `quiet`. A steady stream of
@@ -295,45 +268,28 @@ pub async fn changes_settled(
     quiet: Duration,
     max_wait: Duration,
 ) -> Option<WatchBatch> {
-    let first = changes.rx.recv().await?;
-    let mut full_rescan = matches!(first, WatchBatch::FullRescan);
+    let mut next = Some(changes.rx.recv().await?);
+    let deadline = Instant::now() + max_wait;
+    let mut full_rescan = false;
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut ordered: Vec<PathBuf> = Vec::new();
-    if let WatchBatch::Paths(paths) = first {
-        for p in paths {
-            if seen.insert(p.clone()) {
-                ordered.push(p);
+    while let Some(batch) = next {
+        match batch {
+            WatchBatch::FullRescan => full_rescan = true,
+            WatchBatch::Paths(_) if full_rescan => {}
+            WatchBatch::Paths(paths) => {
+                ordered.extend(paths.into_iter().filter(|path| seen.insert(path.clone())));
+                full_rescan = ordered.len() > MAX_WATCH_PATHS;
             }
         }
-        if ordered.len() > MAX_WATCH_PATHS {
-            full_rescan = true;
-        }
-    }
-
-    let deadline = Instant::now() + max_wait;
-    loop {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             break;
         }
-        match timeout(quiet.min(left), changes.rx.recv()).await {
-            Ok(Some(WatchBatch::FullRescan)) => {
-                full_rescan = true;
-            }
-            Ok(Some(WatchBatch::Paths(paths))) => {
-                if !full_rescan {
-                    for p in paths {
-                        if seen.insert(p.clone()) {
-                            ordered.push(p);
-                        }
-                    }
-                    if ordered.len() > MAX_WATCH_PATHS {
-                        full_rescan = true;
-                    }
-                }
-            }
-            Ok(None) | Err(_) => break,
-        }
+        next = timeout(quiet.min(left), changes.rx.recv())
+            .await
+            .ok()
+            .flatten();
     }
 
     let overflowed = changes.overflowed.swap(false, Ordering::AcqRel);

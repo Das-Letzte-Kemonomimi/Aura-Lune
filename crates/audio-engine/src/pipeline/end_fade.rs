@@ -2,6 +2,7 @@
 //! falls on an equal-power curve over the last half of the crossfade time. Driven by the playback
 //! ticker.
 
+use super::fades::{SILENT_LEVEL, equal_power_in};
 use super::*;
 
 impl AudioEngine {
@@ -9,34 +10,28 @@ impl AudioEngine {
     /// longer applies (seek back, crossfade turned off, a track put on the mixer, …).
     pub(super) fn drive_end_fade(&self) {
         // A fade-in owns the volume until it is done.
-        if self.is_fading_in() {
+        if self.is_fading_in() || self.volume() <= SILENT_LEVEL {
             return;
         }
-        if self.volume() <= 0.001 {
-            return;
-        }
-        let (gain, volume) = {
+        let gain = {
             let mut inner = self.inner.lock_safe();
             // Pause, stop and a seek that is still prerolling set the volume themselves.
             if inner.transport.state != PlaybackState::Playing
-                || inner.transport.deferred_seek_muted
+                || inner.transport.muted_for_seek_since.is_some()
             {
                 return;
             }
-            let (Some(duration), Some(position)) = (
-                Self::duration_locked(&mut inner),
-                Self::calculate_media_position(&mut inner),
-            ) else {
+            let Some((_, rest)) = inner.position_and_rest() else {
                 return;
             };
-            let gain = self.end_fade_gain(&inner, duration.saturating_sub(position));
+            let gain = self.end_fade_gain(&inner, rest);
             let was_fading = std::mem::replace(&mut inner.transport.end_fading, gain.is_some());
             if gain.is_none() && !was_fading {
                 return;
             }
-            (gain.unwrap_or(1.0), inner.volume.clone())
+            gain.unwrap_or(1.0)
         };
-        volume.set_property("volume", self.fade_level() * gain);
+        self.set_fade_level(self.fade_level() * gain);
     }
 
     /// The fade's gain with `left` of the track to go, or `None` outside the fade.
@@ -46,11 +41,7 @@ impl AudioEngine {
             || left > fade
             || self.stop_after_current()
             || inner.is_looping_section()
-            || inner
-                .source
-                .deck
-                .as_ref()
-                .is_some_and(deck::Deck::will_overlap)
+            || inner.source.deck().is_some_and(deck::Deck::will_overlap)
         {
             return None;
         }
@@ -58,6 +49,6 @@ impl AudioEngine {
         if queue.loop_mode == LoopMode::Track || queue.is_at_end() {
             return None;
         }
-        Some((left.as_secs_f64() / fade.as_secs_f64() * std::f64::consts::FRAC_PI_2).sin())
+        Some(equal_power_in(left.as_secs_f64() / fade.as_secs_f64()))
     }
 }

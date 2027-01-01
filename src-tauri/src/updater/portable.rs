@@ -6,7 +6,7 @@
 
 use super::{
     PORTABLE_EXE_NAME, PORTABLE_MANIFEST_NAME, PORTABLE_MARKER_NAME, PORTABLE_STAGE_DIR_NAME,
-    PORTABLE_STAGE_TMP_NAME,
+    PORTABLE_STAGE_TMP_NAME, file_starts_with,
 };
 use crate::commands::error::CommandError;
 use serde::{Deserialize, Serialize};
@@ -22,10 +22,12 @@ pub const MAX_ARCHIVE_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 /// Maximum decompressed bytes allowed for a single file inside the portable archive (512 MiB).
 pub const MAX_SINGLE_FILE_BYTES: u64 = 512 * 1024 * 1024;
 
-const COMMIT_ATTEMPTS: usize = 6;
+const COMMIT_ATTEMPTS: u64 = 6;
 const COMMIT_BACKOFF_MS: u64 = 100;
 const SYMLINK_FILE_TYPE: u32 = 0o120000;
 const FILE_TYPE_MASK: u32 = 0o170000;
+
+type Archive = zip::ZipArchive<std::fs::File>;
 
 /// Manifest recording the top-level entries installed from a portable update archive.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,140 +38,95 @@ pub struct PortableManifest {
 
 /// Whether `path` starts with the Windows PE `MZ` signature.
 pub fn validate_pe_header(path: &Path) -> bool {
-    let mut magic = [0u8; 2];
-    std::fs::File::open(path)
-        .and_then(|mut f| f.read_exact(&mut magic))
-        .is_ok()
-        && magic == *b"MZ"
+    file_starts_with(path, b"MZ")
 }
 
-/// Whether `path` starts with the ZIP local file header signature (`PK\x03\x04`).
-pub fn validate_zip_header(path: &Path) -> bool {
-    let mut magic = [0u8; 4];
-    std::fs::File::open(path)
-        .and_then(|mut f| f.read_exact(&mut magic))
-        .is_ok()
-        && magic == *b"PK\x03\x04"
-}
+/// Removes the temporary folder of a staging that failed. Once it was renamed there is nothing left.
+struct RemoveOnDrop(PathBuf);
 
-/// Removes a staging directory on drop unless [`DirGuard::disarm`] was called.
-struct DirGuard {
-    path: PathBuf,
-    armed: bool,
-}
-
-impl DirGuard {
-    fn new(path: PathBuf) -> Self {
-        Self { path, armed: true }
-    }
-
-    fn disarm(&mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for DirGuard {
+impl Drop for RemoveOnDrop {
     fn drop(&mut self) {
-        if self.armed {
-            let _ = std::fs::remove_dir_all(&self.path);
-        }
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
 struct ParsedEntry {
     index: usize,
+    /// Path below the app folder.
     segments: Vec<String>,
     is_dir: bool,
 }
 
+fn invalid(message: impl Into<String>) -> CommandError {
+    CommandError::validation(message)
+}
+
+fn failed_to(action: &'static str) -> impl FnOnce(std::io::Error) -> CommandError {
+    move |e| CommandError::from(e).context(format!("Failed to {action}"))
+}
+
+/// The parts of the path of an entry, and whether it is a folder.
 fn validate_entry_path(raw: &str) -> Result<(Vec<String>, bool), CommandError> {
     if raw.contains('\0') {
-        return Err(CommandError::validation(
+        return Err(invalid(
             "Portable archive contains an entry with a NUL byte",
         ));
     }
     let normalized = raw.replace('\\', "/");
     if normalized.starts_with('/') {
-        return Err(CommandError::validation(format!(
+        return Err(invalid(format!(
             "Portable archive contains an absolute path: {raw}"
         )));
     }
-    let is_dir = normalized.ends_with('/');
-    let trimmed = normalized.trim_end_matches('/');
-    if trimmed.is_empty() {
-        return Ok((Vec::new(), true));
-    }
-
     let mut segments = Vec::new();
-    for seg in trimmed.split('/') {
-        if seg.is_empty() {
-            continue;
-        }
-        if seg == "." || seg == ".." {
-            return Err(CommandError::validation(format!(
-                "Portable archive contains an unsafe path segment in '{raw}'"
-            )));
-        }
-        // Anywhere, not only first: Windows' `PathBuf::push("C:")` replaces the whole path.
-        if seg.contains(':') {
-            return Err(CommandError::validation(format!(
-                "Portable archive contains a ':' in a path: {raw}"
-            )));
-        }
-        if seg.ends_with('.') || seg.ends_with(' ') {
-            return Err(CommandError::validation(format!(
-                "Portable archive contains an invalid trailing dot/space segment in '{raw}'"
-            )));
-        }
-        if domain::paths::is_windows_reserved_name(seg) {
-            return Err(CommandError::validation(format!(
-                "Portable archive contains a reserved Windows device name in '{raw}'"
-            )));
-        }
-        segments.push(seg.to_string());
-    }
-    Ok((segments, is_dir))
-}
-
-fn detect_strip_prefix(entries: &[ParsedEntry]) -> Result<Option<String>, CommandError> {
-    let has_root_exe = entries.iter().any(|e| {
-        !e.is_dir && e.segments.len() == 1 && e.segments[0].eq_ignore_ascii_case(PORTABLE_EXE_NAME)
-    });
-    if has_root_exe {
-        return Ok(None);
-    }
-
-    let mut common_root: Option<&str> = None;
-    for entry in entries {
-        let Some(first) = entry.segments.first() else {
+    for segment in normalized.split('/').filter(|segment| !segment.is_empty()) {
+        let problem = if segment == "." || segment == ".." {
+            "an unsafe path segment"
+        } else if segment.contains(':') {
+            // Anywhere, not only first: Windows' `PathBuf::push("C:")` replaces the whole path.
+            "a ':'"
+        } else if segment.ends_with(['.', ' ']) {
+            "an invalid trailing dot/space segment"
+        } else if domain::paths::is_windows_reserved_name(segment) {
+            "a reserved Windows device name"
+        } else {
+            segments.push(segment.to_string());
             continue;
         };
-        match common_root {
-            None => common_root = Some(first.as_str()),
-            Some(existing) if existing.eq_ignore_ascii_case(first) => {}
-            Some(_) => {
-                return Err(CommandError::validation(format!(
-                    "Portable archive does not contain {PORTABLE_EXE_NAME}"
-                )));
-            }
-        }
-    }
-
-    let Some(root) = common_root else {
-        return Err(CommandError::validation("Portable archive is empty"));
-    };
-    let has_wrapped_exe = entries.iter().any(|e| {
-        !e.is_dir
-            && e.segments.len() == 2
-            && e.segments[0].eq_ignore_ascii_case(root)
-            && e.segments[1].eq_ignore_ascii_case(PORTABLE_EXE_NAME)
-    });
-    if !has_wrapped_exe {
-        return Err(CommandError::validation(format!(
-            "Portable archive does not contain {PORTABLE_EXE_NAME}"
+        return Err(invalid(format!(
+            "Portable archive contains {problem} in '{raw}'"
         )));
     }
-    Ok(Some(root.to_string()))
+    Ok((segments, normalized.ends_with('/')))
+}
+
+/// Takes away the folder that some archives wrap around everything.
+fn strip_wrapper(entries: &mut Vec<ParsedEntry>) -> Result<(), CommandError> {
+    let has_exe = |entries: &[ParsedEntry]| {
+        entries.iter().any(|entry| {
+            !entry.is_dir
+                && matches!(&entry.segments[..], [name] if name.eq_ignore_ascii_case(PORTABLE_EXE_NAME))
+        })
+    };
+    if has_exe(entries) {
+        return Ok(());
+    }
+    let Some(root) = entries.first().map(|entry| entry.segments[0].clone()) else {
+        return Err(invalid("Portable archive is empty"));
+    };
+    let is_wrapped = entries
+        .iter()
+        .all(|entry| entry.segments[0].eq_ignore_ascii_case(&root));
+    for entry in entries.iter_mut() {
+        entry.segments.remove(0);
+    }
+    entries.retain(|entry| !entry.segments.is_empty());
+    if is_wrapped && has_exe(entries) {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "Portable archive does not contain {PORTABLE_EXE_NAME}"
+    )))
 }
 
 fn is_internal_updater_entry(name: &str) -> bool {
@@ -181,245 +138,191 @@ fn has_gstreamer_plugins(stage_root: &Path) -> bool {
         .join("gstreamer")
         .join("lib")
         .join("gstreamer-1.0");
-    let Ok(read_dir) = std::fs::read_dir(plugin_dir) else {
-        return false;
-    };
-    read_dir.flatten().any(|entry| {
-        let path = entry.path();
-        path.is_file()
-            && path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
+    std::fs::read_dir(plugin_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .any(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
+        })
+}
+
+/// Windows refuses while a virus scanner still reads the files.
+fn with_retry(mut action: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    for attempt in 1..COMMIT_ATTEMPTS {
+        if action().is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(COMMIT_BACKOFF_MS * attempt));
+    }
+    action()
+}
+
+fn remove_dir_with_retry(path: &Path) -> std::io::Result<()> {
+    with_retry(|| match std::fs::remove_dir_all(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        result => result,
     })
 }
 
-fn remove_dir_with_retry(path: &Path) -> Result<(), std::io::Error> {
-    let mut last_err = None;
-    for attempt in 0..COMMIT_ATTEMPTS {
-        if !path.exists() {
-            return Ok(());
-        }
-        match std::fs::remove_dir_all(path) {
-            Ok(()) => return Ok(()),
-            Err(e) => last_err = Some(e),
-        }
-        if attempt + 1 < COMMIT_ATTEMPTS {
-            std::thread::sleep(Duration::from_millis(
-                COMMIT_BACKOFF_MS * (attempt as u64 + 1),
-            ));
-        }
-    }
-    Err(last_err.unwrap_or_else(|| std::io::Error::other("Failed to remove existing staging dir")))
-}
-
-fn rename_with_retry(from: &Path, to: &Path) -> Result<(), std::io::Error> {
-    let mut last_err = None;
-    for attempt in 0..COMMIT_ATTEMPTS {
-        match std::fs::rename(from, to) {
-            Ok(()) => return Ok(()),
-            Err(e) => last_err = Some(e),
-        }
-        if attempt + 1 < COMMIT_ATTEMPTS {
-            std::thread::sleep(Duration::from_millis(
-                COMMIT_BACKOFF_MS * (attempt as u64 + 1),
-            ));
-        }
-    }
-    Err(last_err.unwrap_or_else(|| std::io::Error::other("Failed to commit staging dir")))
-}
-
-/// Validates and extracts a downloaded portable `.zip` archive into
-/// `<exe_dir>/.auralune-update-stage`, returning the committed staging directory.
-pub fn stage_portable_archive(zip_path: &Path, exe_dir: &Path) -> Result<PathBuf, CommandError> {
-    if !validate_zip_header(zip_path) {
-        return Err(CommandError::validation(
-            "The downloaded file is not a valid portable zip archive",
-        ));
-    }
-
-    let file = std::fs::File::open(zip_path)
-        .map_err(|e| CommandError::from(e).context("Failed to open the downloaded archive"))?;
-    let mut archive = zip::ZipArchive::new(file)
-        .map_err(|e| CommandError::validation(format!("Invalid portable zip archive: {e}")))?;
-
+/// Validates every entry name before anything is written.
+fn parse_entries(archive: &mut Archive) -> Result<Vec<ParsedEntry>, CommandError> {
     if archive.is_empty() {
-        return Err(CommandError::validation("Portable archive is empty"));
+        return Err(invalid("Portable archive is empty"));
     }
     if archive.len() > MAX_ARCHIVE_ENTRIES {
-        return Err(CommandError::validation(format!(
+        return Err(invalid(format!(
             "Portable archive exceeds the maximum entry count ({MAX_ARCHIVE_ENTRIES})"
         )));
     }
-
-    // First pass: validate every entry name and detect flat vs single-wrapper-dir layout.
-    let mut parsed_entries = Vec::with_capacity(archive.len());
+    let mut entries = Vec::with_capacity(archive.len());
     for index in 0..archive.len() {
         let entry = archive
             .by_index(index)
-            .map_err(|e| CommandError::validation(format!("Invalid zip entry #{index}: {e}")))?;
-        let entry_name = entry
+            .map_err(|e| invalid(format!("Invalid zip entry #{index}: {e}")))?;
+        let name = entry
             .name()
-            .map_err(|e| CommandError::validation(format!("Invalid zip entry #{index} name: {e}")))?
-            .into_owned();
+            .map_err(|e| invalid(format!("Invalid zip entry #{index} name: {e}")))?;
         if entry
             .unix_mode()
             .is_some_and(|mode| (mode & FILE_TYPE_MASK) == SYMLINK_FILE_TYPE)
         {
-            return Err(CommandError::validation(format!(
-                "Portable archive contains a forbidden symlink entry: {entry_name}"
+            return Err(invalid(format!(
+                "Portable archive contains a forbidden symlink entry: {name}"
             )));
         }
-        let (segments, is_dir) = validate_entry_path(&entry_name)?;
+        let (segments, is_dir) = validate_entry_path(&name)?;
         if !segments.is_empty() {
-            parsed_entries.push(ParsedEntry {
+            entries.push(ParsedEntry {
                 index,
                 segments,
                 is_dir,
             });
         }
     }
-
-    let strip_prefix = detect_strip_prefix(&parsed_entries)?;
-    for entry in &parsed_entries {
-        let rel_first = if strip_prefix.is_some() {
-            entry.segments.get(1)
-        } else {
-            entry.segments.first()
-        };
-        if let Some(first) = rel_first
-            && is_internal_updater_entry(first)
-        {
-            return Err(CommandError::validation(format!(
-                "Portable archive contains a reserved updater entry: {first}"
-            )));
-        }
+    strip_wrapper(&mut entries)?;
+    let mut top_level = entries.iter().map(|entry| &entry.segments[0]);
+    if let Some(name) = top_level.find(|name| is_internal_updater_entry(name)) {
+        return Err(invalid(format!(
+            "Portable archive contains a reserved updater entry: {name}"
+        )));
     }
+    Ok(entries)
+}
+
+/// Extracts one entry, with byte caps on the actual decompressed output. Returns its size.
+fn extract_entry(
+    archive: &mut Archive,
+    parsed: &ParsedEntry,
+    dest: &Path,
+    written_before: u64,
+) -> Result<u64, CommandError> {
+    if parsed.is_dir {
+        std::fs::create_dir_all(dest)
+            .map_err(failed_to("create directory while staging update"))?;
+        return Ok(0);
+    }
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(failed_to("create parent directory for update file"))?;
+    }
+    let mut entry = archive
+        .by_index(parsed.index)
+        .map_err(|e| invalid(format!("Failed to read zip entry #{}: {e}", parsed.index)))?;
+    let too_large = || {
+        invalid(format!(
+            "Update archive entry '{}' exceeds the single-file size limit",
+            parsed.segments.join("/")
+        ))
+    };
+    if entry.size() > MAX_SINGLE_FILE_BYTES {
+        return Err(too_large());
+    }
+    let remaining = MAX_ARCHIVE_TOTAL_BYTES.saturating_sub(written_before);
+    let limit = MAX_SINGLE_FILE_BYTES.min(remaining);
+    let mut out =
+        std::fs::File::create(dest).map_err(failed_to("create extracted portable update file"))?;
+    let copied = std::io::copy(&mut (&mut entry).take(limit + 1), &mut out)
+        .map_err(failed_to("extract portable update file"))?;
+    if copied > MAX_SINGLE_FILE_BYTES {
+        return Err(too_large());
+    }
+    if copied > remaining {
+        return Err(invalid(
+            "Portable archive exceeds the maximum total extracted size",
+        ));
+    }
+    out.sync_all()
+        .map_err(failed_to("flush extracted portable update file"))?;
+    Ok(copied)
+}
+
+/// Validates and extracts a downloaded portable `.zip` archive into
+/// `<exe_dir>/.auralune-update-stage`, returning the committed staging directory.
+pub fn stage_portable_archive(zip_path: &Path, exe_dir: &Path) -> Result<PathBuf, CommandError> {
+    if !file_starts_with(zip_path, b"PK\x03\x04") {
+        return Err(invalid(
+            "The downloaded file is not a valid portable zip archive",
+        ));
+    }
+    let file = std::fs::File::open(zip_path).map_err(failed_to("open the downloaded archive"))?;
+    let mut archive =
+        Archive::new(file).map_err(|e| invalid(format!("Invalid portable zip archive: {e}")))?;
+    let entries = parse_entries(&mut archive)?;
 
     let stage_tmp = exe_dir.join(PORTABLE_STAGE_TMP_NAME);
-    if stage_tmp.exists() {
-        remove_dir_with_retry(&stage_tmp).map_err(|e| {
-            CommandError::from(e).context("Failed to clear previous temporary update directory")
-        })?;
+    remove_dir_with_retry(&stage_tmp)
+        .map_err(failed_to("clear previous temporary update directory"))?;
+    std::fs::create_dir_all(&stage_tmp)
+        .map_err(failed_to("create temporary update staging directory"))?;
+    let _cleanup = RemoveOnDrop(stage_tmp.clone());
+
+    let mut total_written = 0;
+    for entry in &entries {
+        let dest = entry
+            .segments
+            .iter()
+            .fold(stage_tmp.clone(), |path, segment| path.join(segment));
+        total_written += extract_entry(&mut archive, entry, &dest, total_written)?;
     }
-    std::fs::create_dir_all(&stage_tmp).map_err(|e| {
-        CommandError::from(e).context("Failed to create temporary update staging directory")
-    })?;
-    let mut guard = DirGuard::new(stage_tmp.clone());
-
-    // Second pass: extract entries with strict byte caps on actual decompressed output.
-    let mut total_written: u64 = 0;
-    let mut top_level_entries = BTreeSet::new();
-    for parsed in &parsed_entries {
-        let rel_segments = if strip_prefix.is_some() {
-            &parsed.segments[1..]
-        } else {
-            &parsed.segments[..]
-        };
-        if rel_segments.is_empty() {
-            continue;
-        }
-        top_level_entries.insert(rel_segments[0].clone());
-
-        let mut dest = stage_tmp.clone();
-        for seg in rel_segments {
-            dest.push(seg);
-        }
-
-        if parsed.is_dir {
-            std::fs::create_dir_all(&dest).map_err(|e| {
-                CommandError::from(e).context("Failed to create directory while staging update")
-            })?;
-            continue;
-        }
-
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| {
-                CommandError::from(e).context("Failed to create parent directory for update file")
-            })?;
-        }
-
-        let mut entry = archive.by_index(parsed.index).map_err(|e| {
-            CommandError::validation(format!("Failed to read zip entry #{}: {e}", parsed.index))
-        })?;
-        let entry_name = entry
-            .name()
-            .map_err(|e| {
-                CommandError::validation(format!("Invalid zip entry #{} name: {e}", parsed.index))
-            })?
-            .into_owned();
-        if entry.size() > MAX_SINGLE_FILE_BYTES {
-            return Err(CommandError::validation(format!(
-                "Update archive entry '{entry_name}' exceeds the single-file size limit"
-            )));
-        }
-        let remaining_total = MAX_ARCHIVE_TOTAL_BYTES.saturating_sub(total_written);
-        let limit = MAX_SINGLE_FILE_BYTES.min(remaining_total);
-
-        let mut out = std::fs::File::create(&dest).map_err(|e| {
-            CommandError::from(e).context("Failed to create extracted portable update file")
-        })?;
-        let mut limited = (&mut entry).take(limit.saturating_add(1));
-        let copied = std::io::copy(&mut limited, &mut out)
-            .map_err(|e| CommandError::from(e).context("Failed to extract portable update file"))?;
-        if copied > MAX_SINGLE_FILE_BYTES {
-            return Err(CommandError::validation(format!(
-                "Update archive entry '{entry_name}' exceeds the single-file size limit"
-            )));
-        }
-        total_written = total_written
-            .checked_add(copied)
-            .filter(|&sum| sum <= MAX_ARCHIVE_TOTAL_BYTES)
-            .ok_or_else(|| {
-                CommandError::validation(
-                    "Portable archive exceeds the maximum total extracted size",
-                )
-            })?;
-        out.sync_all().map_err(|e| {
-            CommandError::from(e).context("Failed to flush extracted portable update file")
-        })?;
-    }
-
-    // Validate payload integrity.
-    let staged_exe = stage_tmp.join(PORTABLE_EXE_NAME);
-    if !staged_exe.is_file() || !validate_pe_header(&staged_exe) {
-        return Err(CommandError::validation(format!(
+    if !validate_pe_header(&stage_tmp.join(PORTABLE_EXE_NAME)) {
+        return Err(invalid(format!(
             "Portable archive does not contain a valid {PORTABLE_EXE_NAME}"
         )));
     }
     if !has_gstreamer_plugins(&stage_tmp) {
-        return Err(CommandError::validation(
+        return Err(invalid(
             "Portable archive is missing bundled GStreamer plugins (gstreamer/lib/gstreamer-1.0/*.dll)",
         ));
     }
 
     let marker_path = stage_tmp.join(PORTABLE_MARKER_NAME);
     if !marker_path.is_file() {
-        std::fs::write(&marker_path, b"portable\n").map_err(|e| {
-            CommandError::from(e).context("Failed to write portable marker into staged update")
-        })?;
+        std::fs::write(&marker_path, b"portable\n")
+            .map_err(failed_to("write portable marker into staged update"))?;
     }
-    top_level_entries.insert(PORTABLE_MARKER_NAME.to_string());
-    top_level_entries.insert(PORTABLE_MANIFEST_NAME.to_string());
-
+    let installed: BTreeSet<String> = entries
+        .into_iter()
+        .map(|mut entry| entry.segments.swap_remove(0))
+        .chain([PORTABLE_MARKER_NAME, PORTABLE_MANIFEST_NAME].map(String::from))
+        .collect();
     let manifest = PortableManifest {
         version: 1,
-        entries: top_level_entries.into_iter().collect(),
+        entries: installed.into_iter().collect(),
     };
     let manifest_bytes = serde_json::to_vec_pretty(&manifest)
         .map_err(|e| CommandError::internal(format!("Failed to encode portable manifest: {e}")))?;
-    std::fs::write(stage_tmp.join(PORTABLE_MANIFEST_NAME), manifest_bytes).map_err(|e| {
-        CommandError::from(e).context("Failed to write portable manifest into staged update")
-    })?;
+    std::fs::write(stage_tmp.join(PORTABLE_MANIFEST_NAME), manifest_bytes)
+        .map_err(failed_to("write portable manifest into staged update"))?;
 
     let stage_dir = exe_dir.join(PORTABLE_STAGE_DIR_NAME);
-    if stage_dir.exists() {
-        remove_dir_with_retry(&stage_dir).map_err(|e| {
-            CommandError::from(e).context("Failed to replace previous staged portable update")
-        })?;
-    }
-    rename_with_retry(&stage_tmp, &stage_dir)
-        .map_err(|e| CommandError::from(e).context("Failed to commit staged portable update"))?;
-    guard.disarm();
+    remove_dir_with_retry(&stage_dir)
+        .map_err(failed_to("replace previous staged portable update"))?;
+    with_retry(|| std::fs::rename(&stage_tmp, &stage_dir))
+        .map_err(failed_to("commit staged portable update"))?;
     Ok(stage_dir)
 }

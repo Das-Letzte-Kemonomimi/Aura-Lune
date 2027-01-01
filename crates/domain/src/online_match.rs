@@ -155,12 +155,10 @@ pub fn video_song(title: &str, uploader: Option<&str>) -> (Option<String>, Strin
     // "Song - Live at Wembley" and "Song - 2011 Remaster" name no artist either.
     let tail_words = words(tail);
     let is_version = is_noise(tail)
-        || tail_words
-            .first()
-            .is_some_and(|word| VERSION_WORDS.contains(&word.as_str()))
-        || tail_words
-            .last()
-            .is_some_and(|word| VERSION_WORDS.contains(&word.as_str()));
+        || [tail_words.first(), tail_words.last()]
+            .into_iter()
+            .flatten()
+            .any(|word| VERSION_WORDS.contains(&word.as_str()));
     let by_uploader =
         |name: &str| uploader.is_some_and(|who| artist_match_key(who) == artist_match_key(name));
     if by_uploader(tail) && !by_uploader(head) {
@@ -176,10 +174,6 @@ pub fn video_song(title: &str, uploader: Option<&str>) -> (Option<String>, Strin
 pub fn channel_artist(channel: &str) -> &str {
     let name = channel.trim();
     name.strip_suffix(" - Topic").unwrap_or(name).trim()
-}
-
-fn drop_noise_blocks(text: &str) -> String {
-    drop_blocks(text, is_noise)
 }
 
 /// `text` without the brackets whose inside is `unwanted`.
@@ -237,7 +231,7 @@ fn split_at_dash(text: &str, last: bool) -> Option<(&str, &str)> {
 /// " - Remastered 2011", "(feat. X)" and the like.
 pub fn strip_noise(title: &str) -> String {
     let title: String = title.nfkc().collect();
-    let mut kept = drop_noise_blocks(&title);
+    let mut kept = drop_blocks(&title, is_noise);
     while let Some((head, tail)) = split_at_dash(kept.trim_end(), true) {
         if head.trim().is_empty() || !is_noise(tail) {
             break;
@@ -511,8 +505,7 @@ impl WantedAlbum {
             }
         }
         let artists = subtitle
-            .map(online_artists)
-            .unwrap_or_default()
+            .map_or_default(online_artists)
             .iter()
             .filter_map(|name| artist_key(name))
             .collect();

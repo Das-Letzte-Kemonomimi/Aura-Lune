@@ -1,5 +1,5 @@
 use super::*;
-use domain::crossfade::equal_power_gains;
+use domain::crossfade::{fade_in_gain, fade_out_gain};
 
 const RATE: u32 = 48_000;
 const MS: u64 = 1_000_000;
@@ -8,10 +8,10 @@ const MS: u64 = 1_000_000;
 fn reference_gain(fade: Fade, at_ns: f64) -> f32 {
     let mut gain = 1.0;
     if fade.in_ns > 0 {
-        gain *= equal_power_gains(at_ns / fade.in_ns as f64).1;
+        gain *= fade_in_gain(at_ns / fade.in_ns as f64);
     }
     if fade.out_ns > 0 {
-        gain *= equal_power_gains((at_ns - fade.out_from_ns as f64) / fade.out_ns as f64).0;
+        gain *= fade_out_gain((at_ns - fade.out_from_ns as f64) / fade.out_ns as f64);
     }
     gain as f32
 }

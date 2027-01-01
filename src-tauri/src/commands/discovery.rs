@@ -68,10 +68,7 @@ pub async fn set_sound_analysis_enabled(
 ) -> Result<(), CommandError> {
     state
         .db
-        .set_app_setting(
-            SOUND_ANALYSIS_SETTING,
-            if enabled { "true" } else { "false" },
-        )
+        .set_app_setting(SOUND_ANALYSIS_SETTING, &enabled.to_string())
         .await?;
     state.sound_analysis.set_enabled(enabled);
     Ok(())
@@ -92,20 +89,20 @@ pub async fn start_song_radio(
     )
     .await?
     .ok_or_else(|| CommandError::not_found("The track is not in the library"))?;
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<SongRadioDto, CommandError> {
-        let started = SongRadioDto {
-            track_count: radio.items.len(),
-            by_sound: radio.by_sound,
-            model_missing: !radio.by_sound && installed_model(SOUND_MODEL_ID).is_none(),
-        };
-        let active = state
-            .engine
-            .set_queue_with_position(radio.items, Some(0), None)?;
-        after_track_switch(&state, active.as_ref(), true);
-        Ok(started)
-    })
-    .await?
+    state
+        .try_blocking(move |state| -> Result<SongRadioDto, CommandError> {
+            let started = SongRadioDto {
+                track_count: radio.items.len(),
+                by_sound: radio.by_sound,
+                model_missing: !radio.by_sound && installed_model(SOUND_MODEL_ID).is_none(),
+            };
+            let active = state
+                .engine
+                .set_queue_with_position(radio.items, Some(0), None)?;
+            after_track_switch(state, active.as_ref(), true);
+            Ok(started)
+        })
+        .await
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

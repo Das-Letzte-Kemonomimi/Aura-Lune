@@ -1,5 +1,6 @@
 use super::*;
 use std::fs;
+use tauri::http::{StatusCode, header};
 
 const COVER: &[u8] = b"a cover image";
 
@@ -20,8 +21,11 @@ impl CachedCover {
         serve_cover_file(
             &self.0.join("cover.png"),
             CACHE_CONTROL_IMMUTABLE,
-            if_none_match,
-            head_only,
+            &MediaRequest {
+                range: None,
+                if_none_match: if_none_match.map(str::to_string),
+                head_only,
+            },
         )
         .expect("the cover exists")
     }
@@ -69,7 +73,7 @@ fn a_cached_cover_is_sent_whole_with_its_etag() {
     );
     assert_eq!(
         header_of(&response, header::ACCESS_CONTROL_ALLOW_ORIGIN),
-        ALLOW_ANY_ORIGIN
+        "*"
     );
     let etag = header_of(&response, header::ETAG);
     assert!(etag.len() > 2 && etag.starts_with('"') && etag.ends_with('"'));

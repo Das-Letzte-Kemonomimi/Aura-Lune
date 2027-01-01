@@ -42,7 +42,7 @@ pub struct ResolvedRange {
 }
 
 impl ResolvedRange {
-    /// True when there is no previous period to compare with.
+    /// Whether there is a previous period to compare with.
     pub fn has_previous(&self) -> bool {
         self.prev_to > self.prev_from
     }

@@ -14,17 +14,6 @@ pub enum CrossfeedPreset {
     Custom,
 }
 
-impl CrossfeedPreset {
-    pub fn display_name(&self) -> &'static str {
-        match self {
-            Self::Default => "Default (30°, 3m — 700 Hz / 4.5 dB)",
-            Self::ChuMoy => "Chu Moy (Popular — 700 Hz / 6.0 dB)",
-            Self::JanMeier => "Jan Meier Corda (Subtle — 650 Hz / 9.0 dB)",
-            Self::Custom => "Custom",
-        }
-    }
-}
-
 /// Crossfeed filter configuration for headphones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CrossfeedConfig {

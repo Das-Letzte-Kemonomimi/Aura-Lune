@@ -1,4 +1,7 @@
 //! What plays next, what played before, and what to look ahead to.
+//!
+//! Everything here works on positions in the play order: `shuffle_order` while shuffling, else the
+//! order of `items`.
 
 use super::*;
 
@@ -8,59 +11,29 @@ impl PlaybackQueue {
     /// A track playing over an empty queue is the last one too. Always `false` with a repeat
     /// mode, or for a stream beside a queue that has tracks.
     pub fn is_at_end(&self) -> bool {
-        if self.loop_mode != LoopMode::None {
-            return false;
-        }
-        if self.items.is_empty() {
-            return self.active_stream.is_some();
-        }
-        if self.vacated_slot.is_some() {
-            return self.next_from_vacated_slot().is_none();
-        }
-        let Some(index) = self.current_index else {
-            return false;
+        let is_playing = if self.items.is_empty() {
+            self.active_stream.is_some()
+        } else {
+            self.is_playing_something()
         };
-        if self.shuffle && !self.shuffle_order.is_empty() {
-            return self.shuffle_cursor + 1 >= self.shuffle_order.len();
-        }
-        index + 1 >= self.items.len()
+        is_playing && self.loop_mode == LoopMode::None && self.next_index().is_none()
     }
 
     /// Library ids of up to `limit` tracks in play order, ending with the current one.
     pub fn recent_track_ids(&self, limit: usize) -> Vec<i64> {
-        if self.items.is_empty() {
-            let playing = self.active_stream.as_ref().and_then(|item| item.track_id);
-            return playing.into_iter().take(limit).collect();
-        }
-        if let Some(slot) = self.vacated_slot {
-            let mut ids: Vec<i64> = (0..slot)
-                .filter_map(|pos| self.item_at_order(pos))
-                .filter_map(|idx| self.items.get(idx).and_then(|item| item.track_id))
-                .collect();
-            ids.extend(self.active_stream.as_ref().and_then(|item| item.track_id));
-            let skip = ids.len().saturating_sub(limit);
-            return ids.split_off(skip);
-        }
-        let Some(index) = self.current_index else {
+        let (played, beside) = if self.current_index.is_some() {
+            (self.next_position(), None)
+        } else if self.vacated_slot.is_some() || self.items.is_empty() {
+            (self.vacated_slot.unwrap_or(0), self.active_stream.as_ref())
+        } else {
             return Vec::new();
         };
-        let played: Vec<usize> = if self.shuffle && !self.shuffle_order.is_empty() {
-            self.shuffle_order
-                .iter()
-                .take(self.shuffle_cursor + 1)
-                .copied()
-                .collect()
-        } else {
-            (0..=index).collect()
-        };
-        let mut ids: Vec<i64> = played
-            .iter()
-            .rev()
-            .filter_map(|&i| self.items.get(i).and_then(|item| item.track_id))
-            .take(limit)
+        let mut ids: Vec<i64> = (0..played)
+            .filter_map(|position| self.item_at(position))
+            .chain(beside)
+            .filter_map(|item| item.track_id)
             .collect();
-        ids.reverse();
-        ids
+        ids.split_off(ids.len().saturating_sub(limit))
     }
 
     /// Whether Autoplay may extend the queue: the last track plays and the user has not cleared the queue.
@@ -70,228 +43,72 @@ impl PlaybackQueue {
 
     /// Returns up to `count` upcoming distinct tracks in play order without mutating the queue.
     pub fn peek_upcoming(&self, count: usize) -> Vec<&QueueItem> {
-        if count == 0 || self.items.is_empty() {
-            return Vec::new();
+        if self.repeats_current() {
+            return self.current_item().into_iter().take(count).collect();
         }
-        if self.loop_mode == LoopMode::Track && self.is_playing_something() {
-            return self.current_item().into_iter().collect();
-        }
-
-        let mut out = Vec::with_capacity(count);
-        if let Some(slot) = self.vacated_slot {
-            let len = self.order_len();
-            for offset in 0..count {
-                let target_pos = slot + offset;
-                let idx_opt = if target_pos < len {
-                    self.item_at_order(target_pos)
-                } else if self.loop_mode == LoopMode::Queue {
-                    self.item_at_order(target_pos % len)
-                } else {
-                    None
-                };
-                if let Some(item) = idx_opt.and_then(|idx| self.items.get(idx))
-                    && !out
-                        .iter()
-                        .any(|existing: &&QueueItem| existing.id == item.id)
-                {
-                    out.push(item);
-                }
-            }
-            return out;
-        }
-        if self.shuffle && !self.shuffle_order.is_empty() {
-            let len = self.shuffle_order.len();
-            for offset in 1..=count {
-                let target_pos = self.shuffle_cursor + offset;
-                let idx_opt = if target_pos < len {
-                    Some(self.shuffle_order[target_pos])
-                } else if self.loop_mode == LoopMode::Queue {
-                    Some(self.shuffle_order[target_pos % len])
-                } else {
-                    None
-                };
-                if let Some(item) = idx_opt.and_then(|idx| self.items.get(idx))
-                    && !out
-                        .iter()
-                        .any(|existing: &&QueueItem| existing.id == item.id)
-                {
-                    out.push(item);
-                }
-            }
-            return out;
-        }
-
-        let len = self.items.len();
-        for offset in 1..=count {
-            let target_idx = match self.current_index {
-                Some(idx) => {
-                    let pos = idx + offset;
-                    if pos < len {
-                        Some(pos)
-                    } else if self.loop_mode == LoopMode::Queue {
-                        Some(pos % len)
-                    } else {
-                        None
-                    }
-                }
-                None => (offset - 1 < len).then_some(offset - 1),
+        let len = self.order_len();
+        let start = self.next_position();
+        let mut upcoming: Vec<&QueueItem> = Vec::new();
+        for position in start..start + count {
+            let position = if position >= len && self.loop_mode == LoopMode::Queue && len > 0 {
+                position % len
+            } else {
+                position
             };
-            if let Some(item) = target_idx.and_then(|idx| self.items.get(idx))
-                && !out
-                    .iter()
-                    .any(|existing: &&QueueItem| existing.id == item.id)
-            {
-                out.push(item);
+            let Some(item) = self.item_at(position) else {
+                break;
+            };
+            if upcoming.iter().all(|known| known.id != item.id) {
+                upcoming.push(item);
             }
         }
-        out
+        upcoming
     }
 
     /// Returns the next track that [`Self::next`] would select without mutating the queue.
     pub fn peek_next(&self) -> Option<&QueueItem> {
-        if self.items.is_empty() {
-            return None;
-        }
-        if self.loop_mode == LoopMode::Track && self.is_playing_something() {
+        if self.repeats_current() {
             return self.current_item();
         }
-        if self.vacated_slot.is_some() {
-            return self
-                .next_from_vacated_slot()
-                .and_then(|idx| self.items.get(idx));
-        }
-        if self.shuffle && !self.shuffle_order.is_empty() {
-            return if self.shuffle_cursor + 1 < self.shuffle_order.len() {
-                self.items.get(self.shuffle_order[self.shuffle_cursor + 1])
-            } else if self.loop_mode == LoopMode::Queue {
-                self.shuffle_order
-                    .first()
-                    .and_then(|&idx| self.items.get(idx))
-            } else {
-                None
-            };
-        }
-        match self.current_index {
-            Some(idx) => {
-                if idx + 1 < self.items.len() {
-                    self.items.get(idx + 1)
-                } else if self.loop_mode == LoopMode::Queue {
-                    self.items.first()
-                } else {
-                    None
-                }
-            }
-            None => self.items.first(),
-        }
+        self.items.get(self.next_index()?)
     }
 
     /// Moves to the next track in the queue according to the loop and shuffle modes.
-    #[allow(clippy::should_implement_trait)]
+    #[expect(
+        clippy::should_implement_trait,
+        reason = "a queue is no iterator: it also goes back"
+    )]
     pub fn next(&mut self) -> Option<&QueueItem> {
-        if self.items.is_empty() {
-            return None;
-        }
-
-        if self.loop_mode == LoopMode::Track && self.is_playing_something() {
+        if self.repeats_current() {
             return self.current_item();
         }
-
-        if self.vacated_slot.is_some() {
-            let idx = self.next_from_vacated_slot()?;
-            return self.enter_item(idx);
-        }
-
-        if self.shuffle && !self.shuffle_order.is_empty() {
-            return if self.shuffle_cursor + 1 < self.shuffle_order.len() {
-                self.shuffle_cursor += 1;
-                self.current_index = Some(self.shuffle_order[self.shuffle_cursor]);
-                self.active_stream = None;
-                self.current_item()
-            } else if self.loop_mode == LoopMode::Queue {
-                self.shuffle_cursor = 0;
-                self.current_index = Some(self.shuffle_order[0]);
-                self.active_stream = None;
-                self.current_item()
-            } else {
-                None
-            };
-        }
-
-        // Sequential mode
-        match self.current_index {
-            Some(idx) => {
-                if idx + 1 < self.items.len() {
-                    self.current_index = Some(idx + 1);
-                    self.active_stream = None;
-                    self.current_item()
-                } else if self.loop_mode == LoopMode::Queue {
-                    self.current_index = Some(0);
-                    self.active_stream = None;
-                    self.current_item()
-                } else {
-                    None
-                }
-            }
-            None => {
-                self.current_index = Some(0);
-                self.active_stream = None;
-                self.current_item()
-            }
-        }
+        let index = self.next_index()?;
+        self.enter_item(index)
     }
 
-    /// Moves to the previous track in the queue.
+    /// Moves to the previous track in the queue. At the start of it the current one stays.
     pub fn previous(&mut self) -> Option<&QueueItem> {
         if self.items.is_empty() {
             return None;
         }
-
-        if self.loop_mode == LoopMode::Track && self.is_playing_something() {
+        if self.repeats_current() {
             return self.current_item();
         }
-
-        if self.vacated_slot.is_some() {
-            return match self.previous_from_vacated_slot() {
-                Some(idx) => self.enter_item(idx),
-                None => self.current_item(),
-            };
-        }
-
-        if self.shuffle && !self.shuffle_order.is_empty() {
-            return if self.shuffle_cursor > 0 {
-                self.shuffle_cursor -= 1;
-                self.current_index = Some(self.shuffle_order[self.shuffle_cursor]);
-                self.active_stream = None;
-                self.current_item()
-            } else if self.loop_mode == LoopMode::Queue {
-                self.shuffle_cursor = self.shuffle_order.len() - 1;
-                self.current_index = Some(self.shuffle_order[self.shuffle_cursor]);
-                self.active_stream = None;
-                self.current_item()
-            } else {
-                self.current_item()
-            };
-        }
-
-        match self.current_index {
-            Some(idx) => {
-                if idx > 0 {
-                    self.current_index = Some(idx - 1);
-                    self.active_stream = None;
-                    self.current_item()
-                } else if self.loop_mode == LoopMode::Queue {
-                    self.current_index = Some(self.items.len() - 1);
-                    self.active_stream = None;
-                    self.current_item()
-                } else {
-                    self.current_item()
-                }
-            }
-            None => {
-                self.current_index = Some(0);
-                self.active_stream = None;
-                self.current_item()
-            }
+        let last = self.order_len() - 1;
+        let position = match (self.vacated_slot, self.current_index) {
+            (Some(slot), _) => slot,
+            (None, _) if self.follows_shuffle_order() => self.shuffle_cursor,
+            (None, Some(index)) => index,
+            (None, None) => return self.enter_item(0),
+        };
+        let previous = match position.checked_sub(1) {
+            Some(before) => before.min(last),
+            None if self.loop_mode == LoopMode::Queue => last,
+            None => return self.current_item(),
+        };
+        match self.index_at(previous) {
+            Some(index) => self.enter_item(index),
+            None => self.current_item(),
         }
     }
 
@@ -300,47 +117,56 @@ impl PlaybackQueue {
         self.current_index.is_some() || self.vacated_slot.is_some()
     }
 
-    /// Length of the play order: `shuffle_order` while shuffling, else `items`.
-    fn order_len(&self) -> usize {
-        if self.shuffle && !self.shuffle_order.is_empty() {
+    fn repeats_current(&self) -> bool {
+        self.loop_mode == LoopMode::Track && self.is_playing_something()
+    }
+
+    pub(super) fn follows_shuffle_order(&self) -> bool {
+        self.shuffle && !self.shuffle_order.is_empty()
+    }
+
+    pub(super) fn order_len(&self) -> usize {
+        if self.follows_shuffle_order() {
             self.shuffle_order.len()
         } else {
             self.items.len()
         }
     }
 
-    /// The item index at `pos` of the play order.
-    fn item_at_order(&self, pos: usize) -> Option<usize> {
-        if self.shuffle && !self.shuffle_order.is_empty() {
-            self.shuffle_order.get(pos).copied()
+    /// The index in `items` of what sits at `position`.
+    pub(super) fn index_at(&self, position: usize) -> Option<usize> {
+        if self.follows_shuffle_order() {
+            self.shuffle_order.get(position).copied()
         } else {
-            (pos < self.items.len()).then_some(pos)
+            (position < self.items.len()).then_some(position)
         }
     }
 
-    /// The item that plays after the vacated slot, wrapping with the repeat-queue mode.
-    fn next_from_vacated_slot(&self) -> Option<usize> {
-        let slot = self.vacated_slot?;
-        let len = self.order_len();
-        if slot < len {
-            self.item_at_order(slot)
-        } else if self.loop_mode == LoopMode::Queue && len > 0 {
-            self.item_at_order(0)
-        } else {
-            None
-        }
+    fn item_at(&self, position: usize) -> Option<&QueueItem> {
+        self.items.get(self.index_at(position)?)
     }
 
-    /// The item that plays before the vacated slot, wrapping with the repeat-queue mode.
-    fn previous_from_vacated_slot(&self) -> Option<usize> {
-        let slot = self.vacated_slot?;
-        let len = self.order_len();
-        if slot > 0 {
-            self.item_at_order((slot - 1).min(len.saturating_sub(1)))
-        } else if self.loop_mode == LoopMode::Queue && len > 0 {
-            self.item_at_order(len - 1)
-        } else {
-            None
+    /// The position after what plays now. It is past the end of the order behind the last track.
+    pub(super) fn next_position(&self) -> usize {
+        if let Some(slot) = self.vacated_slot {
+            return slot;
         }
+        if self.follows_shuffle_order() {
+            // Beside a stream, the first track of a fresh order has not played yet.
+            let has_started =
+                self.shuffle_started || self.shuffle_cursor > 0 || self.current_index.is_some();
+            return self.shuffle_cursor + usize::from(has_started);
+        }
+        self.current_index.map_or(0, |index| index + 1)
+    }
+
+    /// The index in `items` of what plays next, wrapping with the repeat-queue mode.
+    fn next_index(&self) -> Option<usize> {
+        let wrapped = || {
+            (self.loop_mode == LoopMode::Queue)
+                .then(|| self.index_at(0))
+                .flatten()
+        };
+        self.index_at(self.next_position()).or_else(wrapped)
     }
 }

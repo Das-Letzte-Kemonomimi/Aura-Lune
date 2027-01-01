@@ -1,25 +1,15 @@
 //! Audio backend probe façade (PipeWire or PulseAudio on Linux, WASAPI on Windows).
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-use linux as imp;
-
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-use windows as imp;
+#[cfg_attr(target_os = "windows", path = "windows.rs")]
+#[cfg_attr(not(target_os = "windows"), path = "linux.rs")]
+mod imp;
+pub use imp::probe_audio_backend;
 
 /// The sound system the player's output talks to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioBackendProbe {
     pub name: String,
     pub version: Option<String>,
-}
-
-/// Asks the OS which audio backend is running.
-pub async fn probe_audio_backend() -> AudioBackendProbe {
-    imp::probe_audio_backend().await
 }
 
 /// The `core.version` property in the output of `pw-cli info 0`.

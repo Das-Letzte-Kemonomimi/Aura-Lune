@@ -6,7 +6,7 @@ fn the_fader_thread_ends_with_the_last_handle() {
     let volume = gst::ElementFactory::make("volume")
         .build()
         .expect("volume element");
-    let fader = VolumeFader::spawn(volume.clone(), Arc::default());
+    let fader = VolumeFader::spawn(volume, Arc::default());
     let shared = Arc::downgrade(&fader.0.shared);
     let clone = fader.clone();
     drop(fader);

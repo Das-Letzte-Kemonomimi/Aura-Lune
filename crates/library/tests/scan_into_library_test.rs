@@ -517,9 +517,17 @@ mod case_only_rename {
         let mut last = watched;
         for (new, mode) in [(quick, RefreshMode::Quick), (full, RefreshMode::Full)] {
             rename(&last, &new);
-            let summary = refresh_library(&lib.scanner, &lib.db, &lib.roots(), mode, None, |_| {})
-                .await
-                .unwrap();
+            let summary = refresh_library(
+                &lib.scanner,
+                &lib.db,
+                &lib.roots(),
+                mode,
+                None,
+                None,
+                |_| {},
+            )
+            .await
+            .unwrap();
             assert_eq!(summary.relinked, 1, "{mode:?}");
             lib.assert_moved(id, &history, &new, 3).await;
             last = new;

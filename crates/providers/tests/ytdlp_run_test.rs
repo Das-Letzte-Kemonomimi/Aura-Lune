@@ -4,7 +4,9 @@
 #![cfg(unix)]
 
 use providers::youtube::StreamQuality;
-use providers::youtube::cache::{CachedYouTubeSidecar, write_sidecar_meta};
+use providers::youtube::cache::{
+    CachedProviderSidecar, SIDECAR_LOCKS, read_sidecar_meta, sidecar_meta_path, write_sidecar_meta,
+};
 use providers::youtube::ytdlp::{YtDlpRequest, run_ytdlp_command};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -98,7 +100,7 @@ async fn a_cached_file_below_the_chosen_quality_is_removed_before_the_download()
     write_sidecar_meta(
         &sandbox.cache,
         "vid1",
-        &CachedYouTubeSidecar {
+        &CachedProviderSidecar {
             quality: Some(StreamQuality::DataSaver),
             ..Default::default()
         },
@@ -154,4 +156,32 @@ async fn a_symlink_out_of_the_cache_is_not_trusted() {
 
     let local = PathBuf::from(stream.local_path.expect("local path"));
     assert_eq!(local.file_name().unwrap(), "vid1.m4a");
+}
+
+/// The host adds covers and names to the same file while a download runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finished_download_waits_for_the_other_writer_of_its_details() {
+    let sandbox = Sandbox::new("writers", |cache, _| cache.join("vid1.m4a"));
+    let lock = SIDECAR_LOCKS.get(&sidecar_meta_path(&sandbox.cache, "vid1"));
+    let (cache, held) = (sandbox.cache.clone(), lock.clone());
+    let (started, is_held) = std::sync::mpsc::channel();
+    let other_writer = std::thread::spawn(move || {
+        let _guard = held.lock().unwrap();
+        started.send(()).unwrap();
+        // Long enough for the download to finish and reach the details.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let looked_up = CachedProviderSidecar {
+            title: Some("Looked up".to_string()),
+            ..Default::default()
+        };
+        write_sidecar_meta(&cache, "vid1", &looked_up);
+    });
+    is_held.recv().unwrap();
+
+    sandbox.run(StreamQuality::Best).await;
+    other_writer.join().unwrap();
+
+    let stored = read_sidecar_meta(&sandbox.cache, "vid1").expect("details");
+    assert_eq!(stored.title.as_deref(), Some("Looked up"));
+    assert_eq!(stored.quality, Some(StreamQuality::Best));
 }

@@ -1,6 +1,8 @@
 //! Which file a waveform request means, and when a streamed track may be decoded.
 
 use super::*;
+use crate::commands::paths::ensure_readable_async;
+use crate::commands::playback::is_provider_uri;
 
 /// A provider track's waveform is a full decode of its cached download. Started together with the
 /// track, it competes with the first seconds of playback (and with the next track's pre-warm), so
@@ -35,17 +37,12 @@ pub(super) async fn wait_for_provider_track_start(state: &AppState, uri: &str) {
             let playing_uri = st.current_track.as_ref().map(|t| t.uri.as_str());
             provider_waveform_wait_ms(playing_uri, st.position_ms, uri)
         });
-        let Some(wait_ms) = wait_ms else {
+        let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+        let Some(wait_ms) = wait_ms.filter(|_| !left.is_zero()) else {
             return;
         };
-        let now = tokio::time::Instant::now();
-        if now >= deadline {
-            return;
-        }
-        let step = Duration::from_millis(wait_ms)
-            .min(PROVIDER_WAVEFORM_POLL)
-            .min(deadline - now);
-        tokio::time::sleep(step).await;
+        let step = Duration::from_millis(wait_ms).min(PROVIDER_WAVEFORM_POLL);
+        tokio::time::sleep(step.min(left)).await;
     }
 }
 
@@ -82,19 +79,11 @@ impl WaveformSource {
         path: &str,
         track_id: Option<i64>,
     ) -> Result<Self, CommandError> {
-        if !path.starts_with("auralune-provider://") {
+        if !is_provider_uri(path) {
             return Self::open_local(&state.db, path, track_id).await;
         }
-        let cached_audio =
-            crate::commands::integrations::search::cache_meta::resolve_provider_audio_path(
-                state, path,
-            )
-            .await?;
-        let path = crate::commands::paths::ensure_readable_async(
-            cached_audio,
-            allowed_waveform_extensions(true),
-        )
-        .await?;
+        let download = resolve_provider_audio_path(state, path).await?;
+        let path = ensure_readable_async(download, allowed_waveform_extensions(true)).await?;
         Ok(Self {
             mtime: file_mtime_secs(&path).await,
             path,
@@ -108,9 +97,7 @@ impl WaveformSource {
         path: &str,
         track_id: Option<i64>,
     ) -> Result<Self, CommandError> {
-        let path =
-            crate::commands::paths::ensure_readable_async(path, allowed_waveform_extensions(false))
-                .await?;
+        let path = ensure_readable_async(path, allowed_waveform_extensions(false)).await?;
         let track_id = match track_id {
             Some(id) => Some(id),
             None => db

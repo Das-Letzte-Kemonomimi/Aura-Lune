@@ -38,9 +38,6 @@ pub struct CommandError {
     pub message: String,
 }
 
-/// Shorthand for command signatures.
-pub type CommandResult<T> = Result<T, CommandError>;
-
 impl CommandError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
@@ -72,19 +69,6 @@ impl CommandError {
     }
 }
 
-/// Text messages without an explicit category (e.g. `format!(…)` with context).
-impl From<String> for CommandError {
-    fn from(message: String) -> Self {
-        Self::internal(message)
-    }
-}
-
-impl From<&str> for CommandError {
-    fn from(message: &str) -> Self {
-        Self::internal(message)
-    }
-}
-
 impl From<std::io::Error> for CommandError {
     fn from(e: std::io::Error) -> Self {
         let code = match e.kind() {
@@ -105,10 +89,23 @@ impl From<storage::StorageError> for CommandError {
     }
 }
 
-impl From<domain::DomainError> for CommandError {
-    fn from(e: domain::DomainError) -> Self {
-        Self::validation(e.to_string())
-    }
+/// Errors that all belong to one category.
+macro_rules! from_error {
+    ($($error:ty => $code:ident),+ $(,)?) => {$(
+        impl From<$error> for CommandError {
+            fn from(e: $error) -> Self {
+                Self::new(ErrorCode::$code, e.to_string())
+            }
+        }
+    )+};
+}
+
+from_error! {
+    domain::DomainError => Validation,
+    dsp_api::DspError => Validation,
+    sound_embed::EmbedError => Engine,
+    audio_engine::TagError => Io,
+    tauri::Error => Internal,
 }
 
 impl From<audio_engine::AudioEngineError> for CommandError {
@@ -123,12 +120,6 @@ impl From<audio_engine::AudioEngineError> for CommandError {
             _ => ErrorCode::Engine,
         };
         Self::new(code, e.to_string())
-    }
-}
-
-impl From<sound_embed::EmbedError> for CommandError {
-    fn from(error: sound_embed::EmbedError) -> Self {
-        Self::new(ErrorCode::Engine, error.to_string())
     }
 }
 
@@ -153,12 +144,6 @@ impl From<audio_engine::AnalysisError> for CommandError {
             E::Pipeline(_) | E::Timeout(_) => ErrorCode::Engine,
         };
         Self::new(code, e.to_string())
-    }
-}
-
-impl From<audio_engine::TagError> for CommandError {
-    fn from(e: audio_engine::TagError) -> Self {
-        Self::new(ErrorCode::Io, e.to_string())
     }
 }
 
@@ -198,7 +183,7 @@ impl From<downloads::DownloadError> for CommandError {
         use downloads::DownloadError as E;
         let code = match &e {
             E::Io(_) => ErrorCode::Io,
-            E::PathTraversal(_) | E::UnsupportedUrl(_) => ErrorCode::Validation,
+            E::PathTraversal(_) => ErrorCode::Validation,
             E::Network(_) | E::ChecksumMismatch { .. } => ErrorCode::Network,
             E::Cancelled | E::General(_) => ErrorCode::Internal,
         };
@@ -216,27 +201,21 @@ impl From<library::LibraryError> for CommandError {
     }
 }
 
+impl From<zip::result::ZipError> for CommandError {
+    fn from(e: zip::result::ZipError) -> Self {
+        Self::new(ErrorCode::Io, format!("ZIP packing error: {e}"))
+    }
+}
+
 impl From<serde_json::Error> for CommandError {
     fn from(e: serde_json::Error) -> Self {
         Self::validation(format!("Invalid JSON data: {e}"))
     }
 }
 
-impl From<tauri::Error> for CommandError {
-    fn from(e: tauri::Error) -> Self {
-        Self::internal(e.to_string())
-    }
-}
-
 impl From<tokio::task::JoinError> for CommandError {
     fn from(e: tokio::task::JoinError) -> Self {
         Self::internal(format!("Background task failed: {e}"))
-    }
-}
-
-impl From<dsp_api::DspError> for CommandError {
-    fn from(e: dsp_api::DspError) -> Self {
-        Self::validation(e.to_string())
     }
 }
 

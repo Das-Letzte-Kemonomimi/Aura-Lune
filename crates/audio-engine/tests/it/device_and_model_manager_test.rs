@@ -30,7 +30,7 @@ Card #766
 
     let scarlett = &cards[0];
     assert_eq!(scarlett.name, "alsa_card.usb-Focusrite_Scarlett_Solo");
-    assert!(scarlett.supports_pro_audio());
+    assert!(scarlett.profiles.iter().any(|p| p.is_pro_audio));
     assert!(!scarlett.is_bluetooth);
 
     let bt = &cards[1];

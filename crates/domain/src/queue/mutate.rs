@@ -86,6 +86,14 @@ pub(super) fn partition_and_move<T>(
     })
 }
 
+/// Whether an artist is only the name of the service the song comes from, or none at all.
+fn is_placeholder_artist(artist: &str) -> bool {
+    matches!(
+        artist.trim(),
+        "" | "YouTube Music" | "Navidrome" | "Jellyfin" | "Unknown Artist"
+    )
+}
+
 impl PlaybackQueue {
     /// Updates missing or richer metadata (title, artist, album, duration) on all queue entries
     /// matching `uri`, bumping `items_revision` if any field changed.
@@ -97,51 +105,30 @@ impl PlaybackQueue {
         album: Option<&str>,
         duration_ms: Option<u64>,
     ) -> bool {
-        let mut changed = false;
-        let apply = |item: &mut QueueItem, dirty: &mut bool| {
-            if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty())
-                && (item.title.trim().is_empty() || item.title != t)
-            {
-                item.title = t.to_string();
-                *dirty = true;
-            }
-            if let Some(a) = artist.map(str::trim).filter(|s| !s.is_empty())
-                && (item.artist.trim().is_empty()
-                    || matches!(
-                        item.artist.as_str(),
-                        "YouTube Music" | "Navidrome" | "Jellyfin" | "Unknown Artist"
-                    ))
-            {
-                item.artist = a.to_string();
-                *dirty = true;
-            }
-            if let Some(alb) = album.map(str::trim).filter(|s| !s.is_empty())
-                && item
-                    .album
-                    .as_deref()
-                    .map(str::trim)
-                    .is_none_or(str::is_empty)
-            {
-                item.album = Some(alb.to_string());
-                *dirty = true;
-            }
-            if let Some(ms) = duration_ms.filter(|&d| d > 0)
-                && item.duration_ms == 0
-            {
-                item.duration_ms = ms;
-                *dirty = true;
-            }
+        let text = |value: Option<&str>| {
+            let value = value.unwrap_or_default().trim();
+            (!value.is_empty()).then(|| value.to_string())
         };
-
-        for item in &mut self.items {
-            if item.uri == uri {
-                apply(item, &mut changed);
+        let (title, artist, album) = (text(title), text(artist), text(album));
+        let mut changed = false;
+        let rows = self.items.iter_mut().chain(self.active_stream.as_mut());
+        for item in rows.filter(|item| item.uri == uri) {
+            let before = item.clone();
+            if let Some(title) = &title {
+                item.title.clone_from(title);
             }
-        }
-        if let Some(ref mut active) = self.active_stream
-            && active.uri == uri
-        {
-            apply(active, &mut changed);
+            if let Some(artist) = &artist
+                && is_placeholder_artist(&item.artist)
+            {
+                item.artist.clone_from(artist);
+            }
+            if album.is_some() && text(item.album.as_deref()).is_none() {
+                item.album.clone_from(&album);
+            }
+            if item.duration_ms == 0 {
+                item.duration_ms = duration_ms.unwrap_or(0);
+            }
+            changed |= *item != before;
         }
         if changed {
             self.bump_items_revision();
@@ -182,6 +169,8 @@ impl PlaybackQueue {
             self.vacated_slot = Some(0);
         } else {
             self.current_index = Some(0);
+            // It may sit anywhere in an older shuffled order; the rows before it would never play.
+            self.rebuild_shuffle_order();
         }
     }
 
@@ -195,7 +184,7 @@ impl PlaybackQueue {
         self.insert_into_shuffle_order(inserted_idx, false);
     }
 
-    /// Appends multiple tracks to the end of the queue and rebuilds the shuffle order once.
+    /// Appends `items` at the end; while shuffling they are spread over what is still to play.
     pub fn extend(&mut self, items: impl IntoIterator<Item = QueueItem>) {
         let prev_len = self.items.len();
         self.items.extend(items);
@@ -203,16 +192,6 @@ impl PlaybackQueue {
             return;
         }
         self.cleared_by_user = false;
-        self.place_cursor();
-        self.bump_items_revision();
-        self.rebuild_shuffle_order();
-    }
-
-    /// Appends `items` at the end; while shuffling they are spread over what is still to play.
-    fn append_all(&mut self, items: Vec<QueueItem>) {
-        let prev_len = self.items.len();
-        self.cleared_by_user = false;
-        self.items.extend(items);
         self.place_cursor();
         self.bump_items_revision();
         self.append_to_shuffle_order(prev_len);
@@ -230,7 +209,7 @@ impl PlaybackQueue {
         }
         let prev_len = self.items.len();
         let added = items.len();
-        self.append_all(items);
+        self.extend(items);
         let target = prev_len + offset.min(added - 1);
         self.select_index(target)
     }
@@ -240,67 +219,23 @@ impl PlaybackQueue {
         if !self.items.is_empty() {
             self.place_cursor();
         }
-        match self.current_index {
-            Some(idx) => {
-                let insert_pos = idx + 1;
-                self.items.insert(insert_pos, item);
-                self.bump_items_revision();
-                self.insert_into_shuffle_order(insert_pos, true);
-            }
-            None => match self.vacated_slot {
-                // The removed playing track left a gap: "play next" fills it.
-                Some(slot) => {
-                    self.cleared_by_user = false;
-                    let insert_pos = if self.shuffle {
-                        self.items.len()
-                    } else {
-                        slot.min(self.items.len())
-                    };
-                    self.items.insert(insert_pos, item);
-                    self.bump_items_revision();
-                    self.insert_into_shuffle_order(insert_pos, true);
-                }
-                None => self.add_item(item),
-            },
-        }
+        let insert_pos = match (self.current_index, self.vacated_slot) {
+            (Some(idx), _) => idx + 1,
+            // The removed playing track left a gap in the play order: "play next" fills it.
+            (None, Some(_)) if self.shuffle => self.items.len(),
+            (None, Some(slot)) => slot.min(self.items.len()),
+            (None, None) => return self.add_item(item),
+        };
+        self.cleared_by_user = false;
+        self.items.insert(insert_pos, item);
+        self.bump_items_revision();
+        self.insert_into_shuffle_order(insert_pos, true);
     }
 
     /// Removes an item from the queue by its unique ID.
     pub fn remove_item(&mut self, id: &str) -> Option<QueueItem> {
         let pos = self.items.iter().position(|i| i.id == id)?;
-        if self.items.len() == 1 {
-            self.keep_playing_track();
-        }
-        // Where the item sat in the play order, before it leaves the queue.
-        let order_pos = if self.shuffle {
-            self.shuffle_order.iter().position(|&x| x == pos)
-        } else {
-            Some(pos)
-        };
-        let removed = self.items.remove(pos);
-
-        if self.items.is_empty() {
-            self.current_index = None;
-            self.vacated_slot = None;
-        } else if let Some(cur) = self.current_index {
-            if cur == pos {
-                // The track keeps playing; the queue continues around the place it left.
-                self.active_stream = Some(removed.clone());
-                self.current_index = None;
-                self.vacated_slot = Some(order_pos.unwrap_or(pos));
-            } else if cur > pos {
-                self.current_index = Some(cur - 1);
-            }
-        } else if let Some(slot) = self.vacated_slot
-            && !self.shuffle
-            && pos < slot
-        {
-            self.vacated_slot = Some(slot - 1);
-        }
-
-        self.bump_items_revision();
-        self.remove_from_shuffle_order(pos);
-        Some(removed)
+        self.remove_rows(|index, _| index == pos).pop()
     }
 
     /// Reorders the queue items (moves from from_idx to to_idx).
@@ -308,35 +243,8 @@ impl PlaybackQueue {
         if from_idx >= self.items.len() || to_idx >= self.items.len() {
             return false;
         }
-        if from_idx == to_idx {
-            return true;
-        }
-        let item = self.items.remove(from_idx);
-        self.items.insert(to_idx, item);
-
-        if let Some(cur) = self.current_index {
-            if cur == from_idx {
-                self.current_index = Some(to_idx);
-            } else if from_idx < cur && to_idx >= cur {
-                self.current_index = Some(cur - 1);
-            } else if from_idx > cur && to_idx <= cur {
-                self.current_index = Some(cur + 1);
-            }
-        } else if let Some(slot) = self.vacated_slot.filter(|_| !self.shuffle) {
-            // The slot stays between the same two neighbours.
-            let mut moved_slot = slot;
-            if from_idx < moved_slot {
-                moved_slot -= 1;
-            }
-            if to_idx < moved_slot {
-                moved_slot += 1;
-            }
-            self.vacated_slot = Some(moved_slot);
-        }
-
-        self.bump_items_revision();
-        self.move_in_shuffle_order(from_idx, to_idx);
-        true
+        let insert_slot = to_idx + usize::from(to_idx > from_idx);
+        from_idx == to_idx || self.move_items(&[from_idx], insert_slot)
     }
 
     /// Moves a set of indices as a contiguous block (preserving relative order) to `insert_slot` (`0..=len`).
@@ -354,20 +262,15 @@ impl PlaybackQueue {
             self.vacated_slot = Some(block_move.slot_after(slot));
         }
 
-        if self.shuffle {
-            if self.shuffle_order.len() == len {
-                for entry in &mut self.shuffle_order {
-                    if let Some(&mapped) = old_to_new.get(*entry) {
-                        *entry = mapped;
-                    }
+        if self.shuffle && self.shuffle_order.len() == len {
+            for entry in &mut self.shuffle_order {
+                if let Some(&mapped) = old_to_new.get(*entry) {
+                    *entry = mapped;
                 }
-                self.align_shuffle_cursor();
-            } else {
-                self.rebuild_shuffle_order();
             }
+            self.align_shuffle_cursor();
         } else {
-            self.shuffle_order.clear();
-            self.shuffle_cursor = 0;
+            self.rebuild_shuffle_order();
         }
 
         self.bump_items_revision();
@@ -390,8 +293,7 @@ impl PlaybackQueue {
         {
             self.add_item(playing);
         }
-        // Not `extend`, which would reshuffle the already played tracks back into the queue.
-        self.append_all(items);
+        self.extend(items);
         true
     }
 }

@@ -46,10 +46,6 @@ pub enum ExportTarget {
     },
 }
 
-fn is_remote(path: &str) -> bool {
-    path.starts_with("http://") || path.starts_with("https://")
-}
-
 /// The file at an output path, by every name that the library may know it by.
 struct TakenPath {
     source: PathBuf,
@@ -151,7 +147,7 @@ pub async fn export_audio<F>(
 where
     F: Fn(f64, u64, u64) + Send + 'static,
 {
-    let input = if is_remote(&job.input_path) {
+    let input = if paths::is_web_url(&job.input_path) {
         PathBuf::from(&job.input_path)
     } else {
         let input = audio_engine::uri::local_path(&job.input_path);

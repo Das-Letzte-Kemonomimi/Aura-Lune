@@ -23,24 +23,19 @@ const RING: usize = 2 * R_TIME + 1;
 /// Sum of squares of the Hann window at 75% overlap.
 const WINDOW_OVERLAP_GAIN: f32 = 1.5;
 
+/// A stereo signal (left, right).
+pub type Stereo = (Vec<f32>, Vec<f32>);
+
 pub struct StereoStems {
-    pub vocals: (Vec<f32>, Vec<f32>),
-    pub drums: (Vec<f32>, Vec<f32>),
-    pub bass: (Vec<f32>, Vec<f32>),
-    pub other: (Vec<f32>, Vec<f32>),
+    pub vocals: Stereo,
+    pub drums: Stereo,
+    pub bass: Stereo,
+    pub other: Stereo,
 }
 
-/// Fast median for small slices.
-#[inline]
+/// Fast median for small slices (never empty).
 fn quick_median(values: &mut [f32]) -> f32 {
-    let len = values.len();
-    if len == 0 {
-        return 0.0;
-    }
-    if len == 1 {
-        return values[0];
-    }
-    let mid = len / 2;
+    let mid = values.len() / 2;
     *values.select_nth_unstable_by(mid, f32::total_cmp).1
 }
 
@@ -163,33 +158,26 @@ fn synth_frame(
 /// `gain · X` (no `atan2` / `sin` / `cos` round trip through polar form). "Other" is the exact
 /// residual `input − vocals − drums − bass` in the time domain, so it needs no ISTFT of its own
 /// and the four stems always sum to the input.
-pub fn separate_stereo_hpss<F>(
+pub fn separate_stereo_hpss(
     mut left: Vec<f32>,
     mut right: Vec<f32>,
     sample_rate: u32,
-    mut progress_cb: Option<&mut F>,
-) -> StereoStems
-where
-    F: FnMut(f32, &str) + ?Sized,
-{
+    report: &mut dyn FnMut(f32, &str),
+) -> StereoStems {
     const EPS: f32 = 1e-6;
 
     let n_samples = left.len().min(right.len());
     if n_samples < FFT_SIZE {
         // Fallback for very short signals
+        let silence = || (vec![0.0; n_samples], vec![0.0; n_samples]);
         return StereoStems {
             vocals: (left, right),
-            drums: (vec![0.0; n_samples], vec![0.0; n_samples]),
-            bass: (vec![0.0; n_samples], vec![0.0; n_samples]),
-            other: (vec![0.0; n_samples], vec![0.0; n_samples]),
+            drums: silence(),
+            bass: silence(),
+            other: silence(),
         };
     }
 
-    let mut report = |p: f32, msg: &str| {
-        if let Some(cb) = progress_cb.as_mut() {
-            cb(p, msg);
-        }
-    };
     report(0.35, "STFT: time-frequency analysis (Hann 2048/512)...");
 
     let window = hann_window(FFT_SIZE);
@@ -201,9 +189,9 @@ where
         .collect();
 
     let hz_per_bin = (sample_rate as f32) / (FFT_SIZE as f32);
-    let bass_cutoff_bin = ((220.0 / hz_per_bin).round() as usize).min(NUM_BINS - 1);
-    let vocal_low_bin = ((160.0 / hz_per_bin).round() as usize).min(NUM_BINS - 1);
-    let vocal_high_bin = ((7500.0 / hz_per_bin).round() as usize).min(NUM_BINS - 1);
+    let bin_at = |hz: f32| ((hz / hz_per_bin).round() as usize).min(NUM_BINS - 1);
+    let bass_cutoff_bin = bin_at(220.0);
+    let vocal_bins = bin_at(160.0)..=bin_at(7500.0);
 
     let (mut ring_l, mut ring_r) = (ChannelRing::new(), ChannelRing::new());
     let mut forward = forward_f32(FFT_SIZE);
@@ -214,7 +202,17 @@ where
     let mut stem_gain = vec![vec![0.0f32; NUM_BINS]; 6];
     let mut rec: Vec<Vec<f32>> = (0..6).map(|_| vec![0.0f32; n_samples]).collect();
 
-    let mut next_report = 1usize;
+    // Progress uses the same stages as before (medians → masks → reconstruction).
+    let mut milestones = [
+        (0.50, "HPSS: median filtering (harmonics vs transients)..."),
+        (
+            0.65,
+            "Source separation: stereo panorama and mask decomposition...",
+        ),
+    ]
+    .into_iter()
+    .zip(1..)
+    .peekable();
     for f in 0..num_frames {
         // Analyse frames up to f + R_TIME (overwrites the slots of frames < f - R_TIME, no longer needed).
         let f_end = (f + R_TIME + 1).min(num_frames);
@@ -270,8 +268,7 @@ where
             };
 
             // 3. VOCALS: centred harmonics in the 160 Hz – 7.5 kHz band
-            let in_vocal_band = (vocal_low_bin..=vocal_high_bin).contains(&k);
-            let (vocals_l, vocals_r) = if in_vocal_band && pan_center > 0.0 {
+            let (vocals_l, vocals_r) = if vocal_bins.contains(&k) && pan_center > 0.0 {
                 let vocal_mask = pan_center.powf(1.2);
                 (
                     (mask_harm_l - bass_l) * vocal_mask,
@@ -312,17 +309,9 @@ where
             );
         }
 
-        // Progress uses the same stages as before (medians → masks → reconstruction).
-        if next_report <= 2 && f + 1 >= num_frames * next_report / 3 {
-            if next_report == 1 {
-                report(0.50, "HPSS: median filtering (harmonics vs transients)...");
-            } else {
-                report(
-                    0.65,
-                    "Source separation: stereo panorama and mask decomposition...",
-                );
-            }
-            next_report += 1;
+        let is_reached = |&(_, third): &(_, usize)| f + 1 >= num_frames * third / 3;
+        if let Some(((share, stage), _)) = milestones.next_if(is_reached) {
+            report(share, stage);
         }
     }
 

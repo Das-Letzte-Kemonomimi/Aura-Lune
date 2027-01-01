@@ -12,12 +12,12 @@
 
 use super::legacy;
 use super::media::{MediaFile, copy_into_archive, wanted_media};
-use crate::commands::error::{CommandError, ErrorCode};
+use crate::commands::error::CommandError;
 use crate::commands::paths::ensure_readable;
 use crate::fs_util::StagedFile;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{Read, Seek, Write};
 use std::path::Path;
@@ -51,6 +51,15 @@ pub struct InterfacePreferences {
 }
 
 impl InterfacePreferences {
+    /// Drops the preferences of parts that are not among `parts`.
+    pub(super) fn keep_only(&mut self, parts: &BTreeSet<BackupPart>) {
+        if !parts.contains(&BackupPart::Settings) {
+            self.settings.clear();
+        }
+        if !parts.contains(&BackupPart::Sound) {
+            self.sound.clear();
+        }
+    }
     /// Drops everything that cannot be a preference of this app.
     pub fn cleaned(mut self) -> Self {
         for preferences in [&mut self.settings, &mut self.sound] {
@@ -123,10 +132,6 @@ impl Backup {
     }
 }
 
-fn zip_error(e: zip::result::ZipError) -> CommandError {
-    CommandError::new(ErrorCode::Io, format!("ZIP packing error: {e}"))
-}
-
 pub(super) fn damaged(reason: impl std::fmt::Display) -> CommandError {
     CommandError::validation(format!("The backup file is damaged: {reason}"))
 }
@@ -148,7 +153,7 @@ fn write_json<W: Write + Seek>(
         )));
     }
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    zip.start_file(name, options).map_err(zip_error)?;
+    zip.start_file(name, options)?;
     zip.write_all(&json)
         .map_err(|e| CommandError::from(e).context("Failed to write the backup"))
 }
@@ -210,7 +215,7 @@ pub fn write_backup_file(
         copy_into_archive(&mut zip, &media, data_dir)?;
     }
 
-    let file = zip.finish().map_err(zip_error)?;
+    let file = zip.finish()?;
     file.sync_all()
         .map_err(|e| CommandError::from(e).context("Failed to write the backup file"))?;
     let size = file.metadata()?.len();
@@ -275,7 +280,7 @@ impl OpenedBackup {
             .as_mut()?
             .by_name(&media.archive_name())
             .ok()
-            .filter(|entry| entry.is_file())
+            .filter(zip::read::ZipFile::is_file)
     }
 }
 

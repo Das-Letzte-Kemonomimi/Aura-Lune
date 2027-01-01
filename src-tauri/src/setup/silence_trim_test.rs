@@ -6,7 +6,7 @@ use super::*;
 fn trimmed() -> SilenceTrimmer {
     SilenceTrimmer {
         track: Some(("a".to_string(), -60.0)),
-        bounds: Some(SilenceBounds {
+        detection: Detection::Done(SilenceBounds {
             start_ms: 2_000,
             end_ms: Some(50_000),
         }),
@@ -30,7 +30,11 @@ fn a_track_that_starts_over_has_its_silence_skipped_again() {
         !trimmer.overlapped,
         "the crossfade of the pass before is over"
     );
-    assert!(trimmer.bounds.is_some(), "the file is the same one");
+    assert_eq!(
+        trimmer.audible_end_ms(),
+        Some(50_000),
+        "the file is the same one"
+    );
 }
 
 #[test]
@@ -52,5 +56,5 @@ fn another_track_does_not_count_as_starting_over() {
 
     assert!(!trimmer.finished);
     assert_eq!(trimmer.loops_seen, 3);
-    assert!(trimmer.bounds.is_none());
+    assert_eq!(trimmer.audible_end_ms(), None);
 }

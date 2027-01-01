@@ -30,56 +30,44 @@ impl LibraryScanner {
             pending.len()
         );
 
-        let (tx, rx) = mpsc::channel::<RefreshedTags>(SCAN_DB_BATCH_SIZE * 2);
-
-        let producer = run_blocking_worker_pool(
-            pending,
-            |(track_id, path_str)| {
-                let path = Path::new(&path_str);
-                if !path.is_file() {
-                    return None;
-                }
-                let opts = ParseOptions::new()
-                    .read_cover_art(true)
-                    .read_properties(false);
-                let probe = Probe::open(path).ok()?;
-                let tagged_file = probe.options(opts).read().ok()?;
-                let tag = tagged_file
-                    .primary_tag()
-                    .or_else(|| tagged_file.first_tag());
-                Some(RefreshedTags {
-                    track_id,
-                    genre: tag.and_then(|t| join_genres(t.get_strings(ItemKey::Genre))),
-                    year: extract_track_year(tag),
-                    composer: tag.and_then(|t| join_genres(t.get_strings(ItemKey::Composer))),
-                    cover_hash: EmbeddedCover::of(tag).map(|cover| cover.short_hash()),
-                    tag_version: CURRENT_TAG_VERSION,
-                })
-            },
-            tx,
-        );
-
-        let writer = async {
-            // Owned here so that a failed write drops it, which unblocks the tag readers.
-            let mut rx = rx;
+        let (tx, mut rx) = mpsc::channel::<RefreshedTags>(SCAN_DB_BATCH_SIZE * 2);
+        let producer = run_blocking_worker_pool(pending, read_tags, tx, None);
+        // Owns the receiver so that a failed write drops it, which unblocks the tag readers.
+        let writer = async move {
             let mut batch: Vec<RefreshedTags> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
-            let mut total_updated = 0usize;
-            while let Some(update) = rx.recv().await {
-                batch.push(update);
+            let mut updated = 0;
+            while let Some(tags) = rx.recv().await {
+                batch.push(tags);
                 if batch.len() >= SCAN_DB_BATCH_SIZE {
-                    total_updated += db.update_track_tags_batch(&batch).await?;
+                    updated += db.update_track_tags_batch(&batch).await?;
                     batch.clear();
                 }
             }
             if !batch.is_empty() {
-                total_updated += db.update_track_tags_batch(&batch).await?;
+                updated += db.update_track_tags_batch(&batch).await?;
             }
-            Ok::<usize, LibraryError>(total_updated)
+            Ok::<usize, LibraryError>(updated)
         };
-
-        let ((), write_res) = tokio::join!(producer, writer);
-        let updated = write_res?;
-        info!("Refreshed tag metadata for {} library tracks", updated);
+        let updated = tokio::join!(producer, writer).1?;
+        info!("Refreshed tag metadata for {updated} library tracks");
         Ok(updated)
     }
+}
+
+/// `None` when the file is gone or cannot be read: its row keeps the old tags. Blocking.
+fn read_tags((track_id, path): (i64, String)) -> Option<RefreshedTags> {
+    let options = ParseOptions::new()
+        .read_cover_art(true)
+        .read_properties(false);
+    let file = Probe::open(Path::new(&path)).ok()?.options(options);
+    let file = file.read().ok()?;
+    let tag = file.primary_tag().or_else(|| file.first_tag());
+    Some(RefreshedTags {
+        track_id,
+        genre: tag.and_then(|t| join_genres(t.get_strings(ItemKey::Genre))),
+        year: extract_track_year(tag),
+        composer: tag.and_then(|t| join_genres(t.get_strings(ItemKey::Composer))),
+        cover_hash: EmbeddedCover::of(tag).map(|cover| cover.short_hash()),
+        tag_version: CURRENT_TAG_VERSION,
+    })
 }

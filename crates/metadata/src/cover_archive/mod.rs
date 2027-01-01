@@ -15,6 +15,7 @@ use crate::cover_query::{
 use crate::http;
 use crate::musicbrainz::{MusicBrainzClient, ReleaseCandidateDto};
 use crate::net_guard;
+use crate::single_flight::SingleFlightLocks;
 use crate::text::{clean_album_title, clean_artist_name, urlencoding};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -22,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-use tokio::sync::{Mutex, watch};
+use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 use tracing::debug;
 
@@ -53,6 +54,31 @@ pub struct CoverCandidateDto {
     pub tracklist_url: Option<String>,
 }
 
+impl CoverCandidateDto {
+    /// How well the candidate matches the wanted album, 0-100.
+    fn score(&self, album: &str, artist: &str, ctx: &AlbumLookupContext) -> u8 {
+        let candidate = CandidateContext {
+            title: &self.title,
+            artist: &self.artist,
+            year: self.release_year,
+            track_count: self.track_count,
+            release_mbid: self.release_mbid.as_deref(),
+        };
+        cover_query::match_score_with_context(album, artist, ctx, &candidate)
+    }
+}
+
+/// Keeps the first candidate of every picture.
+fn drop_repeated(candidates: &mut Vec<CoverCandidateDto>) {
+    let mut seen_urls = HashSet::new();
+    candidates.retain(|c| seen_urls.insert(c.full_url.clone()));
+}
+
+/// The year a date such as `2006-10-06` starts with.
+fn year_of(date: Option<&str>) -> Option<i64> {
+    date?.get(..4)?.parse().ok()
+}
+
 /// Interactive ladder rungs tried per search, at most.
 const MAX_LADDER_RUNGS: usize = 5;
 /// Number of well-matching candidates after which the ladder stops relaxing the query.
@@ -76,13 +102,6 @@ struct SearchCacheEntry {
     candidates: Vec<CoverCandidateDto>,
 }
 
-fn count_good(candidates: &[CoverCandidateDto]) -> usize {
-    candidates
-        .iter()
-        .filter(|c| c.match_score >= AUTO_ACCEPT_SCORE)
-        .count()
-}
-
 /// Cover Art Archive client that discovers and caches covers locally.
 #[derive(Clone)]
 pub struct CoverArtArchiveClient {
@@ -93,7 +112,7 @@ pub struct CoverArtArchiveClient {
     deezer_base_url: String,
     itunes_base_url: String,
     search_cache: Arc<Mutex<HashMap<String, SearchCacheEntry>>>,
-    in_flight_searches: Arc<std::sync::Mutex<HashMap<String, watch::Sender<bool>>>>,
+    searches: Arc<SingleFlightLocks<String>>,
     /// The counts of all requests, then one more for each
     /// [`CoverArtArchiveClient::counting_own_answers`] that led to this handle.
     requests: Vec<Arc<RequestCounts>>,
@@ -104,22 +123,6 @@ pub struct CoverArtArchiveClient {
 struct RequestCounts {
     sent: AtomicU64,
     answered: AtomicU64,
-}
-
-struct InFlightSearchGuard {
-    key: String,
-    tx: watch::Sender<bool>,
-    map: Arc<std::sync::Mutex<HashMap<String, watch::Sender<bool>>>>,
-}
-
-impl Drop for InFlightSearchGuard {
-    fn drop(&mut self) {
-        {
-            let mut map = self.map.lock().unwrap_or_else(|p| p.into_inner());
-            map.remove(&self.key);
-        }
-        let _ = self.tx.send(true);
-    }
 }
 
 impl CoverArtArchiveClient {
@@ -144,31 +147,10 @@ impl CoverArtArchiveClient {
             cache_dir: cache_dir.as_ref().to_path_buf(),
             deezer_base_url: deezer_base_url.into().trim_end_matches('/').to_string(),
             itunes_base_url: itunes_base_url.into().trim_end_matches('/').to_string(),
-            search_cache: Arc::new(Mutex::new(HashMap::new())),
-            in_flight_searches: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            search_cache: Arc::default(),
+            searches: Arc::default(),
             requests: vec![Arc::default()],
         }
-    }
-
-    /// Searches Deezer and Apple Music (iTunes) for cover candidates, in the style of the
-    /// Poweramp Cover Art Picker. See [`Self::search_cover_candidates_with`].
-    pub async fn search_cover_candidates(
-        &self,
-        album: &str,
-        artist: &str,
-    ) -> Vec<CoverCandidateDto> {
-        self.search_cover_candidates_with(album, artist, None).await
-    }
-
-    /// Searches for cover candidates without extra album verification context.
-    pub async fn search_cover_candidates_with(
-        &self,
-        album: &str,
-        artist: &str,
-        mb: Option<&MusicBrainzClient>,
-    ) -> Vec<CoverCandidateDto> {
-        self.search_cover_candidates_for_album(album, artist, &AlbumLookupContext::default(), mb)
-            .await
     }
 
     /// A handle to the same client, caches included, that counts its own requests, so that
@@ -250,18 +232,19 @@ impl CoverArtArchiveClient {
                 cache.remove(&oldest_key);
             }
         }
+        let cached_at = Instant::now();
         cache.insert(
             key,
             SearchCacheEntry {
-                cached_at: Instant::now(),
+                cached_at,
                 candidates: results,
             },
         );
     }
 
-    /// Searches for cover candidates using album year, track count and sample tracks to
-    /// disambiguate same-name artists and titles. Rung 1 runs first; if needed, remaining ladder
-    /// rungs run concurrently with MusicBrainz/Cover Art Archive discovery.
+    /// Searches Deezer, Apple Music and, with `mb`, the Cover Art Archive for covers of an album,
+    /// best match first. The year, track count and sample tracks in `ctx` tell apart same-name
+    /// artists and titles.
     pub async fn search_cover_candidates_for_album(
         &self,
         album: &str,
@@ -269,11 +252,6 @@ impl CoverArtArchiveClient {
         ctx: &AlbumLookupContext,
         mb: Option<&MusicBrainzClient>,
     ) -> Vec<CoverCandidateDto> {
-        let ladder = cover_query::query_ladder(album, artist);
-        if ladder.is_empty() {
-            return Vec::new();
-        }
-
         let cache_key = format!(
             "{}---{}---{:?}---{:?}---{}---{}",
             cover_query::normalize(&clean_album_title(album)),
@@ -282,132 +260,78 @@ impl CoverArtArchiveClient {
             ctx.track_count,
             ctx.sample_tracks
                 .first()
-                .map(|t| cover_query::normalize(t))
-                .unwrap_or_default(),
+                .map_or_default(|t| cover_query::normalize(t)),
             mb.is_some(),
         );
+        // A second search for the same album waits for the first one and reads its result.
+        let lock = self.searches.get(&cache_key);
+        let _searching = lock.lock().await;
         if let Some(cached) = self.read_search_cache(&cache_key).await {
             debug!("Cover art search cache hit for: '{album}' / '{artist}'");
             return cached;
         }
 
-        // Single-flight: if another caller is already querying the exact same cache key, wait for
-        // its result to populate `search_cache` instead of repeating identical HTTP requests.
-        let _in_flight_guard = loop {
-            let existing = {
-                let mut map = self
-                    .in_flight_searches
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner());
-                if let Some(tx) = map.get(&cache_key) {
-                    Err(tx.subscribe())
-                } else {
-                    let (tx, _rx) = watch::channel(false);
-                    map.insert(cache_key.clone(), tx.clone());
-                    Ok(InFlightSearchGuard {
-                        key: cache_key.clone(),
-                        tx,
-                        map: Arc::clone(&self.in_flight_searches),
-                    })
-                }
-            };
-            match existing {
-                Ok(guard) => {
-                    if let Some(cached) = self.read_search_cache(&cache_key).await {
-                        return cached;
-                    }
-                    break guard;
-                }
-                Err(mut rx) => {
-                    if !*rx.borrow() {
-                        let _ = rx.changed().await;
-                    }
-                    if let Some(cached) = self.read_search_cache(&cache_key).await {
-                        debug!("Cover art search single-flight hit for: '{album}' / '{artist}'");
-                        return cached;
-                    }
-                }
-            }
-        };
-
         let search = self.counting_own_answers();
-        let mut candidates: Vec<CoverCandidateDto> = Vec::new();
-        let mut seen_urls = HashSet::new();
-        let mut add = |found: Vec<CoverCandidateDto>, candidates: &mut Vec<CoverCandidateDto>| {
-            for mut cand in found {
-                if !seen_urls.insert(cand.full_url.clone()) {
-                    continue;
-                }
-                let cand_ctx = CandidateContext {
-                    title: &cand.title,
-                    artist: &cand.artist,
-                    year: cand.release_year,
-                    track_count: cand.track_count,
-                    release_mbid: cand.release_mbid.as_deref(),
-                };
-                cand.match_score =
-                    cover_query::match_score_with_context(album, artist, ctx, &cand_ctx);
-                candidates.push(cand);
-            }
-        };
-
-        // Run strict rung 1 concurrently across Deezer & iTunes first.
-        if let Some(first_rung) = ladder.first() {
-            add(search.query_ladder_rung(first_rung).await, &mut candidates);
+        let mut found = search.query_stores(album, artist, ctx, mb).await;
+        drop_repeated(&mut found);
+        for candidate in &mut found {
+            candidate.match_score = candidate.score(album, artist, ctx);
         }
-
-        let strong_top = candidates
-            .iter()
-            .any(|c| c.match_score >= BACKGROUND_AUTO_ACCEPT_SCORE);
-        if count_good(&candidates) < ENOUGH_GOOD_CANDIDATES && !strong_top {
-            let rest_ladder_fut = async {
-                let mut extra = Vec::new();
-                let mut good = 0;
-                for query in ladder.iter().skip(1).take(MAX_LADDER_RUNGS - 1) {
-                    let found = search.query_ladder_rung(query).await;
-                    good += found
-                        .iter()
-                        .filter(|cand| {
-                            let cand_ctx = CandidateContext {
-                                title: &cand.title,
-                                artist: &cand.artist,
-                                year: cand.release_year,
-                                track_count: cand.track_count,
-                                release_mbid: cand.release_mbid.as_deref(),
-                            };
-                            cover_query::match_score_with_context(album, artist, ctx, &cand_ctx)
-                                >= AUTO_ACCEPT_SCORE
-                        })
-                        .count();
-                    extra.extend(found);
-                    if good >= ENOUGH_GOOD_CANDIDATES {
-                        break;
-                    }
-                }
-                extra
-            };
-
-            let mb_fut = async {
-                if let Some(mb) = mb {
-                    search
-                        .query_musicbrainz_covers_with_context(mb, album, artist, ctx)
-                        .await
-                } else {
-                    Vec::new()
-                }
-            };
-
-            let (ladder_more, mb_more) = tokio::join!(rest_ladder_fut, mb_fut);
-            add(ladder_more, &mut candidates);
-            add(mb_more, &mut candidates);
-        }
-
-        candidates.sort_by_key(|c| std::cmp::Reverse(c.match_score));
+        found.sort_by_key(|c| std::cmp::Reverse(c.match_score));
         // Without an answer nothing is known, so the next search asks the stores again.
         if !search.went_unanswered() {
-            self.write_search_cache(cache_key, candidates.clone()).await;
+            self.write_search_cache(cache_key, found.clone()).await;
         }
-        candidates
+        found
+    }
+
+    /// The strictest query runs first. When it finds too little, the looser ones run together
+    /// with the MusicBrainz and Cover Art Archive lookup.
+    async fn query_stores(
+        &self,
+        album: &str,
+        artist: &str,
+        ctx: &AlbumLookupContext,
+        mb: Option<&MusicBrainzClient>,
+    ) -> Vec<CoverCandidateDto> {
+        let count_at_least = |found: &[CoverCandidateDto], score: u8| {
+            let good = found
+                .iter()
+                .filter(|c| c.score(album, artist, ctx) >= score);
+            good.count()
+        };
+        let ladder = cover_query::query_ladder(album, artist);
+        let Some((strictest, looser)) = ladder.split_first() else {
+            return Vec::new();
+        };
+        let mut found = self.query_ladder_rung(strictest).await;
+        drop_repeated(&mut found);
+        if count_at_least(&found, AUTO_ACCEPT_SCORE) >= ENOUGH_GOOD_CANDIDATES
+            || count_at_least(&found, BACKGROUND_AUTO_ACCEPT_SCORE) > 0
+        {
+            return found;
+        }
+
+        let relaxed = async {
+            let mut more = Vec::new();
+            for query in looser.iter().take(MAX_LADDER_RUNGS - 1) {
+                more.extend(self.query_ladder_rung(query).await);
+                if count_at_least(&more, AUTO_ACCEPT_SCORE) >= ENOUGH_GOOD_CANDIDATES {
+                    break;
+                }
+            }
+            more
+        };
+        let from_releases = async {
+            match mb {
+                Some(mb) => self.query_musicbrainz_covers(mb, album, artist, ctx).await,
+                None => Vec::new(),
+            }
+        };
+        let (relaxed, from_releases) = tokio::join!(relaxed, from_releases);
+        found.extend(relaxed);
+        found.extend(from_releases);
+        found
     }
 
     /// Asks Deezer (strict and loose) and iTunes about one step of the query ladder.
@@ -417,50 +341,17 @@ impl CoverArtArchiveClient {
         let artist = query.artist.as_deref().unwrap_or_default().replace('"', "");
         let artist = artist.trim();
 
-        let deezer_strict = (!artist.is_empty() && !album.is_empty()).then(|| {
-            let q = format!("artist:\"{artist}\" album:\"{album}\"");
-            format!(
-                "{}/search/album?q={}&limit=10",
-                self.deezer_base_url,
-                urlencoding::encode(&q)
-            )
-        });
-        let loose = format!("{artist} {album}").trim().to_string();
-        let deezer_loose = (!loose.is_empty()).then(|| {
-            format!(
-                "{}/search/album?q={}&limit=10",
-                self.deezer_base_url,
-                urlencoding::encode(&loose)
-            )
-        });
-        let itunes_term = format!("{album} {artist}").trim().to_string();
-        let itunes = (!itunes_term.is_empty()).then(|| {
-            format!(
-                "{}/search?term={}&entity=album&limit=8",
-                self.itunes_base_url,
-                urlencoding::encode(&itunes_term)
-            )
-        });
-
+        let strict = if artist.is_empty() || album.is_empty() {
+            String::new()
+        } else {
+            format!("artist:\"{artist}\" album:\"{album}\"")
+        };
+        let loose = format!("{artist} {album}");
+        let itunes_term = format!("{album} {artist}");
         let (strict, itunes, loose) = tokio::join!(
-            async {
-                match &deezer_strict {
-                    Some(url) => self.query_deezer(url, album, artist).await,
-                    None => Vec::new(),
-                }
-            },
-            async {
-                match &itunes {
-                    Some(url) => self.query_itunes(url, album, artist).await,
-                    None => Vec::new(),
-                }
-            },
-            async {
-                match &deezer_loose {
-                    Some(url) => self.query_deezer(url, album, artist).await,
-                    None => Vec::new(),
-                }
-            }
+            self.query_deezer(&strict, album, artist),
+            self.query_itunes(&itunes_term, album, artist),
+            self.query_deezer(loose.trim(), album, artist),
         );
         strict.into_iter().chain(itunes).chain(loose).collect()
     }
