@@ -271,6 +271,7 @@ pub fn run() {
             ytdlp_enqueue,
             ytdlp_enqueue_provider_items,
             ytdlp_cancel,
+            ytdlp_retry,
             ytdlp_list_jobs,
             ytdlp_clear_finished,
             update_download_covers,

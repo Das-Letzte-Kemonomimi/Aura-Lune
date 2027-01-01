@@ -102,16 +102,20 @@ describe('useDownloadsManager', () => {
     });
   });
 
-  it('retries a list with the same limit and chosen songs', async () => {
+  it('a retried job goes back to waiting in its own place in the list', async () => {
+    const failed = makeJob({ id: 'ytdlp-7', state: 'Failed', completed_at_ms: 1 });
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'ytdlp_list_jobs') return [failed];
+      if (cmd === 'ytdlp_retry') return makeJob({ id: 'ytdlp-7', state: 'Pending' });
+      return undefined;
+    });
     const { result } = renderHook(() => useDownloadsManager(ACTIONS));
+    await act(async () => {});
 
-    await act(async () => {
-      await result.current.retryJob(makeJob({ is_playlist: true, max_items: 5, selected_indices: [1, 3] }));
-    });
+    await act(async () => result.current.retryJob(failed));
 
-    expect(invokeMock).toHaveBeenCalledWith('ytdlp_enqueue', {
-      request: expect.objectContaining({ max_items: 5, selected_indices: [1, 3] }),
-    });
+    expect(invokeMock).toHaveBeenCalledWith('ytdlp_retry', { jobId: 'ytdlp-7' });
+    expect(downloadJobsStore.get().map((job) => [job.id, job.state])).toEqual([['ytdlp-7', 'Pending']]);
   });
 
   describe('when the link changes during a check', () => {

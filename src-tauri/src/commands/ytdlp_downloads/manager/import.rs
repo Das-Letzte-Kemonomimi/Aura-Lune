@@ -425,6 +425,11 @@ impl YtDlpDownloadManager {
                     item.error = Some(reason);
                 }
             }
+            let is_new = |item: &YtDlpJobItemDto| {
+                let path = item.file_path.as_ref();
+                path.is_none_or(|path| !job.kept_files.contains(path))
+            };
+            let finished = finished.filter(is_new);
             job.recount();
             (finished, job.dto.clone())
         });

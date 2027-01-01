@@ -363,6 +363,23 @@ describe('usePlaybackController', () => {
     expect(mockInvoke).toHaveBeenLastCalledWith('set_volume', { volume: 0.35, smooth: true, fadeMs: 15 });
   });
 
+  it('a second press of mute during the glide restores the level from before the first', async () => {
+    const { result } = setupHook({ instantVolume: false });
+    await act(async () => {});
+    act(() => result.current.handleVolumeChange(0.6));
+
+    act(() => result.current.handleToggleMute());
+    act(() => vi.advanceTimersByTime(60));
+    const halfway = livePlayback.getSnapshot().volume;
+    expect(halfway).toBeGreaterThan(0);
+    expect(halfway).toBeLessThan(0.6);
+    act(() => result.current.handleToggleMute());
+    act(() => vi.advanceTimersByTime(200));
+
+    expect(livePlayback.getSnapshot().volume).toBe(0.6);
+    expect(mockInvoke).toHaveBeenLastCalledWith('set_volume', { volume: 0.6, smooth: true, fadeMs: 120 });
+  });
+
   it('handleToggleMute mutes and restores last non-zero volume', async () => {
     const { result, rerender } = renderHook(
       (props: Partial<UsePlaybackControllerOptions>) =>

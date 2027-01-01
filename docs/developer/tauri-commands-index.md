@@ -4,7 +4,7 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 349
+- **Registered commands:** 350
 - **Command modules:** 68
 - **Events:** 24 (1 built-in Tauri)
 
@@ -458,7 +458,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `get_status` | async | 4 | Returns the last status computed by the playback ticker (a cheap snapshot copy). |
 | `load_file` | async | 3 | Returns `false` when another file was opened since. |
 | `pause` | async | 3 | — |
-| `play` | async | 6 | — |
+| `play` | async | 7 | — |
 | `play_pause` | async | 1 | Plays or pauses, as the play/pause key of a keyboard does. |
 | `seek` | async | 2 | — |
 | `set_section_loop` | async | 1 | Tells the engine that an A-B loop is set on the current track, so it does not move on to the next one before the loop jumps back. |
@@ -721,6 +721,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `ytdlp_enqueue_provider_items` | async | 1 | — |
 | `ytdlp_list_jobs` | async | 1 | — |
 | `ytdlp_probe_url` | async | 1 | — |
+| `ytdlp_retry` | async | 1 | — |
 
 ### `src-tauri/src/commands/ytdlp_downloads/release_covers.rs`
 

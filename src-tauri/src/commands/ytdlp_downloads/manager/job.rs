@@ -4,10 +4,13 @@ use super::*;
 
 const MAX_STDERR_LINES: usize = 40;
 
+/// What yt-dlp's errors say when YouTube hands out an address and then refuses it.
+pub(super) const REFUSED: &str = "HTTP Error 403";
+
 /// What one run of yt-dlp wrote to stderr.
 #[derive(Default)]
 pub(super) struct StderrLog {
-    /// The last lines, for the message of a job that got nothing.
+    /// The last different lines, for the message of a job that got nothing.
     tail: VecDeque<String>,
     /// The `ERROR:` lines that name a video. Kept apart, so warnings cannot push them out.
     by_video: Vec<(String, String)>,
@@ -33,6 +36,10 @@ impl StderrLog {
             }
             _ => {}
         }
+        // A list can fail with the same words for every song.
+        if self.tail.iter().any(|known| known == line) {
+            return;
+        }
         if self.tail.len() >= MAX_STDERR_LINES {
             self.tail.pop_front();
         }
@@ -41,6 +48,12 @@ impl StderrLog {
 
     pub(super) fn detail(&self) -> String {
         Vec::from_iter(self.tail.iter().map(String::as_str)).join(" | ")
+    }
+
+    /// Whether the site refused a song that it had just given an address for.
+    pub(super) fn has_refusal(&self) -> bool {
+        let named = self.by_video.iter().map(|(_, message)| message);
+        named.chain(&self.unnamed).any(|m| m.contains(REFUSED))
     }
 
     /// yt-dlp's reason for one song. A job of a single song owns every error; in a list, an
@@ -79,6 +92,10 @@ pub(super) struct JobRecord {
     listed_entries: Option<usize>,
     /// How often the list named a song it had already delivered: one item, but counted again.
     repeated_items: usize,
+    /// How many items the job has ever had, which numbers the next one.
+    numbered_items: usize,
+    /// The files that were there before the user's retry. They were played or queued back then.
+    pub(super) kept_files: Vec<String>,
     pub(super) cancel_tx: watch::Sender<bool>,
 }
 
@@ -126,6 +143,8 @@ impl JobRecord {
             selected => (Vec::new(), selected),
         };
         Self {
+            numbered_items: items.len(),
+            kept_files: Vec::new(),
             dto: YtDlpJobDto {
                 id,
                 title: title.to_string(),
@@ -168,6 +187,60 @@ impl JobRecord {
         job.speed_bytes_per_sec = None;
         job.eta_seconds = None;
         job.completed_at_ms = Some(unix_millis());
+    }
+
+    /// Puts a job that has ended back in the queue. The songs of a YouTube list that are still on
+    /// disk stay; those of other sites come again, as two of them may share an id. Blocking.
+    pub(super) fn restart(&mut self) {
+        let is_list = self.dto.is_playlist;
+        let can_skip = is_list && is_youtube_url(&self.dto.url);
+        let on_disk = |item: &YtDlpJobItemDto| {
+            let path = item.file_path.as_ref().filter(|_| is_completed(item));
+            path.is_some_and(|path| Path::new(path).exists())
+        };
+        let files = self.dto.items.iter().filter(|item| on_disk(item));
+        let files = files.filter_map(|item| item.file_path.clone());
+        self.kept_files.extend(files);
+        self.kept_files.retain(|path| Path::new(path).exists());
+
+        let skips = |item: &YtDlpJobItemDto| can_skip && item.external_id.is_some();
+        self.dto.items.retain(|item| skips(item) && on_disk(item));
+        if self.dto.items.is_empty() {
+            self.repeated_items = 0;
+        }
+        if !is_list {
+            self.add_item(self.dto.title.clone());
+        }
+        let job = &mut self.dto;
+        job.state = DownloadJobState::Pending;
+        job.percent = 0.0;
+        job.error = None;
+        job.completed_at_ms = None;
+        self.cancel_tx = watch::channel(false).0;
+        self.recount();
+    }
+
+    fn add_item(&mut self, title: String) -> &mut YtDlpJobItemDto {
+        self.numbered_items += 1;
+        let item = new_item(&self.dto.id, self.numbered_items, title);
+        self.dto.items.push_mut(item)
+    }
+
+    /// The ids of the songs a further run of a YouTube list can leave out.
+    pub(super) fn delivered_ids(&self) -> Vec<String> {
+        if !self.dto.is_playlist || !is_youtube_url(&self.dto.url) {
+            return Vec::new();
+        }
+        let done = self.dto.items.iter().filter(|item| is_completed(item));
+        done.filter_map(|item| item.external_id.clone()).collect()
+    }
+
+    /// The "max items" less what yt-dlp has counted towards it.
+    pub(super) fn remaining_limit(&self) -> Option<u32> {
+        let max = self.limit()?;
+        let done = self.dto.items.iter().filter(|item| is_completed(item));
+        let used = done.count() + self.repeated_items;
+        Some(max.saturating_sub(used).max(1) as u32)
     }
 
     pub(super) fn has_song(&self) -> bool {
@@ -381,13 +454,13 @@ impl JobRecord {
             return 0;
         }
 
-        let number = job.items.len() + 1;
-        let title = title.map_or_else(|| format!("Track {number}"), str::to_string);
-        job.items.push(YtDlpJobItemDto {
-            external_id: video_id.map(str::to_string),
-            state: DownloadJobState::Downloading,
-            ..new_item(&job.id, number, title)
-        });
-        number - 1
+        let title = match title {
+            Some(title) => title.to_string(),
+            None => format!("Track {}", job.items.len() + 1),
+        };
+        let item = self.add_item(title);
+        item.external_id = video_id.map(str::to_string);
+        item.state = DownloadJobState::Downloading;
+        self.dto.items.len() - 1
     }
 }
