@@ -143,7 +143,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({ loc, config, onC
       />
 
       <OptionCard orientation="row" pressed={isGuestInUse} className="justify-start" onClick={() => void config.switchToGuestMode()}>
-        <Users size={18} className="shrink-0 text-fg-muted" />
+        <Users size={20} className="shrink-0 text-fg-muted" />
         <span>
           <span className="block text-sm font-semibold">{copy.guestModeTitle}</span>
           <span className="block text-xs text-fg-muted">{isGuestInUse ? copy.guestModeInUse : copy.guestModeSwitchDesc}</span>
@@ -178,7 +178,7 @@ function ProviderHeader({ copy, provider, isFormOpen, isSubmitting, onToggleForm
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
         <IconTile size="sm" tone="neutral">
-          {selfHosted ? <HardDrive size={18} /> : <Globe size={18} />}
+          {selfHosted ? <HardDrive size={20} /> : <Globe size={20} />}
         </IconTile>
         <div className="min-w-0">
           <h4 className="text-sm font-bold text-fg">{provider.display_name}</h4>

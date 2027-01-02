@@ -49,7 +49,7 @@ function PreviewRow({ item, loc }: { item: RenamePreviewItem; loc: Translations 
       <span className="truncate font-mono text-fg-muted" title={item.old_path}>
         {basenameOf(item.old_path)}
       </span>
-      <ArrowRight size={13} className="text-fg-muted" />
+      <ArrowRight size={16} className="text-fg-muted" />
       {item.is_valid ? (
         <>
           <span

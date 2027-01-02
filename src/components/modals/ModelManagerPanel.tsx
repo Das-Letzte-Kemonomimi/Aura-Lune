@@ -30,7 +30,7 @@ export function ModelManagerPanel({ currentLang }: { currentLang: Language }) {
       {capabilities && (
         <Card padding="sm">
           <SectionHeader
-            icon={<Zap size={18} />}
+            icon={<Zap size={20} />}
             tone={capabilities.gpu_available ? 'green' : 'amber'}
             title={
               <span className="flex items-center gap-2">

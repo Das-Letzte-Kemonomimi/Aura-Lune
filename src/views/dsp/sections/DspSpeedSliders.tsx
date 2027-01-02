@@ -23,7 +23,7 @@ function KeyReadout({ loc, dspCombination, known, unknown }: ReadoutProps) {
   const { totalKey, totalPitchSemitones } = dspCombination;
   return (
     <span className={totalKey ? undefined : 'text-fg-muted'}>
-      <Target size={12} className="icon-inline mr-1" />
+      <Target size={16} className="icon-inline mr-1" />
       {loc.dsp.keyLabel}:{' '}
       {totalKey ? (
         <>
@@ -44,7 +44,7 @@ function TempoReadout({ loc, dspCombination, known, unknown }: ReadoutProps) {
   const { totalBpm, totalSpeedRatio } = dspCombination;
   return (
     <span className={totalBpm ? undefined : 'text-fg-muted'}>
-      <Zap size={12} className="icon-inline mr-1" />
+      <Zap size={16} className="icon-inline mr-1" />
       {loc.dsp.tempoShort}:{' '}
       {totalBpm ? (
         <>

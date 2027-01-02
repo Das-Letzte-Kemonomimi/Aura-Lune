@@ -73,7 +73,7 @@ function BookmarkRow({ bookmark, loc, onSeek, onSetAsLoop, onRename, onDelete, e
         <>
           <CardOpenButton label={loc.trackBookmarks.seekAndPlay} onClick={onSeek} />
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <Play size={14} aria-hidden="true" className="shrink-0 text-fg-muted" />
+            <Play size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-fg">{bookmark.name}</div>
               <div className="font-mono text-xs text-accent-amber">{formatTimeMs(bookmark.position_ms)}</div>

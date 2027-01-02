@@ -29,3 +29,26 @@ it.each(Object.entries(icons))('%s is exported under its own name and draws some
   expect(container.querySelector('svg')?.getAttribute('data-icon')).toBe(name);
   expect(container.querySelectorAll('path').length).toBeGreaterThan(0);
 });
+
+/** Where the long horizontal and vertical lines of a path lie: `[axis, position]`. */
+function straightLines(d: string): string[] {
+  const lines: string[] = [];
+  let x = 0;
+  let y = 0;
+  for (const [, command, args] of d.matchAll(/([A-Z])([^A-Z]*)/g)) {
+    const n = (args?.match(/-?(?:\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
+    const [fromX, fromY] = [x, y];
+    if (command === 'H') x = n[0] ?? x;
+    else if (command === 'V') y = n[0] ?? y;
+    else if (command !== 'Z') [x = x, y = y] = n.slice(-2);
+    if (command === 'H' && Math.abs(x - fromX) >= 3) lines.push(`y ${y}`);
+    if (command === 'V' && Math.abs(y - fromY) >= 3) lines.push(`x ${x}`);
+  }
+  return lines;
+}
+
+it.each(Object.entries(icons))('%s keeps its straight lines on whole pixels at 16 px', (_name, Glyph) => {
+  const { container } = render(<Glyph />);
+  const line = container.querySelector('path:not([stroke="none"])')?.getAttribute('d') ?? '';
+  expect(straightLines(line).filter((at) => Number(at.slice(2)) % 1.5 !== 0)).toEqual([]);
+});

@@ -113,7 +113,7 @@ export function SearchableSelect<V extends string | number>({
             ref={searchRef}
             size="sm"
             autoFocus
-            icon={<Search size={14} />}
+            icon={<Search size={16} />}
             aria-label={searchLabel}
             placeholder={searchLabel}
             value={query}

@@ -51,7 +51,7 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
           <span className="text-center">#</span>
           <span>{loc.library.sortTitle}</span>
           {showAlbum && <span className="hidden @2xl:block">{loc.library.sortAlbum}</span>}
-          <Clock size={14} className="justify-self-end" />
+          <Clock size={16} className="justify-self-end" />
         </div>
 
         <ol className="flex flex-col gap-0.5 pt-1.5">

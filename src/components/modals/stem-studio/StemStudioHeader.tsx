@@ -46,8 +46,8 @@ export function StemStudioHeader({ titleId, studio, isPlaying, onClose, t }: Ste
             value={studio.isOriginalMode ? 'original' : 'stems'}
             onChange={(source) => void (source === 'original' ? studio.switchToOriginal() : studio.switchToStems(isPlaying))}
             items={[
-              { value: 'original', icon: <Music size={14} />, label: t.stems.originalMaster },
-              { value: 'stems', icon: <Sliders size={14} />, label: t.stems.liveStemMix, ariaLabel: t.stems.switchToStemsTooltip },
+              { value: 'original', icon: <Music size={16} />, label: t.stems.originalMaster },
+              { value: 'stems', icon: <Sliders size={16} />, label: t.stems.liveStemMix, ariaLabel: t.stems.switchToStemsTooltip },
             ]}
           />
 

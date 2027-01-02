@@ -33,20 +33,20 @@ const TAB_KEYWORDS: Record<SettingsTab, string> = {
 };
 
 const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
-  general: <Settings size={15} />,
-  appearance: <Palette size={15} />,
-  player: <Disc3 size={15} />,
-  shortcuts: <Keyboard size={15} />,
-  playback: <Play size={15} />,
-  audio: <Speaker size={15} />,
-  engine: <Cpu size={15} />,
-  library: <Music size={15} />,
-  integrations: <Plug size={15} />,
-  providers: <Globe size={15} />,
-  data: <Save size={15} />,
-  tools: <Wrench size={15} />,
-  updates: <Download size={15} />,
-  about: <Info size={15} />,
+  general: <Settings size={16} />,
+  appearance: <Palette size={16} />,
+  player: <Disc3 size={16} />,
+  shortcuts: <Keyboard size={16} />,
+  playback: <Play size={16} />,
+  audio: <Speaker size={16} />,
+  engine: <Cpu size={16} />,
+  library: <Music size={16} />,
+  integrations: <Plug size={16} />,
+  providers: <Globe size={16} />,
+  data: <Save size={16} />,
+  tools: <Wrench size={16} />,
+  updates: <Download size={16} />,
+  about: <Info size={16} />,
 };
 
 const TAB_PANEL_ID = 'settings-panel';
@@ -161,7 +161,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     setSearchQuery('');
                   }
                 }}
-                icon={<Search size={14} />}
+                icon={<Search size={16} />}
                 placeholder={loc.facetsFilter.search}
                 aria-label={loc.facetsFilter.search}
                 endAction={

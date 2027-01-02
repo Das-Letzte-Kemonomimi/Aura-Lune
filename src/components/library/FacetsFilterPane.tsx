@@ -94,7 +94,7 @@ function FacetColumn({ def, counts, selected, allLabel, onSelect }: {
       <div className="p-1.5">
         <TextField
           size="sm"
-          icon={<Search size={12} />}
+          icon={<Search size={16} />}
           aria-label={def.searchPlaceholder}
           placeholder={def.searchPlaceholder}
           value={search}

@@ -57,7 +57,7 @@ export function VuMeterWidget({ volume = 1, isPlaying }: VuMeterWidgetProps) {
     >
       <div className="flex items-center justify-between gap-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Gauge size={13} />
+          <Gauge size={16} />
           <span className="text-xs font-extrabold whitespace-nowrap text-fg">
             VU meter
           </span>

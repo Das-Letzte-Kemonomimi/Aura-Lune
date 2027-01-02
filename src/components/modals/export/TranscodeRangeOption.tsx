@@ -188,14 +188,14 @@ export function TranscodeRangeOption(props: ExportFormProps) {
           {/* Range summary and validation */}
           {isBackwards ? (
             <div role="alert" className="flex items-center gap-1.5 text-xs font-semibold text-accent-red">
-              <AlertTriangle size={14} />
+              <AlertTriangle size={16} />
               <span>{loc.settings.transcodeEndMustBeGreater}</span>
             </div>
           ) : (
             <div
               className={cn('flex items-center gap-1.5 font-mono text-xs', endMs !== null ? 'text-accent-cyan' : 'text-fg-muted')}
             >
-              <Scissors size={14} />
+              <Scissors size={16} />
               <span>
                 {endMs !== null
                   ? fmt(

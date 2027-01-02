@@ -65,7 +65,7 @@ export function PlaylistPicker({ trackIds, playlists, albums, onSelectPlaylist, 
 
       {playlists.length > 6 && (
         <TextField
-          icon={<Search size={15} />}
+          icon={<Search size={16} />}
           aria-label={loc.playlists.searchPlaylists}
           placeholder={loc.playlists.searchPlaylists}
           value={search}
@@ -105,7 +105,7 @@ export function PlaylistPicker({ trackIds, playlists, albums, onSelectPlaylist, 
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
-                  {pl.pinned && <Pin size={12} className="shrink-0 text-accent-amber" />}
+                  {pl.pinned && <Pin size={16} className="shrink-0 text-accent-amber" />}
                   <span className="truncate text-sm font-semibold text-fg">{pl.name}</span>
                 </span>
                 <span className="block text-xs text-fg-muted tabular-nums">

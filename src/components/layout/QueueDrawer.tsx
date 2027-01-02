@@ -238,7 +238,7 @@ function QueueDrawerList({
             >
               <CoverImage
                 src={meta.cover}
-                fallback={<Disc size={18} className="text-fg-muted" />}
+                fallback={<Disc size={20} className="text-fg-muted" />}
                 loading="lazy"
                 draggable={false}
                 className="absolute inset-0 size-full object-cover"

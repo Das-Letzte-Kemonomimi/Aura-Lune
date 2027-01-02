@@ -35,8 +35,8 @@ function Delta({ recap, loc, format, utcOffsetMin }: SectionProps & { utcOffsetM
   return (
     <p className="flex items-center gap-2 text-ui text-fg-secondary">
       <Badge tone={percent > 0 ? 'green' : 'neutral'} size="md" className="tabular-nums" role="img" aria-label={sentence}>
-        {percent > 0 && <ChevronUp size={13} aria-hidden="true" />}
-        {percent < 0 && <ChevronDown size={13} aria-hidden="true" />}
+        {percent > 0 && <ChevronUp size={16} aria-hidden="true" />}
+        {percent < 0 && <ChevronDown size={16} aria-hidden="true" />}
         {percent === 0 ? '=' : `${format.number(Math.abs(percent))}%`}
       </Badge>
       {fmt(loc.stats.vsPeriod, period)}
@@ -160,7 +160,7 @@ export const OverviewTab = React.memo(function OverviewTab({ utcOffsetMin, perso
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {personas.map((persona) => (
                   <Badge key={persona.key} size="md">
-                    <persona.icon size={14} aria-hidden="true" />
+                    <persona.icon size={16} aria-hidden="true" />
                     {personaTitle(loc, persona.key)} · {personaValue(persona, format)}
                   </Badge>
                 ))}

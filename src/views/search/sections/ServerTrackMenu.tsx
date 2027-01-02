@@ -152,7 +152,7 @@ function ServerTrackPanel({ loc, track, index, playlist, onClose }: ServerTrackM
 
       {addedTo && (
         <div role="status" className="flex items-center gap-1.5 px-3 py-1 text-xs text-accent-green">
-          <Check size={14} />
+          <Check size={16} />
           <span className="truncate">{fmt(s.added, addedTo)}</span>
         </div>
       )}

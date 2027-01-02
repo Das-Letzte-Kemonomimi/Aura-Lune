@@ -73,7 +73,7 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
     <Card>
       <div className="mb-2 flex items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-ui font-semibold text-fg">
-          <Check size={14} className="text-accent-green" />
+          <Check size={16} className="text-accent-green" />
           {fmt(title, String(summary.tracks_checked))}
         </p>
         <IconButton size="sm" label={loc.common.close} onClick={dismissLibraryRefreshSummary}>

@@ -113,13 +113,13 @@ export function CreateStemProjectModal({ onClose, track, onProjectCreated, curre
               <div className="flex flex-wrap gap-1.5">
                 {resultingStems.map((stem) => (
                   <Badge size="md" key={stem} className="gap-1.5">
-                    <Music size={12} />
+                    <Music size={16} />
                     {stem}
                   </Badge>
                 ))}
               </div>
               <p className="mt-2 flex items-center gap-2 text-xs text-fg-muted">
-                <HardDrive size={14} />
+                <HardDrive size={16} />
                 {fmt(t.stems.diskSpace, Math.round(resultingStems.length * 8.5))}
               </p>
             </div>

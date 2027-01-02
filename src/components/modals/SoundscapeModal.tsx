@@ -14,11 +14,11 @@ import { Button, Card, IconButton, IconTile, ModalBody, ModalHeader, ModalShell,
 type Channel = keyof Omit<SoundscapeVolumes, 'master'>;
 
 const CHANNELS = [
-  { key: 'rain', label: 'channelRain', desc: 'channelRainDesc', icon: <CloudRain size={18} /> },
-  { key: 'vinyl', label: 'channelVinyl', desc: 'channelVinylDesc', icon: <Disc size={18} /> },
-  { key: 'campfire', label: 'channelCampfire', desc: 'channelCampfireDesc', icon: <Flame size={18} /> },
-  { key: 'wind_chimes', label: 'channelWind', desc: 'channelWindDesc', icon: <Wind size={18} /> },
-  { key: 'cafe_brown', label: 'channelCafe', desc: 'channelCafeDesc', icon: <Coffee size={18} /> },
+  { key: 'rain', label: 'channelRain', desc: 'channelRainDesc', icon: <CloudRain size={20} /> },
+  { key: 'vinyl', label: 'channelVinyl', desc: 'channelVinylDesc', icon: <Disc size={20} /> },
+  { key: 'campfire', label: 'channelCampfire', desc: 'channelCampfireDesc', icon: <Flame size={20} /> },
+  { key: 'wind_chimes', label: 'channelWind', desc: 'channelWindDesc', icon: <Wind size={20} /> },
+  { key: 'cafe_brown', label: 'channelCafe', desc: 'channelCafeDesc', icon: <Coffee size={20} /> },
 ] as const satisfies readonly {
   key: Channel;
   label: keyof Translations['soundscape'];
