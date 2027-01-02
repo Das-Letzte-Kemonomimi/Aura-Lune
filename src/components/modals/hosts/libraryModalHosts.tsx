@@ -211,13 +211,12 @@ export function DownloadHubModalHost() {
 export function DuplicateFinderModalHost() {
   const { language } = usePreferencesState();
   const { setIsDuplicateFinderOpen } = useModalActions();
-  const { loadLibrary, handleLoadAndPlay } = useLibraryActions();
+  const { handleLoadAndPlay } = useLibraryActions();
 
   return (
     <DuplicateFinderModal
       onClose={() => setIsDuplicateFinderOpen(false)}
       onPlayTrack={(path) => void handleLoadAndPlay(path)}
-      onLibraryChanged={loadLibrary}
       currentLang={language}
     />
   );

@@ -11,6 +11,7 @@ pub mod dialogs;
 pub mod discovery;
 pub mod downloads;
 pub mod dsp;
+pub mod duplicates;
 pub mod error;
 pub mod export;
 pub mod fonts;

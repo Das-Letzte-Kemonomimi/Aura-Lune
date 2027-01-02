@@ -25,6 +25,7 @@ use storage::Database;
 use tracing::{info, warn};
 
 pub use changed_paths::refresh_changed_paths;
+pub(crate) use duplicates::{Buckets, MERGES_PER_TRANSACTION, bucket_key, present_buckets};
 pub use progress::*;
 pub use scan::{LibraryScan, scan_into_library};
 

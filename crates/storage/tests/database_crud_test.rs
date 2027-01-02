@@ -71,7 +71,7 @@ async fn test_track_metadata_update() {
 }
 
 #[tokio::test]
-async fn test_duplicate_tracks_detection_and_path_update() {
+async fn a_renamed_copy_keeps_its_row() {
     let db = setup_test_db().await;
     let album_id = db
         .upsert_album("Your Name.", "RADWIMPS", Some(2016), None, None)
@@ -121,22 +121,14 @@ async fn test_duplicate_tracks_detection_and_path_update() {
     let _t1_id = db.upsert_track(&track1).await.unwrap();
     let dup_id = db.upsert_track(&track2).await.unwrap();
 
-    let duplicates = db.find_duplicate_tracks().await.unwrap();
-    assert_eq!(duplicates.len(), 1);
-    assert_eq!(duplicates[0].count, 2);
-    assert_eq!(duplicates[0].tracks.len(), 2);
-
-    // Path update test (file renamer)
     db.update_track_path(dup_id, "/music/RADWIMPS - Sparkle.mp3")
         .await
         .unwrap();
     let moved_track = db.get_track_by_id(dup_id).await.unwrap().unwrap();
     assert_eq!(moved_track.path, "/music/RADWIMPS - Sparkle.mp3");
 
-    // Duplicate removal test
     db.delete_track(dup_id).await.unwrap();
-    let remaining_dups = db.find_duplicate_tracks().await.unwrap();
-    assert!(remaining_dups.is_empty());
+    assert!(db.get_track_by_id(dup_id).await.unwrap().is_none());
 }
 
 #[tokio::test]

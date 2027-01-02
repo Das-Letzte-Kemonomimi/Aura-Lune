@@ -83,6 +83,11 @@ impl AudioEngine {
         self.queue.lock_safe().replace_waiting_items(by_uri)
     }
 
+    /// See [`PlaybackQueue::relink_tracks`].
+    pub fn relink_tracks(&self, by_uri: &HashMap<String, i64>) -> bool {
+        self.queue.lock_safe().relink_tracks(by_uri)
+    }
+
     /// Sets or adds the current active track to the queue.
     pub fn set_active_item(&self, item: QueueItem) {
         self.queue.lock_safe().set_active_item(item);

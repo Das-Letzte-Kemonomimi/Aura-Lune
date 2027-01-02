@@ -1,8 +1,8 @@
 //! Lists, counts and single records.
 
 use crate::sql_helpers::{SELECT_TRACK_WITH_ALBUM, own_cover_sql, track_with_album_from_row};
-use crate::{AlbumRecord, Database, DuplicateGroup, StorageError, TrackRecord, TrackScanEntry};
-use sqlx::{FromRow, Row};
+use crate::{AlbumRecord, Database, StorageError, TrackRecord, TrackScanEntry};
+use sqlx::Row;
 use std::collections::HashMap;
 
 impl Database {
@@ -192,50 +192,5 @@ impl Database {
         .fetch_optional(&self.pool)
         .await?;
         Ok(row)
-    }
-
-    /// Finds groups of potential duplicate tracks in the library by normalised title and artist.
-    pub async fn find_duplicate_tracks(&self) -> Result<Vec<DuplicateGroup>, StorageError> {
-        // One query instead of a separate query per duplicate group (N+1).
-        // SQLite computes the group key (LOWER/TRIM), so grouping matches the HAVING exactly.
-        let rows = sqlx::query(
-            r#"
-            WITH dups AS (
-                SELECT LOWER(TRIM(title)) AS nt, LOWER(TRIM(artist)) AS na, COUNT(*) AS cnt
-                FROM tracks
-                WHERE title != '' AND artist != ''
-                GROUP BY LOWER(TRIM(title)), LOWER(TRIM(artist))
-                HAVING cnt > 1
-            )
-            SELECT t.*, d.nt AS dup_title, d.na AS dup_artist
-            FROM tracks t
-            JOIN dups d ON LOWER(TRIM(t.title)) = d.nt AND LOWER(TRIM(t.artist)) = d.na
-            ORDER BY d.cnt DESC, d.nt ASC, d.na ASC,
-                     t.format ASC, t.bit_depth DESC, t.sample_rate DESC, t.file_size DESC;
-            "#,
-        )
-        .fetch_all(&self.pool)
-        .await?;
-
-        let mut groups: Vec<DuplicateGroup> = Vec::new();
-        let mut current_key: Option<(String, String)> = None;
-        for row in rows {
-            let key: (String, String) = (row.get("dup_title"), row.get("dup_artist"));
-            let track = TrackRecord::from_row(&row)?;
-            if current_key.as_ref() != Some(&key) {
-                groups.push(DuplicateGroup {
-                    key: format!("{} — {}", track.artist, track.title),
-                    count: 0,
-                    tracks: Vec::new(),
-                });
-                current_key = Some(key);
-            }
-            if let Some(group) = groups.last_mut() {
-                group.count += 1;
-                group.tracks.push(track);
-            }
-        }
-
-        Ok(groups)
     }
 }

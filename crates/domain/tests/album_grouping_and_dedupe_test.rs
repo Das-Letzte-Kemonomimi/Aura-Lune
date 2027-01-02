@@ -4,8 +4,8 @@ use domain::album_grouping::{
 };
 use domain::artist_credit::{artist_match_key, primary_artist_name};
 use domain::library_dedupe::{
-    DedupeFacts, KeeperFacts, MissingKind, classify_missing, is_identical, is_relink_match,
-    missing_anchor, pick_keeper,
+    DedupeFacts, DuplicateKind, KeeperFacts, MissingKind, classify_missing, is_identical,
+    is_relink_match, missing_anchor, pick_keeper, sort_duplicates,
 };
 use std::path::{Path, PathBuf};
 
@@ -253,7 +253,94 @@ fn test_pick_keeper_order() {
         1,
         "lower id wins a full tie"
     );
+    assert_eq!(
+        pick_keeper(&[
+            KeeperFacts {
+                sample_rate: 48_000,
+                ..keeper(1, true, Some(16), "MP3", 9)
+            },
+            keeper(2, true, Some(16), "FLAC", 1)
+        ]),
+        1,
+        "lossless before a higher sample rate"
+    );
     assert_eq!(pick_keeper(&[]), 0);
+}
+
+fn on_album(facts: DedupeFacts, album: &str) -> DedupeFacts {
+    DedupeFacts {
+        album_key: album.into(),
+        ..facts
+    }
+}
+
+fn as_mp3(facts: DedupeFacts) -> DedupeFacts {
+    DedupeFacts {
+        format: "MP3".into(),
+        ..facts
+    }
+}
+
+/// The kinds and sorted members of the sets.
+fn sorted(rows: &[DedupeFacts]) -> Vec<(DuplicateKind, Vec<usize>)> {
+    sort_duplicates(rows)
+        .into_iter()
+        .map(|mut set| {
+            set.members.sort_unstable();
+            (set.kind, set.members)
+        })
+        .collect()
+}
+
+#[test]
+fn copies_are_sorted_by_how_sure_they_are() {
+    let song = || facts(None, Some(1), 194_000);
+    use DuplicateKind::{Identical, Uncertain, Versions};
+    assert_eq!(sorted(&[song(), song()]), [(Identical, vec![0, 1])]);
+    assert_eq!(
+        sorted(&[song(), as_mp3(song()), song()]),
+        [(Versions, vec![0, 1, 2])],
+        "one other format makes the whole set versions"
+    );
+    assert_eq!(
+        sorted(&[song(), on_album(song(), "best of")]),
+        [(Uncertain, vec![0, 1])]
+    );
+    assert_eq!(
+        sorted(&[song(), as_mp3(facts(None, Some(9), 194_000))]),
+        [(Uncertain, vec![0, 1])],
+        "an intro that is on the album twice"
+    );
+    assert_eq!(
+        sorted(&[
+            facts(Some("a"), Some(1), 194_000),
+            facts(Some("b"), Some(1), 194_000)
+        ]),
+        [(Versions, vec![0, 1])],
+        "a remaster is not the same recording"
+    );
+    assert_eq!(
+        sorted(&[
+            facts(Some("a"), Some(1), 194_000),
+            on_album(facts(Some("a"), Some(7), 194_000), "best of")
+        ]),
+        [(Identical, vec![0, 1])],
+        "the same audio on two albums"
+    );
+}
+
+#[test]
+fn a_single_live_version_is_no_duplicate_but_two_leftovers_are_shown() {
+    let song = || facts(None, Some(1), 194_000);
+    let live = || on_album(facts(None, Some(4), 251_000), "live");
+    use DuplicateKind::{Identical, Uncertain};
+    assert_eq!(sorted(&[live(), song(), song()]), [(Identical, vec![1, 2])]);
+    assert_eq!(
+        sorted(&[live(), song(), song(), on_album(song(), "best of")]),
+        [(Identical, vec![1, 2]), (Uncertain, vec![0, 3])]
+    );
+    assert!(sorted(&[song()]).is_empty());
+    assert!(sorted(&[]).is_empty());
 }
 
 #[test]

@@ -114,14 +114,6 @@ impl TrackRecord {
     }
 }
 
-/// A group of potential duplicates of a track in the library.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct DuplicateGroup {
-    pub key: String,
-    pub count: usize,
-    pub tracks: Vec<TrackRecord>,
-}
-
 /// An album record in the database.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]
 pub struct AlbumRecord {

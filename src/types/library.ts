@@ -402,16 +402,36 @@ export interface RenamePreviewItem {
   error: string | null;
 }
 
-export type DuplicateTrack = Pick<
+/** One file of a song that is in the library more than once. */
+export type DuplicateFile = Pick<
   TrackRecord,
-  'id' | 'path' | 'title' | 'format' | 'sample_rate' | 'bit_depth' | 'file_size' | 'duration_ms' | 'play_count'
->;
+  'id' | 'path' | 'duration_ms' | 'format' | 'sample_rate' | 'bit_depth' | 'file_size'
+> & { album: string | null };
 
-/** The files of one song (`find_duplicate_tracks`). */
+/** How sure it is that the files of a {@link DuplicateGroup} are the same song. */
+export type DuplicateKind = 'identical' | 'versions' | 'uncertain';
+
+/** A song with all its files, the best one first (`find_duplicate_tracks`). */
 export interface DuplicateGroup {
-  key: string;
-  count: number;
-  tracks: DuplicateTrack[];
+  kind: DuplicateKind;
+  title: string;
+  artist: string;
+  files: DuplicateFile[];
+}
+
+/** One song for `merge_duplicate_tracks`. */
+export interface SongMerge {
+  keeper_id: number;
+  dup_ids: number[];
+}
+
+/** What `merge_duplicate_tracks` did. */
+export interface DuplicateMergeSummary {
+  /** The copies that are now part of another track. */
+  merged: number[];
+  /** Tracks to keep whose song was left alone: a file is gone, or the library has changed. */
+  skipped: number[];
+  cancelled: boolean;
 }
 
 export interface CueTrack {
