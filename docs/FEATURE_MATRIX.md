@@ -172,7 +172,9 @@
 - [x] **Playlist formats**:
   - Full playlist import and export in the M3U / M3U8 standard (`export_playlist_m3u8`, `import_playlist_m3u8`).
 - [x] **Duplicate Finder (`DuplicateFinderModal`) & Quick Duplicate Filter in the Library**:
-  - Finds duplicate files by metadata and file signatures, plus a toggle in the library toolbar that instantly hides duplicate entries.
+  - Finds songs that are in the library more than once and sorts them by how sure it is: identical copies, other versions (MP3 next to FLAC) and ones to check (another album or length).
+  - Merges one or thousands of them at once (`merge_duplicate_tracks`): the kept file takes over plays, playlists, ratings and bookmarks, the files stay on disk, and their paths can be copied as a list.
+  - A toggle in the library toolbar that instantly hides duplicate entries.
 - [x] **Native Drag & Drop of files and folders from the desktop file manager**:
   - Drag single tracks and whole folders directly from the file manager window (Dolphin, Nautilus, Thunar), with immediate loading and playback.
 

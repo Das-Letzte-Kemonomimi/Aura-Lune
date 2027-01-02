@@ -37,7 +37,7 @@ pub enum CopyReason {
     RepairDatabase,
     RestoreBackup,
     RestoreCopy,
-    /// A full scan, or removing a music folder.
+    /// A full scan, removing a music folder, or merging duplicates.
     LibraryRefresh,
     WatchedFolders,
     LibraryRegroup,

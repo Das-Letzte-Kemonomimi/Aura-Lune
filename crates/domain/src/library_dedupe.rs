@@ -4,6 +4,7 @@
 //! only through the `exists` closure passed to [`classify_missing`].
 
 use crate::paths::is_inside;
+use serde::Serialize;
 use std::cmp::Reverse;
 use std::path::{Component, Path, PathBuf};
 
@@ -93,23 +94,105 @@ fn is_lossless_format(format: &str) -> bool {
     )
 }
 
-/// Index of the row to keep: existing file, then higher bit depth, higher sample rate, lossless
-/// format, larger file, and finally the lower (older) id. Returns `0` for an empty slice.
+impl KeeperFacts {
+    /// Orders copies of a song, the best one highest: existing file, then lossless format, higher
+    /// bit depth, higher sample rate, larger file, and finally the lower (older) id.
+    pub fn quality(&self) -> impl Ord + use<> {
+        (
+            self.file_exists,
+            is_lossless_format(&self.format),
+            self.bit_depth.unwrap_or(0),
+            self.sample_rate,
+            self.file_size,
+            Reverse(self.id),
+        )
+    }
+}
+
+/// Index of the row to keep, by [`KeeperFacts::quality`]. Returns `0` for an empty slice.
 pub fn pick_keeper(candidates: &[KeeperFacts]) -> usize {
     candidates
         .iter()
         .enumerate()
-        .max_by_key(|(_, row)| {
-            (
-                row.file_exists,
-                row.bit_depth.unwrap_or(0),
-                row.sample_rate,
-                is_lossless_format(&row.format),
-                row.file_size,
-                Reverse(row.id),
-            )
-        })
+        .max_by_key(|(_, row)| row.quality())
         .map_or(0, |(idx, _)| idx)
+}
+
+/// How sure it is that some files with the same title and artist are the same song.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DuplicateKind {
+    /// The same recording in the same format.
+    Identical,
+    /// The same song of the same album, in another format or quality.
+    Versions,
+    /// Another album or length: a live version, a remix or a compilation.
+    Uncertain,
+}
+
+/// Files that may be the same song: indexes into the facts given to [`sort_duplicates`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DuplicateSet {
+    pub kind: DuplicateKind,
+    pub members: Vec<usize>,
+}
+
+fn same_place(a: &DedupeFacts, b: &DedupeFacts) -> bool {
+    a.album_key == b.album_key
+        && optional_numbers_agree(a.disc_no, b.disc_no)
+        && optional_numbers_agree(a.track_no, b.track_no)
+        && (a.duration_ms - b.duration_ms).abs() <= RELINK_MAX_DURATION_DELTA_MS
+}
+
+fn all_pairs(members: &[&DedupeFacts], holds: fn(&DedupeFacts, &DedupeFacts) -> bool) -> bool {
+    members
+        .iter()
+        .enumerate()
+        .all(|(index, a)| members[index + 1..].iter().all(|b| holds(a, b)))
+}
+
+fn duplicate_set(facts: &[DedupeFacts], members: Vec<usize>) -> Option<DuplicateSet> {
+    if members.len() < 2 {
+        return None;
+    }
+    let rows: Vec<&DedupeFacts> = members.iter().map(|index| &facts[*index]).collect();
+    let kind = if all_pairs(&rows, is_identical) {
+        DuplicateKind::Identical
+    } else if all_pairs(&rows, same_place) {
+        DuplicateKind::Versions
+    } else {
+        DuplicateKind::Uncertain
+    };
+    Some(DuplicateSet { kind, members })
+}
+
+/// Sorts files with the same title and artist into sets of possible duplicates.
+///
+/// Files of one album with about the same length belong together. Of the rest, two or more make one
+/// uncertain set; a single one is no duplicate (the live version next to two copies of the song).
+pub fn sort_duplicates(facts: &[DedupeFacts]) -> Vec<DuplicateSet> {
+    let mut order: Vec<usize> = (0..facts.len()).collect();
+    order.sort_by_key(|index| (&facts[*index].album_key, facts[*index].duration_ms));
+    let mut runs: Vec<Vec<usize>> = Vec::new();
+    for index in order {
+        let (row, run) = (&facts[index], runs.last_mut());
+        match run {
+            Some(run)
+                if facts[run[0]].album_key == row.album_key
+                    && row.duration_ms - facts[run[0]].duration_ms
+                        <= RELINK_MAX_DURATION_DELTA_MS =>
+            {
+                run.push(index);
+            }
+            _ => runs.push(vec![index]),
+        }
+    }
+    let (single, several): (Vec<_>, Vec<_>) = runs.into_iter().partition(|run| run.len() == 1);
+    several
+        .into_iter()
+        .chain([single.concat()])
+        .filter_map(|members| duplicate_set(facts, members))
+        .collect()
 }
 
 /// Where a track row's file stands.

@@ -403,7 +403,7 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - **Location:** `src/components/modals/MusicAnalysisModal.tsx:12-17`
   - **Fix:** `React.lazy()` `ChordTimelineView`, `PianoRollView`, `StemMixerModal`, `StemProjectsLibraryView`, and `ModelManagerModal`.
 - [x] **Stop spurious `preview_rename_tracks` IPC & virtualize large modal lists** (`HIGH`)
-  - **Done:** the renamer list has at most 500 rows (one library page), so it is not virtualized. The duplicate finder mounts its groups in steps with `useProgressiveCount`, because their heights differ.
+  - **Done:** the renamer list has at most 500 rows (one library page), so it is not virtualized. The duplicate finder is virtualized (`useVirtualScroll` with `offsets`).
   - `src/components/modals/hosts/libraryModalHosts.tsx:201` + `FileRenamerModal.tsx:64-93, 219-279`: memoize `tracks` prop, memoize rename counts, virtualize preview list with `useVirtualScroll`.
   - `src/components/modals/HarmonicSuggesterModal.tsx:190-222, 269-276`: split expensive harmonic scoring `useMemo` from text search/toggles; replace full-library `<Select>` with searchable/capped picker.
   - `src/components/modals/DuplicateFinderModal.tsx:12-26, 158-232`: reuse `TrackRecord` instead of duplicate `TrackRecordDto`, key by `group.key` instead of `idx`, and virtualize list.
@@ -421,8 +421,7 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
 ### 4.5 Dead Code, Deduplication & Architectural Cleanup
 
 - [x] Delete dead barrel `src/components/modals/index.ts` (0 importers; update stale note in `src/AGENTS.md:90`).
-- [-] Delete dead hook `src/hooks/useProgressiveCount.ts` and `src/hooks/useProgressiveCount.test.ts` (0 production callers).
-  - **Not done:** the duplicate finder uses it now.
+- [x] Delete dead hook `src/hooks/useProgressiveCount.ts` and `src/hooks/useProgressiveCount.test.ts` (0 production callers).
 - [x] Trim unused options (`status`, `queue`, `currentPlayingTrack`, `tracks`, `albums`, `refreshQueue`) from `src/hooks/useInfinityQueue.ts` and `usePlaybackDomain.ts`.
 - [x] Extract duplicated bookmark A/B range heuristic (`ExportForm.tsx:121-122`, `useTranscodeManager.ts:245-246`) into a shared tested helper in `src/utils/`.
 - [x] Replace manual time/byte/template formatting with `formatTime`, `formatBytes`, and `fmt`: `StemStudioTransport.tsx:37-45`, `ExportForm.tsx:248`, `SleepTimerModal.tsx:41-45`, `SearchView.tsx:107-111` & `ProvidersSettingsView.tsx:43-47`, `AiModelList.tsx:27`, `LyricsDictionaryOffer.tsx:15`, `useVolumeUnit.ts:25`.
