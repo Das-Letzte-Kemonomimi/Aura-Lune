@@ -16,6 +16,12 @@ interface IconShape {
   solid?: string;
 }
 
+/**
+ * Moves the drawing by half a pixel at 16 px. A line on a multiple of 1.5, the centre (12) included, then covers
+ * one whole pixel instead of two half ones. `[data-icon]` in `styles/base.css` turns icons around the same centre.
+ */
+const VIEW_BOX = '-0.75 -0.75 24 24';
+
 /** An icon of the Kitsune set, drawn in the current text colour. It is hidden from screen readers unless it has a label. */
 export function createIcon(name: string, { line, solid }: IconShape): Icon {
   return function KitsuneIcon({ size = 24, stroke = 1.75, ...props }) {
@@ -24,7 +30,7 @@ export function createIcon(name: string, { line, solid }: IconShape): Icon {
         xmlns="http://www.w3.org/2000/svg"
         width={size}
         height={size}
-        viewBox="0 0 24 24"
+        viewBox={VIEW_BOX}
         fill="none"
         stroke="currentColor"
         strokeWidth={stroke}

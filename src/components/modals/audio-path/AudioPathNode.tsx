@@ -39,7 +39,7 @@ export const AudioPathNode: React.FC<AudioPathNodeProps> = ({ node, isLast, loc,
         <span
           aria-hidden="true"
           className={cn(
-            'flex items-center justify-center [&>svg]:size-4.5',
+            'flex items-center justify-center [&>svg]:size-5',
             isStage
               ? 'size-7 rounded-lg bg-accent-cyan/15 text-accent-cyan [&>svg]:size-4'
               : 'size-9 rounded-full bg-tint text-fg',
@@ -58,7 +58,7 @@ export const AudioPathNode: React.FC<AudioPathNodeProps> = ({ node, isLast, loc,
           )}
           {node.note && (
             <p className="mt-0.5 flex items-start gap-1.5 text-xs text-fg-secondary">
-              {!isStage && <Info size={14} className="mt-px shrink-0" />}
+              {!isStage && <Info size={16} className="mt-px shrink-0" />}
               {node.note}
             </p>
           )}

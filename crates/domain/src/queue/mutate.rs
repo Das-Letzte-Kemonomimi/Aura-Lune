@@ -159,6 +159,23 @@ impl PlaybackQueue {
         changed
     }
 
+    /// Names the library tracks of the rows anew, by address: merged copies are part of another
+    /// track now. Every row plays the same file as before.
+    pub fn relink_tracks(&mut self, by_uri: &HashMap<String, i64>) -> bool {
+        let mut changed = false;
+        for item in self.items.iter_mut().chain(&mut self.active_stream) {
+            let track_id = by_uri.get(&item.uri).copied();
+            if item.track_id.is_some() && track_id.is_some() && item.track_id != track_id {
+                item.track_id = track_id;
+                changed = true;
+            }
+        }
+        if changed {
+            self.bump_items_revision();
+        }
+        changed
+    }
+
     /// Gives a queue without a cursor one, after items were added: the first item becomes current.
     /// While something outside the queue plays, that stays current and the first item is next.
     fn place_cursor(&mut self) {

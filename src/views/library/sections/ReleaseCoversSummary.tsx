@@ -25,7 +25,7 @@ export function ReleaseCoversSummary({ summary, onDismiss, loc }: ReleaseCoversS
     <Card role="status">
       <div className="flex items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-ui font-semibold">
-          {isComplete ? <Check size={14} className="text-accent-green" /> : <ImageDown size={14} />}
+          {isComplete ? <Check size={16} className="text-accent-green" /> : <ImageDown size={16} />}
           {summary.cancelled && `${t.cancelled}. `}
           {fmt(t.updated, String(summary.updated))}
         </p>

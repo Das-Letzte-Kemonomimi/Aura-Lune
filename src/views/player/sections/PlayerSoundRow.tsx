@@ -56,7 +56,7 @@ function Stepper({ name, shortName, value, changed, resetLabel, stepText, canDec
       >
         {shortName}
         <span className="font-mono font-semibold tabular-nums">{value}</span>
-        {changed && <RotateCcw size={12} />}
+        {changed && <RotateCcw size={16} />}
       </button>
       <IconButton size="xs" label={`${name} +${stepText}`} disabled={!canIncrease} onClick={onIncrease}>
         <Plus />
@@ -136,7 +136,7 @@ export const PlayerSoundRow: React.FC<PlayerSoundRowProps> = React.memo(({
               onClick={() => setVibesOpen((v) => !v)}
             >
               {activeVibe ? activeVibe.label : loc.player.vibes}
-              <ChevronDown className="size-3" />
+              <ChevronDown className="size-4" />
             </KitButton>
           }
         >

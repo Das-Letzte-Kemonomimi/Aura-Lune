@@ -4,7 +4,7 @@ import { Loader2 } from './icons';
 import { iconSize } from './iconSize';
 import { solidTones, textTones, type Tone, type ToneOrNeutral } from './tones';
 
-const spinnerSizes = { sm: 14, md: 18, lg: 28 } as const;
+const spinnerSizes = { sm: 16, md: 20, lg: 28 } as const;
 
 export interface SpinnerProps {
   size?: keyof typeof spinnerSizes;

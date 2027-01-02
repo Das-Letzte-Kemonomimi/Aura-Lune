@@ -39,7 +39,7 @@ interface SearchHeaderProps {
 }
 
 function providerIcon(providerId: string) {
-  return providerId === 'navidrome' || providerId === 'jellyfin' ? <HardDrive size={15} /> : <Globe size={15} />;
+  return providerId === 'navidrome' || providerId === 'jellyfin' ? <HardDrive size={16} /> : <Globe size={16} />;
 }
 
 /** Sign-in state of a source in words. */

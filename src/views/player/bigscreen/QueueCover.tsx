@@ -8,7 +8,7 @@ export function QueueCover({ cover }: { cover: string | null }) {
     <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-cover-placeholder">
       <CoverImage
         src={coverUrlWithSize(cover, 256)}
-        fallback={<Music size={15} className="text-fg-muted" />}
+        fallback={<Music size={16} className="text-fg-muted" />}
         loading="lazy"
         className="size-full object-cover"
       />

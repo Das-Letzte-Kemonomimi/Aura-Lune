@@ -92,7 +92,7 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
       <div className="mt-0.5 flex min-h-5 min-w-0 items-center gap-x-2.5">
         {effectiveDisplayArtist && (
           <span className="flex min-w-0 items-center gap-1.5">
-            <ArtistIcon size={13} aria-hidden="true" className="shrink-0 text-lit-pink/80" />
+            <ArtistIcon size={16} aria-hidden="true" className="shrink-0 text-lit-pink/80" />
             <span
               className="min-w-0 truncate text-md font-semibold text-lit-pink select-text"
               title={handleOpenArtistInLibrary ? undefined : effectiveDisplayArtist}
@@ -119,7 +119,7 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
         {albumTitle && (
           <span className={cn('flex min-w-0 shrink-2 items-center gap-1.5', currentAlbum && 'group')}>
             <Disc
-              size={13}
+              size={16}
               aria-hidden="true"
               className={cn('shrink-0 text-fg-muted', currentAlbum && 'transition-colors group-hover:text-accent-cyan')}
             />
@@ -143,7 +143,7 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
             className="min-w-0 shrink-3 gap-1.5"
             title={fmt(loc.playlists.playingFrom, nowPlayingPlaylist.playlistName)}
           >
-            <ListMusic size={13} className="shrink-0" />
+            <ListMusic size={16} className="shrink-0" />
             <span className="truncate">{fmt(loc.playlists.playingFrom, nowPlayingPlaylist.playlistName)}</span>
           </Badge>
         )}
@@ -156,7 +156,7 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
       )}
       {cleanLiveTitle && (
         <Badge tone="pink" size="sm" className="mt-1.5 max-w-full gap-1.5" title={cleanLiveTitle}>
-          <Radio size={12} className="shrink-0" />
+          <Radio size={16} className="shrink-0" />
           <span className="truncate select-text">{cleanLiveTitle}</span>
         </Badge>
       )}

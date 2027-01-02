@@ -75,12 +75,12 @@ export function MusicAnalysisModal({
   }, [trackPath]);
 
   const tabs: SegmentedItem<AnalysisTab>[] = [
-    { value: 'audio', label: t.audioReport.tab, icon: <Activity size={14} /> },
-    { value: 'chords', label: t.analysis.tabChords, icon: <Music size={14} /> },
-    { value: 'pianoroll', label: t.analysis.tabPianoRoll, icon: <Piano size={14} /> },
-    { value: 'stems', label: t.analysis.tabStems, icon: <Layers size={14} /> },
-    { value: 'projects', label: t.analysis.tabProjects, icon: <Sliders size={14} /> },
-    { value: 'models', label: t.analysis.tabModels, icon: <Cpu size={14} /> },
+    { value: 'audio', label: t.audioReport.tab, icon: <Activity size={16} /> },
+    { value: 'chords', label: t.analysis.tabChords, icon: <Music size={16} /> },
+    { value: 'pianoroll', label: t.analysis.tabPianoRoll, icon: <Piano size={16} /> },
+    { value: 'stems', label: t.analysis.tabStems, icon: <Layers size={16} /> },
+    { value: 'projects', label: t.analysis.tabProjects, icon: <Sliders size={16} /> },
+    { value: 'models', label: t.analysis.tabModels, icon: <Cpu size={16} /> },
   ];
 
   return (

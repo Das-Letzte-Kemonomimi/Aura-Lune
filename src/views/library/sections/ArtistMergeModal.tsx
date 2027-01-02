@@ -47,7 +47,7 @@ export function ArtistMergeModal({ name, artists, isBusy, onPick, onClose, loc }
         <p className="text-ui text-fg-secondary">{fmt(loc.library.artistMerge.hint, name)}</p>
         <TextField
           autoFocus
-          icon={<Search size={14} />}
+          icon={<Search size={16} />}
           aria-label={loc.library.artistMerge.search}
           placeholder={loc.library.artistMerge.search}
           value={search}

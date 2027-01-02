@@ -7,6 +7,7 @@
 
 mod after_scan;
 mod cover_finder;
+mod duplicates;
 mod file_check;
 pub mod flac_md5;
 mod folders;
@@ -25,6 +26,10 @@ mod worker_pool;
 
 pub use after_scan::tidy_after_scan;
 pub use cover_finder::{cover_picture, find_folder_cover};
+pub use duplicates::{
+    DuplicateFile, DuplicateGroup, DuplicateMergeSummary, SongMerge, find_duplicates,
+    merge_duplicates,
+};
 pub use folders::{is_folder_available, remove_folder};
 pub use mounts::SETTING_LIBRARY_MOUNT_POINTS;
 pub use refresh::{

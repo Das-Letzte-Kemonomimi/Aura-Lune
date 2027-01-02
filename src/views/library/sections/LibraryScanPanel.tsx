@@ -45,7 +45,7 @@ export const LibraryScanPanel: React.FC<LibraryScanPanelProps> = ({
       {scanResult && (
         <div className="mt-2.5 text-ui">
           <p>
-            <Check size={13} className="icon-inline mr-1 text-accent-green" />
+            <Check size={16} className="icon-inline mr-1 text-accent-green" />
             {fmt(loc.library.scanSummary, String(scanResult.total_files_found), String(scanResult.new_or_updated_tracks), String(scanResult.skipped_unchanged))}
           </p>
           {scanResult.relinked > 0 && <p>{fmt(loc.library.refreshSummary.relinked, String(scanResult.relinked))}</p>}

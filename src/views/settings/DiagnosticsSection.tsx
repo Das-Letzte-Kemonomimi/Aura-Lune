@@ -95,7 +95,7 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({ loc, sho
 
       <SettingRow
         compact
-        icon={<FileText size={18} />}
+        icon={<FileText size={20} />}
         title={t.reportTitle}
         control={
           status && (
@@ -143,7 +143,7 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({ loc, sho
       </SettingRow>
 
       <ToggleRow
-        icon={<Terminal size={18} />}
+        icon={<Terminal size={20} />}
         title={t.verboseTitle}
         description={t.verboseDesc}
         checked={status?.verbose_enabled ?? false}

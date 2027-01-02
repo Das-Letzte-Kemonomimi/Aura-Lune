@@ -163,7 +163,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
               placeholder={loc.playlists.searchTracks}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              icon={<Search size={14} />}
+              icon={<Search size={16} />}
               endAction={
                 query && (
                   <IconButton size="xs" label={loc.common.clear} onClick={() => setQuery('')}>

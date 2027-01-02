@@ -34,5 +34,5 @@ export function JobState({ loc, state, partial = false }: JobStateProps) {
     );
   }
   if (!wasDone) return <DoneCheck done label={loc.downloads.stateCompleted} />;
-  return <CheckCircle2 size={18} role="img" aria-label={loc.downloads.stateCompleted} className="shrink-0 text-accent-green" />;
+  return <CheckCircle2 size={20} role="img" aria-label={loc.downloads.stateCompleted} className="shrink-0 text-accent-green" />;
 }

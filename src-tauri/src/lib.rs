@@ -41,6 +41,7 @@ pub use commands::dialogs::*;
 pub use commands::discovery::*;
 pub use commands::downloads::*;
 pub use commands::dsp::*;
+pub use commands::duplicates::*;
 pub use commands::export::*;
 pub use commands::fonts::*;
 pub use commands::health::*;
@@ -404,7 +405,7 @@ pub fn run() {
             delete_track_bookmark,
             delete_all_track_bookmarks,
             find_duplicate_tracks,
-            delete_track_record,
+            merge_duplicate_tracks,
             preview_rename_tracks,
             execute_rename_tracks,
             lastfm_get_auth_url,

@@ -5,7 +5,7 @@
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
 - **Registered commands:** 350
-- **Command modules:** 68
+- **Command modules:** 69
 - **Events:** 24 (1 built-in Tauri)
 
 ## Events
@@ -14,8 +14,8 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---|---|
 | `auralune://album-cover-updated` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://cover-sync-progress` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
-| `auralune://library-refresh-progress` | Backend | `src-tauri/src/commands/library_refresh/mod.rs` | `src/hooks/useLibraryRefresh.ts` |
-| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/maintenance/mod.rs`, `src-tauri/src/commands/maintenance/repair.rs`, `src-tauri/src/commands/metadata/tags.rs`, `src-tauri/src/commands/playback/transport.rs`, `src-tauri/src/commands/ytdlp_downloads/manager/import.rs`, `src-tauri/src/commands/ytdlp_downloads/release_covers.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts`, `src/hooks/useSmartPlaylists.ts`, `src/hooks/useTrackArtists.ts` |
+| `auralune://library-refresh-progress` | Backend | `src-tauri/src/commands/library_refresh/mod.rs` | `src/hooks/useDuplicates.ts`, `src/hooks/useLibraryRefresh.ts` |
+| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/duplicates.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/maintenance/mod.rs`, `src-tauri/src/commands/maintenance/repair.rs`, `src-tauri/src/commands/metadata/tags.rs`, `src-tauri/src/commands/playback/transport.rs`, `src-tauri/src/commands/ytdlp_downloads/manager/import.rs`, `src-tauri/src/commands/ytdlp_downloads/release_covers.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts`, `src/hooks/useSmartPlaylists.ts`, `src/hooks/useTrackArtists.ts` |
 | `auralune://model-download-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/hooks/useAiModels.ts` |
 | `auralune://play-recorded` | Backend | `src-tauri/src/setup/playback_ticker/listening.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://playback-error` | Backend | `src-tauri/src/commands/playback/engine_events.rs`, `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackErrorToasts.ts` |
@@ -142,7 +142,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `open_external_url` | async | 1 | — |
 | `pick_custom_file` | async | 3 | — |
 | `pick_files` | async | 1 | — |
-| `pick_folder` | async | 4 | — |
+| `pick_folder` | async | 5 | — |
 | `pick_image_file` | async | 4 | — |
 | `pick_save_destination` | async | 7 | — |
 | `pick_single_audio_file` | async | 1 | — |
@@ -228,6 +228,13 @@ Complete generated index of every registered Tauri command and event. For host a
 | `scan_library_replaygain` | async | 1 | — |
 | `scan_track_replaygain` | async | 1 | — |
 | `set_replaygain_config` | async | 2 | — |
+
+### `src-tauri/src/commands/duplicates.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `find_duplicate_tracks` | async | 2 | Songs that are in the library more than once, by artist and title. |
+| `merge_duplicate_tracks` | async | 2 | Merges the copies of each song into the track to keep. |
 
 ### `src-tauri/src/commands/export.rs`
 
@@ -340,9 +347,7 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `delete_track_record` | async | 1 | Removes a track from the library database. |
 | `describe_files` | async | 1 | The queue items of files that were just dropped, picked or opened, one per path, in order. |
-| `find_duplicate_tracks` | async | 2 | — |
 | `find_library_tracks` | async | 2 | Looks up library tracks by path or `file://` URI. |
 | `get_album_tracks` | async | 4 | — |
 | `get_library_albums_with_stats` | async | 1 | — |
@@ -362,7 +367,7 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---:|---|
 | `add_library_folder` | async | 1 | Stores the folder without scanning it: the caller follows up with `check_library_folders`. |
 | `check_library_folders` | async | 2 | Quick check: reads only new and changed files of the library folders. |
-| `list_library_folders` | async | 2 | — |
+| `list_library_folders` | async | 3 | — |
 | `remove_library_folder` | async | 1 | Drops a stored folder and forgets its tracks (the files stay). |
 
 ### `src-tauri/src/commands/library_lookup.rs`
@@ -384,7 +389,7 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `cancel_library_job` | async | 1 | Cancels the currently running library scan or refresh, if any. |
+| `cancel_library_job` | async | 2 | Cancels the currently running library scan or refresh, if any. |
 | `get_library_refresh_progress` | async | 1 | — |
 | `get_track_artists` | async | 2 | The artists credited on a track, in the order its tag names them. |
 | `refresh_library` | async | 2 | — |

@@ -1,24 +1,25 @@
 //! Merges tracks that are the same file.
 
 use super::*;
+use crate::duplicates::listed_duplicates;
 use crate::refresh::check::FileCheck;
 use domain::library_dedupe::{DedupeFacts, KeeperFacts, is_identical, pick_keeper};
 use std::collections::HashMap;
 use storage::{RefreshTrackRow, TrackMerge};
 
 /// Enough to keep the merges of a large library quick, few enough to report progress and to stop.
-pub(super) const MERGES_PER_TRANSACTION: usize = 100;
+pub(crate) const MERGES_PER_TRANSACTION: usize = 100;
 
 /// Indexes into the refreshed rows with their facts, by title and artist.
-pub(super) type Buckets = HashMap<(String, String), Vec<(usize, DedupeFacts)>>;
+pub(crate) type Buckets = HashMap<(String, String), Vec<(usize, DedupeFacts)>>;
 
-pub(super) fn bucket_key(facts: &DedupeFacts) -> (String, String) {
+pub(crate) fn bucket_key(facts: &DedupeFacts) -> (String, String) {
     (facts.title_key.clone(), facts.primary_artist_key.clone())
 }
 
 /// Rows with files on disk (new rows from the rescan included), bucketed by title and artist.
 /// `without_file` are the rows to leave out.
-pub(super) async fn present_buckets(
+pub(crate) async fn present_buckets(
     rows: &Arc<Vec<RefreshTrackRow>>,
     without_file: HashSet<i64>,
 ) -> Result<Buckets, LibraryError> {
@@ -43,17 +44,7 @@ pub(super) async fn present_buckets(
 
 /// The merge of some rows that are the same file: the best copy keeps its row.
 fn merge_of(rows: &[&RefreshTrackRow]) -> TrackMerge {
-    let facts: Vec<KeeperFacts> = rows
-        .iter()
-        .map(|row| KeeperFacts {
-            id: row.id,
-            file_exists: true,
-            bit_depth: row.bit_depth,
-            sample_rate: row.sample_rate,
-            format: row.format.clone(),
-            file_size: row.file_size,
-        })
-        .collect();
+    let facts: Vec<KeeperFacts> = rows.iter().map(|row| row.keeper_facts()).collect();
     let keeper_id = facts[pick_keeper(&facts)].id;
     let copies = rows.iter().filter(|row| row.id != keeper_id);
     let (dup_ids, alias_paths) = copies.map(|row| (row.id, row.path.clone())).unzip();
@@ -82,7 +73,13 @@ impl Refresh<'_> {
                     None => clusters.push(vec![member]),
                 }
             }
-            self.summary.possible_duplicates += clusters.len() - 1;
+            // What the dialog with the duplicates will list once these are merged.
+            let left: Vec<DedupeFacts> = clusters.iter().map(|c| c[0].1.clone()).collect();
+            let listed = listed_duplicates(&left);
+            self.summary.possible_duplicates += listed
+                .iter()
+                .map(|set| set.members.len() - 1)
+                .sum::<usize>();
             for cluster in clusters.iter().filter(|cluster| cluster.len() > 1) {
                 let copies: Vec<&RefreshTrackRow> =
                     cluster.iter().map(|(index, _)| &rows[*index]).collect();

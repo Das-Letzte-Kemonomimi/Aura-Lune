@@ -82,7 +82,7 @@ function command(
   run: () => void,
   keys?: string,
 ): CommandItem {
-  return { id: `action-${id}`, type: 'action', title, subtitle, icon: <Icon size={18} />, keys, run };
+  return { id: `action-${id}`, type: 'action', title, subtitle, icon: <Icon size={20} />, keys, run };
 }
 
 /** The fixed commands of the palette: playback, windows, sound and navigation. */

@@ -6,6 +6,7 @@ mod roots;
 
 use super::error::CommandError;
 use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
+use super::queue::relink_queue_after_merges;
 use crate::AppState;
 use audio_engine::sync::LockExt;
 pub use backups::prune_backups;
@@ -233,6 +234,8 @@ pub(super) async fn run_refresh_backed_up(
     .await;
 
     ProgressEmitter::new(app.clone(), job.clone()).finish();
+    // It merges identical copies, which may be queued.
+    relink_queue_after_merges(state).await;
 
     let summary = result.map_err(|e| CommandError::from(e).context("Library refresh failed"))?;
     let restored = restore_waiting_songs(&state.db).await;

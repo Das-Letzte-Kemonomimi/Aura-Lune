@@ -8,7 +8,7 @@ use crate::sql_helpers::{delete_tracks_conn, unix_now_secs};
 use crate::{Database, StorageError};
 use domain::album_grouping::album_title_key;
 use domain::artist_credit::{artist_match_key, primary_artist_name};
-use domain::library_dedupe::DedupeFacts;
+use domain::library_dedupe::{DedupeFacts, KeeperFacts, RELINK_MAX_DURATION_DELTA_MS};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 use std::collections::{BTreeSet, HashSet};
@@ -50,6 +50,18 @@ impl RefreshTrackRow {
                 (self.disc_no, self.track_no),
                 self.duration_ms,
             )
+        }
+    }
+
+    /// What decides whether this row is the one to keep. Its file is taken to exist.
+    pub fn keeper_facts(&self) -> KeeperFacts {
+        KeeperFacts {
+            id: self.id,
+            file_exists: true,
+            bit_depth: self.bit_depth,
+            sample_rate: self.sample_rate,
+            format: self.format.clone(),
+            file_size: self.file_size,
         }
     }
 }
@@ -127,6 +139,16 @@ const KEYED_TABLES: &[&str] = &[
     "track_origins",
 ];
 
+/// What was worked out from the audio of a track. It fits only a recording of the same length.
+const ANALYSIS_TABLES: &[&str] = &[
+    "track_chords",
+    "track_transcriptions",
+    "stem_tracks",
+    "track_waveforms",
+    "track_silence_bounds",
+    "track_embeddings",
+];
+
 /// Runs a statement with `?1` = the keeper and `?2` = the other tracks, as a JSON array of ids.
 async fn run(
     conn: &mut SqliteConnection,
@@ -194,6 +216,7 @@ impl Database {
         }
         // Sorted, so that merging the same copies always gives the same result.
         let others = serde_json::to_string(&dups)?;
+        Self::drop_other_analyses_conn(conn, keeper_id, &others).await?;
         for (table, best_first) in ONE_ROW_TABLES {
             Self::keep_best_row_conn(conn, table, best_first, keeper_id, &others).await?;
         }
@@ -227,6 +250,41 @@ impl Database {
         }
         delete_tracks_conn(conn, &Vec::from_iter(dups)).await?;
         Ok(())
+    }
+
+    /// Forgets the analyses of copies that are another recording, such as a live version the
+    /// listener merged: its chords and waveform would be wrong for the keeper.
+    async fn drop_other_analyses_conn(
+        conn: &mut SqliteConnection,
+        keeper_id: i64,
+        others: &str,
+    ) -> Result<(), StorageError> {
+        let different: Vec<i64> = sqlx::query_scalar(
+            "SELECT d.id FROM tracks d JOIN tracks k ON k.id = ?1
+             WHERE d.id IN (SELECT value FROM json_each(?2))
+               AND ABS(d.duration_ms - k.duration_ms) > ?3;",
+        )
+        .bind(keeper_id)
+        .bind(others)
+        .bind(RELINK_MAX_DURATION_DELTA_MS)
+        .fetch_all(&mut *conn)
+        .await?;
+        if different.is_empty() {
+            return Ok(());
+        }
+        let different = serde_json::to_string(&different)?;
+        for table in ANALYSIS_TABLES {
+            let sql = format!(
+                "DELETE FROM {table}
+                 WHERE track_id != ?1 AND track_id IN (SELECT value FROM json_each(?2));"
+            );
+            run(conn, sql, keeper_id, &different).await?;
+        }
+        let clear =
+            "UPDATE tracks SET bpm = NULL, initial_key = NULL, replaygain_track_gain = NULL,
+                            replaygain_track_peak = NULL
+                     WHERE id != ?1 AND id IN (SELECT value FROM json_each(?2));";
+        run(conn, clear.to_string(), keeper_id, &different).await
     }
 
     /// Leaves the keeper with the best row of one of the [`ONE_ROW_TABLES`], chosen among all the

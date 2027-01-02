@@ -2,7 +2,9 @@
 
 use crate::session_restore_test::{dummy_track, temp_test_dir};
 use audio_engine::AudioEngine;
-use auralune_desktop::commands::queue::{single_to_play, swap_queued_downloads, with_downloads};
+use auralune_desktop::commands::queue::{
+    relink_queue, single_to_play, swap_queued_downloads, with_downloads,
+};
 use auralune_desktop::setup::restore::restore_startup_state;
 use auralune_desktop::setup::session::{SESSION_SETTING_KEY, SavedSessionState};
 use domain::queue::{PlaybackQueue, QueueItem};
@@ -208,4 +210,41 @@ fn a_song_played_alone_keeps_the_row_that_plays_its_file() {
     queue.set_active_item(item);
 
     assert_eq!(queue.current_index, Some(2));
+}
+
+#[tokio::test]
+async fn queued_copies_follow_their_song_when_duplicates_are_merged() {
+    let library = Library::new("queue_downloads_merged").await;
+    let (kept, kept_path) = library.download("kept.opus", "kept", true).await;
+    let (copy, copy_path) = library.download("copy.opus", "copy", true).await;
+    let engine = AudioEngine::new().unwrap();
+    let row = |id: &str, track, path: &PathBuf| QueueItem {
+        track_id: Some(track),
+        ..stream(id, path.to_str().unwrap())
+    };
+    engine.extend_queue(vec![
+        row("a", copy, &copy_path),
+        row("b", kept, &kept_path),
+        stream("c", STREAM),
+    ]);
+    assert!(!relink_queue(&library.db, &engine).await.unwrap());
+
+    let alias = copy_path.to_str().unwrap().to_string();
+    library
+        .db
+        .merge_tracks(kept, &[copy], &[alias])
+        .await
+        .unwrap();
+    assert!(relink_queue(&library.db, &engine).await.unwrap());
+
+    let items = engine.with_queue(|queue| queue.items.clone());
+    assert_eq!(
+        items[0],
+        row("a", kept, &copy_path),
+        "still plays its own file"
+    );
+    assert_eq!(
+        items[1..],
+        [row("b", kept, &kept_path), stream("c", STREAM)]
+    );
 }
