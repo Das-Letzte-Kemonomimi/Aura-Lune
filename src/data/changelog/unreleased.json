@@ -14,6 +14,10 @@
     {
       "en": "Live versions and songs of other albums no longer count as certain duplicates, and removed copies do not come back with the next scan.",
       "pl": "Wersje koncertowe i utwory z innych albumów nie są już uznawane za pewne duplikaty, a usunięte kopie nie wracają przy następnym skanowaniu."
+    },
+    {
+      "en": "Plays of songs in the queue still count after \"Refresh library\" merges identical copies.",
+      "pl": "Odtworzenia utworów z kolejki nadal się liczą po tym, jak „Odśwież bibliotekę” scali identyczne kopie."
     }
   ]
 }

@@ -2,8 +2,9 @@
 
 use crate::session_restore_test::{dummy_track, temp_test_dir};
 use audio_engine::AudioEngine;
-use auralune_desktop::commands::duplicates::relink_queue;
-use auralune_desktop::commands::queue::{single_to_play, swap_queued_downloads, with_downloads};
+use auralune_desktop::commands::queue::{
+    relink_queue, single_to_play, swap_queued_downloads, with_downloads,
+};
 use auralune_desktop::setup::restore::restore_startup_state;
 use auralune_desktop::setup::session::{SESSION_SETTING_KEY, SavedSessionState};
 use domain::queue::{PlaybackQueue, QueueItem};
