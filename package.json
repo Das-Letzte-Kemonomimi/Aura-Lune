@@ -1,7 +1,7 @@
 {
   "name": "auralune",
   "private": true,
-  "version": "3.3.5-dev",
+  "version": "3.3.5",
   "author": "Das Letzte Kemonomimi",
   "type": "module",
   "scripts": {
