@@ -90,7 +90,7 @@ export function TrackTableHeader({ loc, fit, selection, sort, onResize, onMove, 
         )}
       >
         <span className="truncate">{labels[id]}</span>
-        {sortable?.active && <Icon size={13} className="shrink-0 text-accent-purple" />}
+        {sortable?.active && <Icon size={16} className="shrink-0 text-accent-purple" />}
       </button>
     );
   };

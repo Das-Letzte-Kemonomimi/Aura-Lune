@@ -157,26 +157,6 @@ async fn test_toggle_favorite_flips_and_reports_state() {
 }
 
 #[tokio::test]
-async fn test_duplicate_groups_are_case_insensitive_and_best_quality_first() {
-    let db = setup_test_db().await;
-    let mut mp3 = make_dummy_track("/m/song.mp3", "Song", "Band");
-    mp3.format = "MP3".into();
-    let mut flac = make_dummy_track("/m/song.flac", "  song ", "BAND");
-    flac.format = "FLAC".into();
-    db.upsert_track(&mp3).await.unwrap();
-    db.upsert_track(&flac).await.unwrap();
-    db.upsert_track(&make_dummy_track("/m/other.flac", "Other", "Band"))
-        .await
-        .unwrap();
-
-    let groups = db.find_duplicate_tracks().await.unwrap();
-    assert_eq!(groups.len(), 1);
-    assert_eq!(groups[0].count, 2);
-    assert_eq!(groups[0].tracks.len(), 2);
-    assert_eq!(groups[0].tracks[0].format, "FLAC");
-}
-
-#[tokio::test]
 async fn test_queue_cursor_only_save_preserves_items_and_overlays_cursor() {
     let db = setup_test_db().await;
     let empty_cursor = storage::QueueCursorState {

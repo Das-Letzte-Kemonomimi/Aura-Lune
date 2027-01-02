@@ -91,7 +91,7 @@ const OverlayCover: React.FC<{ url?: string | null; isLoading: boolean; loadingL
   loadingLabel,
 }) => {
   if (isLoading) return <Spinner size="sm" label={loadingLabel} />;
-  return <CoverImage src={url} fallback={<Music size={14} className="shrink-0" />} className="size-4.5 shrink-0 rounded-md object-cover" />;
+  return <CoverImage src={url} fallback={<Music size={16} className="shrink-0" />} className="size-4.5 shrink-0 rounded-md object-cover" />;
 };
 
 const AppearancePanel: React.FC<{ loc: Translations; look: Look }> = ({ loc, look }) => (
@@ -239,7 +239,7 @@ export const DesktopLyricsOverlay: React.FC<DesktopLyricsOverlayProps> = ({
       {/* Header bar (drag handle + mini controls) */}
       <div className="flex items-center justify-between border-b border-line bg-black/25 px-3.5 py-2 text-xs">
         <div className="flex min-w-0 flex-auto items-center gap-2 overflow-hidden">
-          {!isLocked && <GripHorizontal size={14} className="shrink-0 text-fg-muted opacity-70" />}
+          {!isLocked && <GripHorizontal size={16} className="shrink-0 text-fg-muted opacity-70" />}
           <OverlayCover url={coverUrl} isLoading={isCoverLoading} loadingLabel={loc.radio.loadingCover} />
           <span className="shrink truncate font-bold text-fg">{trackTitle || 'Auralune'}</span>
           {trackArtist && <span className="shrink-2 truncate text-fg-muted">· {trackArtist}</span>}

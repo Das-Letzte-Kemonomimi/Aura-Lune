@@ -1,5 +1,6 @@
 mod downloaded;
 mod edit;
+mod merged;
 mod navigation;
 mod saver;
 
@@ -14,6 +15,8 @@ use tracing::{info, warn};
 pub use downloaded::*;
 pub(crate) use edit::edit_queue;
 pub use edit::*;
+pub use merged::relink_queue;
+pub(crate) use merged::relink_queue_after_merges;
 pub(crate) use navigation::after_track_switch;
 pub use navigation::*;
 pub use saver::*;

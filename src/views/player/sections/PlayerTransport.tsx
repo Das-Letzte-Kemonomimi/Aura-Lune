@@ -35,7 +35,7 @@ export const PlayerTransport: React.FC<PlayerTransportProps> = React.memo(({
         title={titled('shuffle', loc.shortcuts.shuffle)}
         className={toggleClass}
       >
-        <Shuffle className="size-4.5" />
+        <Shuffle className="size-5" />
       </Chip>
       <IconButton size="lg" variant="transport" label={loc.player.previous} onClick={handlePrevious}>
         <SkipBack />
@@ -59,7 +59,7 @@ export const PlayerTransport: React.FC<PlayerTransportProps> = React.memo(({
         title={loopLabel}
         className={toggleClass}
       >
-        {queue.loop_mode === 'Track' ? <Repeat1 className="size-4.5" /> : <Repeat className="size-4.5" />}
+        {queue.loop_mode === 'Track' ? <Repeat1 className="size-5" /> : <Repeat className="size-5" />}
       </Chip>
     </div>
   );

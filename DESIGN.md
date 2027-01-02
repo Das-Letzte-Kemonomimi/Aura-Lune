@@ -179,7 +179,8 @@ Album and playlist covers are square with rounded corners, and artist pictures a
 
 Auralune has its own icon set, **Kitsune**: about 200 icons in `src/components/icons/`, imported from `src/components/ui/icons.ts`. The lines are calm and even, and end in a point somewhere, like an ear, a fang or a tail.
 
-- **Grid:** 24 × 24, with the drawing between 2 and 22. Most icons show at 14 to 16 px, so check a new one at 14 px first.
+- **Grid:** 24 × 24, with the drawing between 2 and 22. Put straight lines and the outer edge of circles on multiples of 1.5 (3, 4.5, 6 … 12 … 21), and straight edges of solid parts halfway between them (3.75, 5.25 …). At 16 px each then fills whole pixels; anywhere else it blurs on a normal screen.
+- **Size:** 16, 20 or 24 px. Never smaller than 16 in a control or beside text; only tiny badges and the star rating use 14. Check a new icon at 16 px on a screen without scaling.
 - **Line:** 1.75 wide, round ends, pointed corners. One colour, taken from the text around it.
 - **Accent:** each icon has at most one or two solid parts: a tapered blade, a curved arrowhead or a diamond. Use a diamond where others use a dot.
 - **Ear:** boxes such as a folder, a screen or a picture have round corners, and the top right one rises to a small point.

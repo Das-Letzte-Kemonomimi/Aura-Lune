@@ -32,7 +32,7 @@ export function RowGutter({ role, label, selected, onToggle, gripLabel, onGripDo
           onPointerDown={onGripDown}
           className="cursor-grab touch-none text-fg-muted group-hover:text-fg active:cursor-grabbing"
         >
-          <GripVertical size={14} />
+          <GripVertical size={16} />
         </span>
       )}
     </div>

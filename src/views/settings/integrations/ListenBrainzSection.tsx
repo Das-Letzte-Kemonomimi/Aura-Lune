@@ -83,7 +83,7 @@ export const ListenBrainzSection: React.FC<ListenBrainzSectionProps> = ({
               onClick={handleOpenProfile}
               className="flex items-center gap-1 text-listenbrainz no-underline hover:underline"
             >
-              {loc.settings.listenbrainzGetToken} <ExternalLink size={14} />
+              {loc.settings.listenbrainzGetToken} <ExternalLink size={16} />
             </a>
           </div>
           {linkError && <Callout tone="danger">{linkError}</Callout>}

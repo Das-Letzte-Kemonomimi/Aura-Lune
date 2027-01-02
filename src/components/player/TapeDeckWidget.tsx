@@ -85,7 +85,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
     >
       <div className="flex items-center justify-between gap-1.5 border-b border-line pb-1.5 text-2xs font-bold text-fg-secondary">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <CassetteTape size={13} className={cn('shrink-0', classes.text)} />
+          <CassetteTape size={16} className={cn('shrink-0', classes.text)} />
           <span className="truncate text-fg">
             {(showsTrack && theme.kind === 'reel' && trackTitle) || loc.player.tapeDeckTitle}
           </span>

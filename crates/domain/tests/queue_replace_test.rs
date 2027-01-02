@@ -62,3 +62,33 @@ fn the_playing_row_stays_as_the_engine_loaded_it() {
     assert_eq!(queue.items, [item("a", "stream", None)]);
     assert_eq!(queue.items_revision, revision);
 }
+
+#[test]
+fn rows_of_merged_tracks_point_to_the_kept_one_and_still_play_the_same_file() {
+    let mut queue = PlaybackQueue::default();
+    queue.set_items(
+        vec![
+            item("a", "/music/copy.flac", Some(2)),
+            item("b", "/music/kept.flac", Some(1)),
+            item("c", "stream", None),
+        ],
+        Some(0),
+    );
+    let revision = queue.items_revision;
+    let tracks = ["/music/copy.flac", "/music/kept.flac", "stream"].map(|uri| (uri.to_string(), 1));
+    let tracks = HashMap::from(tracks);
+
+    assert!(queue.relink_tracks(&tracks));
+    assert_eq!(
+        queue.items,
+        [
+            item("a", "/music/copy.flac", Some(1)),
+            item("b", "/music/kept.flac", Some(1)),
+            item("c", "stream", None),
+        ]
+    );
+    assert_ne!(queue.items_revision, revision);
+    let revision = queue.items_revision;
+    assert!(!queue.relink_tracks(&tracks));
+    assert_eq!(queue.items_revision, revision);
+}

@@ -19,7 +19,7 @@ function MarkerFace({ marker }: { marker: WaveformMarker }) {
     case 'loopB':
       return marker.label;
     case 'resume':
-      return <Bookmark size={11} fill="currentColor" />;
+      return <Bookmark size={14} fill="currentColor" />;
     case 'bookmark':
       return <span className="size-2 rotate-45 rounded-xs border border-white bg-accent-amber" />;
   }

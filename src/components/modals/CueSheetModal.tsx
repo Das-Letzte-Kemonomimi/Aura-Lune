@@ -133,7 +133,7 @@ export function CueSheetModal({ currentLang, onClose, onPlayCueTrack, onAddCueTr
                     {formatTime(track.start_offset_ms)}
                     {track.duration_ms ? ` (${formatTime(track.duration_ms)})` : ''}
                   </span>
-                  <Play size={14} aria-hidden="true" className="shrink-0 text-fg-muted" />
+                  <Play size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
                 </Card>
               ))}
             </ScrollList>

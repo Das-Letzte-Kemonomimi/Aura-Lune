@@ -216,7 +216,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = (props) => 
                   title={
                     <>
                       <div className="flex items-center gap-1.5 truncate">
-                        {track.is_favorite && <Heart size={13} fill="currentColor" className="shrink-0 text-accent-pink" />}
+                        {track.is_favorite && <Heart size={16} fill="currentColor" className="shrink-0 text-accent-pink" />}
                         <span className="truncate" title={track.title}>{track.title}</span>
                       </div>
                       <div className="truncate text-xs font-normal text-fg-secondary md:hidden">{track.artist}</div>

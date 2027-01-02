@@ -392,7 +392,7 @@ export function MenuItem({ icon, selected, danger, option, type = 'button', clas
     >
       {icon && <span className={cn('flex shrink-0', iconSize.menuItem)}>{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {selected && <Check size={14} className="shrink-0" aria-hidden="true" />}
+      {selected && <Check size={16} className="shrink-0" aria-hidden="true" />}
     </button>
   );
 }

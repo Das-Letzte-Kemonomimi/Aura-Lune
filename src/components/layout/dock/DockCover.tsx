@@ -41,7 +41,7 @@ export const DockCover: React.FC<DockCoverProps> = ({
           aria-hidden="true"
           className="absolute inset-0 flex items-center justify-center bg-black/55 text-fg opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity"
         >
-          <Maximize2 size={18} />
+          <Maximize2 size={20} />
         </span>
       )}
       <CoverLoadingOverlay

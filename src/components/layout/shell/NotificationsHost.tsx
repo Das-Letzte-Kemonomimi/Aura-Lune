@@ -25,7 +25,7 @@ export function NotificationsHost() {
   const { transcode } = usePlaybackState();
   const { libraryRefresh } = useLibraryState();
   const { cancelLibraryJob } = useLibraryActions();
-  const { isOnboardingOpen } = useModalState();
+  const { isOnboardingOpen, isDuplicateFinderOpen } = useModalState();
   const { setIsExportOpen } = useModalActions();
   const openExport = useCallback(() => setIsExportOpen(true), [setIsExportOpen]);
   const dockVisible = useIsDockVisible();
@@ -38,8 +38,8 @@ export function NotificationsHost() {
       closeLabel={loc.common.close}
       aboveDock={!isBigScreen && dockVisible}
     >
-      {/* The first-run setup shows the scan itself. */}
-      {!isOnboardingOpen && (
+      {/* The first-run setup shows the scan itself, and the duplicates dialog its merge. */}
+      {!isOnboardingOpen && !isDuplicateFinderOpen && (
         <BackgroundScanBadge libraryRefresh={libraryRefresh} onCancel={() => void cancelLibraryJob()} loc={loc} />
       )}
       <BackgroundExportBadge

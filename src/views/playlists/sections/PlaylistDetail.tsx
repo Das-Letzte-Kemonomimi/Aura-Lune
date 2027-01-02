@@ -124,7 +124,7 @@ export function PlaylistDetail(props: PlaylistDetailProps) {
           <div className="flex flex-wrap items-center gap-2">
             <div className="grow basis-50">
               <TextField
-                icon={<Search size={14} />}
+                icon={<Search size={16} />}
                 aria-label={loc.playlists.searchTracks}
                 placeholder={loc.playlists.searchTracks}
                 value={search}

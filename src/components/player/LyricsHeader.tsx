@@ -33,7 +33,7 @@ const SourceBadge: React.FC<{ loc: Translations['lyricsView']; lyrics: LyricsDto
   };
   return (
     <Badge>
-      {lyrics.is_synced ? <Radio size={12} /> : <FileText size={12} />}
+      {lyrics.is_synced ? <Radio size={16} /> : <FileText size={16} />}
       {names[lyrics.source]}
     </Badge>
   );

@@ -13,8 +13,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use storage::{
-    AlbumWithStatsRecord, Database, DuplicateGroup, LibrarySummary, LibraryTrackPage,
-    LibraryTrackQuery, TrackRecord,
+    AlbumWithStatsRecord, Database, LibrarySummary, LibraryTrackPage, LibraryTrackQuery,
+    TrackRecord,
 };
 use tauri::{AppHandle, Emitter, State};
 use tracing::{info, warn};
@@ -385,20 +385,4 @@ pub async fn reset_track_plays(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     Ok(state.db.reset_track_plays(track_id).await?)
-}
-
-#[tauri::command]
-pub async fn find_duplicate_tracks(
-    state: State<'_, AppState>,
-) -> Result<Vec<DuplicateGroup>, CommandError> {
-    Ok(state.db.find_duplicate_tracks().await?)
-}
-
-/// Removes a track from the library database. The file on disk is never touched (ADR 0002).
-#[tauri::command]
-pub async fn delete_track_record(
-    track_id: i64,
-    state: State<'_, AppState>,
-) -> Result<(), CommandError> {
-    Ok(state.db.delete_track(track_id).await?)
 }

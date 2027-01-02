@@ -79,7 +79,7 @@ export const PlayerEqMenu: React.FC<PlayerEqMenuProps> = ({
           onClick={() => setOpen((v) => !v)}
         >
           {[enabled || processors.length === 0 ? 'EQ' : null, ...processors.map((p) => p.label)].filter(Boolean).join(' + ')}
-          <ChevronDown className="size-3" />
+          <ChevronDown className="size-4" />
         </KitButton>
       }
     >

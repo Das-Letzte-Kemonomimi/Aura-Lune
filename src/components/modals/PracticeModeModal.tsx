@@ -79,7 +79,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
         {hasLoop ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-ui text-fg-muted">
             <span className="inline-flex items-center gap-1.5 font-mono">
-              <Repeat size={14} />
+              <Repeat size={16} />
               {formatTimeMs(loopPointA)} → {formatTimeMs(loopPointB)}
             </span>
             <Button size="sm" onClick={onEditLoop}>

@@ -27,7 +27,7 @@ const flagComponents: Record<Exclude<Language, 'la'>, typeof GB> = {
 /** Renders a cross-platform SVG flag (or landmark icon for Latin) instead of emoji flags. */
 export function LanguageFlag({ code }: { code: Language }) {
   if (code === 'la') {
-    return <Landmark size={14} aria-hidden="true" className="shrink-0 text-fg-secondary" />;
+    return <Landmark size={16} aria-hidden="true" className="shrink-0 text-fg-secondary" />;
   }
   const Flag = flagComponents[code];
   return <Flag aria-hidden="true" className="inline-block h-3 w-4.5 shrink-0 rounded-[2px] object-cover" />;
