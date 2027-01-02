@@ -132,7 +132,7 @@ export function SearchField({
             }}
             className="relative w-full"
           >
-            <Search size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-fg-muted" />
+            <Search size={20} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-fg-muted" />
             <TextField
               ref={inputRef}
               autoFocus
@@ -207,10 +207,10 @@ export function SearchField({
                 icon={
                   row.recent ? (
                     <span role="img" aria-label={copy.recentSearch} className="flex">
-                      <History size={15} />
+                      <History size={16} />
                     </span>
                   ) : (
-                    <Search size={15} aria-hidden="true" />
+                    <Search size={16} aria-hidden="true" />
                   )
                 }
                 onClick={() => pick(row.text)}

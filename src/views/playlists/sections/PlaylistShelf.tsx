@@ -131,7 +131,7 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
           </span>
         </span>
         {playlist.id === playingId && <EqBars />}
-        {playlist.pinned && <Pin size={13} role="img" aria-label={loc.playlists.pinnedBadge} className="shrink-0 text-accent-amber" />}
+        {playlist.pinned && <Pin size={16} role="img" aria-label={loc.playlists.pinnedBadge} className="shrink-0 text-accent-amber" />}
       </span>
     </button>
   ));
@@ -156,7 +156,7 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
               <>
                 <div className="w-56">
                   <TextField
-                    icon={<Search size={14} />}
+                    icon={<Search size={16} />}
                     aria-label={loc.playlists.find}
                     title={loc.playlists.searchPlaylists}
                     placeholder={loc.playlists.find}

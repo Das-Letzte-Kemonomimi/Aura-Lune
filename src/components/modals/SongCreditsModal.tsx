@@ -37,7 +37,7 @@ interface RowProps {
 /** A row that plays a library track wherever it is clicked; its parent holds the text. */
 const PLAY_ROW = 'relative -mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-surface-hover';
 
-const PlayMark = () => <Play size={14} aria-hidden="true" className="shrink-0 text-fg-muted" />;
+const PlayMark = () => <Play size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />;
 
 /** A person, with the other library tracks they are on folded underneath. */
 function PersonRow({ person, byId, loc, onPlay }: RowProps & { person: CreditedPerson }) {

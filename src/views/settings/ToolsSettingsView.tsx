@@ -42,8 +42,8 @@ export const ToolsSettingsView: React.FC<ToolsSettingsViewProps> = ({ language, 
     : t.never;
 
   const tools: { id: ToolId; icon: React.ReactNode; description: string; usedBy: string }[] = [
-    { id: 'yt_dlp', icon: <Terminal size={18} />, description: t.ytdlpDesc, usedBy: t.usedByYtdlp },
-    { id: 'deno', icon: <BrandDeno size={18} />, description: t.denoDesc, usedBy: t.usedByDeno },
+    { id: 'yt_dlp', icon: <Terminal size={20} />, description: t.ytdlpDesc, usedBy: t.usedByYtdlp },
+    { id: 'deno', icon: <BrandDeno size={20} />, description: t.denoDesc, usedBy: t.usedByDeno },
   ];
 
   return (

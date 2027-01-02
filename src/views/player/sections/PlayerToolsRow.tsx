@@ -177,7 +177,7 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
           className="gap-0.5 px-1"
         >
           {pointCount > 0 && <span className="font-mono font-bold text-lit-amber tabular-nums">{pointCount}</span>}
-          <ChevronDown className="size-3" />
+          <ChevronDown className="size-4" />
         </KitButton>
       </KitGroup>
 
@@ -214,7 +214,7 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
               onClick={() => setAnalysisOpen((v) => !v)}
             >
               <Name>{loc.nav.analysisBtn}</Name>
-              <ChevronDown className="size-3" />
+              <ChevronDown className="size-4" />
             </KitButton>
           }
         >

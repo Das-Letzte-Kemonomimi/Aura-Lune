@@ -50,7 +50,7 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
       )}
       {vocals === 'muted' && (
         <Badge size="md" tone="green" role="status" className="gap-1.5">
-          <Mic2 size={14} /> {loc.karaoke.vocalsMuted}
+          <Mic2 size={16} /> {loc.karaoke.vocalsMuted}
         </Badge>
       )}
       {vocals === 'unavailable' && (

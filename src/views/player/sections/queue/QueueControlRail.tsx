@@ -124,7 +124,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
                 <TextField
                   ref={searchInputRef}
                   size="sm"
-                  icon={<Search size={13} />}
+                  icon={<Search size={16} />}
                   aria-label={loc.queue.search}
                   placeholder={loc.queue.search}
                   value={searchQuery}

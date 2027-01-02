@@ -110,7 +110,7 @@ export const LoopEditorModal: React.FC<LoopEditorModalProps> = ({
           </div>
           {problems.map((problem) => (
             <div key={problem} className="flex items-center gap-1.5 text-accent-red">
-              <AlertCircle size={14} />
+              <AlertCircle size={16} />
               <span>{problem}</span>
             </div>
           ))}

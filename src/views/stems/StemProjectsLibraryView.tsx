@@ -137,10 +137,10 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
               <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-2">
                 <div className="flex items-center gap-3.5 text-xs text-fg-muted tabular-nums">
                   <span className="flex items-center gap-1">
-                    <Layers size={13} /> {fmt(t.stems.tracksCount, project.channels.length)}
+                    <Layers size={16} /> {fmt(t.stems.tracksCount, project.channels.length)}
                   </span>
                   <span className="flex items-center gap-1">
-                    <HardDrive size={13} /> {formatBytes(project.disk_size_bytes)}
+                    <HardDrive size={16} /> {formatBytes(project.disk_size_bytes)}
                   </span>
                 </div>
                 {/* Lifted while the question is open, or the buttons of the next cards would cover it. */}

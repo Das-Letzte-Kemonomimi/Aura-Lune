@@ -94,7 +94,7 @@ export const LibraryTab = React.memo(function LibraryTab({ recap, loc, format, c
                     </div>
                   )}
                 </div>
-                <Play size={14} fill="currentColor" aria-hidden="true" className="shrink-0 text-fg-muted" />
+                <Play size={16} fill="currentColor" aria-hidden="true" className="shrink-0 text-fg-muted" />
               </li>
             ))}
           </ul>

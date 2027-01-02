@@ -42,14 +42,14 @@ export const RankChip = React.memo(function RankChip({
     case 'up':
       return (
         <Badge tone="green" size="xs" mono aria-label={labels.up(movement.by)}>
-          <ChevronUp size={10} aria-hidden="true" />
+          <ChevronUp size={14} aria-hidden="true" />
           {movement.by}
         </Badge>
       );
     case 'down':
       return (
         <Badge tone="neutral" size="xs" mono aria-label={labels.down(movement.by)}>
-          <ChevronDown size={10} aria-hidden="true" />
+          <ChevronDown size={14} aria-hidden="true" />
           {movement.by}
         </Badge>
       );

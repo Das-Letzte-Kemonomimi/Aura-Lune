@@ -90,9 +90,9 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
           if (view === 'artists') props.onBackFromArtistDetail();
         }}
         items={[
-          { value: 'tracks', icon: <Music size={14} />, label: loc.library.tracks },
-          { value: 'albums', icon: <Disc size={14} />, label: loc.library.albums },
-          { value: 'artists', icon: <Mic2 size={14} />, label: loc.library.artists },
+          { value: 'tracks', icon: <Music size={16} />, label: loc.library.tracks },
+          { value: 'albums', icon: <Disc size={16} />, label: loc.library.albums },
+          { value: 'artists', icon: <Mic2 size={16} />, label: loc.library.artists },
         ]}
       />
 
@@ -100,7 +100,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
       <div className="grow basis-50 max-lg:basis-32">
         <TextField
           ref={props.librarySearchInputRef}
-          icon={<Search size={14} />}
+          icon={<Search size={16} />}
           aria-label={loc.library.searchPlaceholder}
           placeholder={loc.library.searchPlaceholder}
           value={librarySearch}
@@ -253,8 +253,8 @@ function AlbumControls(props: LibraryToolbarProps) {
         value={props.albumViewMode}
         onChange={props.setAlbumViewMode}
         items={[
-          { value: 'grid', icon: <LayoutGrid size={14} />, label: '', ariaLabel: loc.library.viewGridView, title: loc.library.viewGridView },
-          { value: 'list', icon: <List size={14} />, label: '', ariaLabel: loc.library.viewListView, title: loc.library.viewListView },
+          { value: 'grid', icon: <LayoutGrid size={16} />, label: '', ariaLabel: loc.library.viewGridView, title: loc.library.viewGridView },
+          { value: 'list', icon: <List size={16} />, label: '', ariaLabel: loc.library.viewListView, title: loc.library.viewListView },
         ]}
       />
     </>

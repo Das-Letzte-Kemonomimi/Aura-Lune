@@ -8,10 +8,10 @@ import { useWaveformStyle, WAVEFORM_STYLE_NAMES, WAVEFORM_STYLES, type WaveformS
 import { useWaveformZoom, WAVEFORM_ZOOMS } from './waveformZoom';
 
 const STYLE_ICONS: Record<WaveformStyle, React.ReactNode> = {
-  mirror: <Sliders size={14} />,
-  smooth: <Waves size={14} />,
-  bars: <BarChart2 size={14} />,
-  scrolling: <Activity size={14} />,
+  mirror: <Sliders size={16} />,
+  smooth: <Waves size={16} />,
+  bars: <BarChart2 size={16} />,
+  scrolling: <Activity size={16} />,
 };
 
 interface WaveformStyleSwitchProps {

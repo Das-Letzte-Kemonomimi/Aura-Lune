@@ -69,6 +69,11 @@
     vertical-align: baseline;
   }
 
+  /* The drawing sits half a pixel off the middle of its box (`createIcon`), so spinners and chevrons turn around its own centre. */
+  [data-icon] {
+    transform-origin: 53.125% 53.125%;
+  }
+
   img,
   video {
     max-width: none;

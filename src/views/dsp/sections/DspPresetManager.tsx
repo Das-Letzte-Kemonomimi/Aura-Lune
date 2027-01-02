@@ -67,7 +67,7 @@ export const DspPresetManager: React.FC<DspPresetManagerProps> = ({
         <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(55),1fr))] gap-2">
           {profiles.map(({ id, icon, desc }) => (
             <Card key={id} padding="xs" interactive className="relative flex items-center gap-3">
-              <IconTile size="sm" tone="neutral" className="[&>svg]:size-4.5">
+              <IconTile size="sm" tone="neutral" className="[&>svg]:size-5">
                 {icon}
               </IconTile>
               <div className="min-w-0">

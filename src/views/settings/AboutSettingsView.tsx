@@ -36,14 +36,14 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
 
   const creatorLinks = [
     {
-      icon: <Music size={18} />,
+      icon: <Music size={20} />,
       title: loc.settings.aboutBandcampTitle,
       desc: loc.settings.aboutBandcampDesc,
       button: loc.settings.aboutBandcampBtn,
       url: 'https://dasletztekemonomimi.bandcamp.com/track/skrzyd-a-bia-e',
     },
     {
-      icon: <HeartHandshake size={18} />,
+      icon: <HeartHandshake size={20} />,
       title: loc.settings.aboutSortaTitle,
       desc: loc.settings.aboutSortaDesc,
       button: loc.settings.aboutSortaBtn,

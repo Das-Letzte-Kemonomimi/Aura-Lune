@@ -1,5 +1,10 @@
 {
   "added": [],
-  "changed": [],
+  "changed": [
+    {
+      "en": "Icons are sharp on normal screens, where many looked blurry, and the smallest ones are slightly larger.",
+      "pl": "Ikony są ostre na zwykłych ekranach, na których wiele z nich było rozmytych, a najmniejsze są nieco większe."
+    }
+  ],
   "fixed": []
 }

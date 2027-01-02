@@ -62,18 +62,18 @@ export function TrackStatsModal({ track, currentLang, onClose, onResetPlays }: T
         {/* Listening metric tiles */}
         <div className="grid grid-cols-3 gap-2.5">
           <StatTile
-            icon={<Flame size={14} />}
+            icon={<Flame size={16} />}
             label={loc.player.playCount}
             value={playCount}
           />
           <StatTile
-            icon={<Clock size={14} />}
+            icon={<Clock size={16} />}
             label={loc.trackStatsModal.totalTime}
             value={totalTime}
             hint={fmt(loc.trackStatsModal.trackDuration, formatTime(track.duration_ms))}
           />
           <StatTile
-            icon={<RefreshCw size={14} />}
+            icon={<RefreshCw size={16} />}
             label={loc.player.lastPlayed}
             value={sinceLastPlay}
             hint={track.last_played_at ? formatDate(track.last_played_at) : undefined}
@@ -84,17 +84,17 @@ export function TrackStatsModal({ track, currentLang, onClose, onResetPlays }: T
           <>
             <div className="grid grid-cols-3 gap-2.5">
               <StatTile
-                icon={<Calendar size={14} />}
+                icon={<Calendar size={16} />}
                 label={loc.trackStatsModal.firstPlayed}
                 value={formatDate(data.first_played_at)}
               />
               <StatTile
-                icon={<SkipForward size={14} />}
+                icon={<SkipForward size={16} />}
                 label={loc.trackStatsModal.skipRate}
                 value={percent(data.skip_rate)}
               />
               <StatTile
-                icon={<CheckCircle2 size={14} />}
+                icon={<CheckCircle2 size={16} />}
                 label={loc.trackStatsModal.completion}
                 value={percent(data.completion_rate)}
               />

@@ -123,7 +123,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
               htmlFor={`${id}-minutes`}
               className={cn('label-caps flex items-center gap-1.5', custom && 'text-fg')}
             >
-              <Sliders size={14} />
+              <Sliders size={16} />
               {loc.sleepTimerModal.customDuration}
             </label>
             <div className="flex items-center gap-1.5">
@@ -175,7 +175,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
 
         {/* Fade-out option */}
         <SettingRow
-          icon={<VolumeX size={14} />}
+          icon={<VolumeX size={16} />}
           title={loc.sleepTimerModal.gentleFade}
           description={loc.sleepTimerModal.gentleFadeDesc}
           control={

@@ -103,7 +103,7 @@ export function StarRating({
             onClick={() => onRate(rating === star ? 0 : star)}
             className={cn('size-4 rounded-sm', active ? 'text-accent-amber' : 'text-fg-muted/40')}
           >
-            <Star className="size-3" fill={active ? 'currentColor' : 'none'} />
+            <Star className="size-3.5" fill={active ? 'currentColor' : 'none'} />
           </IconButton>
         );
       })}
@@ -132,7 +132,7 @@ export const TrackCover = React.memo(function TrackCover({
     >
       <CoverImage
         src={src}
-        fallback={<Disc size={size === 'sm' ? 14 : 16} className="text-fg-muted/50" aria-hidden="true" />}
+        fallback={<Disc size={16} className="text-fg-muted/50" aria-hidden="true" />}
         loading="lazy"
         decoding="async"
         draggable={false}
@@ -162,7 +162,7 @@ export function TrackTitleCell({ title, subline, coverSrc, showCover, compact, i
       {showCover && <TrackCover src={coverSrc} size={compact ? 'sm' : 'md'} />}
       <div className="min-w-0">
         <div className={cn('flex items-center gap-1.5 text-sm', isCurrent ? 'font-bold text-accent-pink' : 'font-semibold text-fg')}>
-          {favorite && <Heart size={12} fill="currentColor" className="shrink-0 text-accent-pink" />}
+          {favorite && <Heart size={16} fill="currentColor" className="shrink-0 text-accent-pink" />}
           <span className="truncate" title={title}>
             {title}
           </span>
